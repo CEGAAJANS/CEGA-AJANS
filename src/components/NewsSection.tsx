@@ -1,0 +1,136 @@
+import React from 'react';
+import { ArrowRight, Newspaper, Share2 } from 'lucide-react';
+import type { NewsArticle } from '../types';
+import { ProtectedPhoto } from './ProtectedPhoto';
+
+interface NewsSectionProps {
+  news: NewsArticle[];
+  onReadArticle: (article: NewsArticle) => void;
+  onShareArticle: (article: NewsArticle) => void;
+  onOpenAllNews: () => void;
+}
+
+function formatTrDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+}
+
+export const NewsSection: React.FC<NewsSectionProps> = ({
+  news,
+  onReadArticle,
+  onShareArticle,
+  onOpenAllNews,
+}) => {
+  const previewNews = news.slice(0, 3);
+
+  return (
+    <section
+      id="haberler"
+      className="border-t border-zinc-800/80 bg-[#050505] py-12 sm:py-16 lg:py-20"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-zinc-800/80">
+          <div>
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#F2B705]">
+              <Newspaper className="w-4 h-4" />
+              <span>CegaAjans Spor Haberleri</span>
+            </div>
+            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
+              Haberler
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenAllNews}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-700 bg-[#121214] text-xs font-semibold text-zinc-200 hover:border-[#F2B705] hover:text-[#F2B705] transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+          >
+            <span>Tüm Haberler ({news.length})</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {previewNews.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-zinc-800 bg-[#121214] p-10 text-center">
+            <p className="text-sm font-medium text-white">Henüz yayınlanmış haber bulunmuyor.</p>
+          </div>
+        ) : (
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {previewNews.map((article) => (
+              <article
+                key={article.id}
+                className="rounded-2xl border border-zinc-800 bg-[#121214] overflow-hidden flex flex-col justify-between group"
+              >
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => onReadArticle(article)}
+                    className="w-full block aspect-[16/10] overflow-hidden bg-zinc-950 cursor-pointer"
+                  >
+                    <ProtectedPhoto
+                      src={article.coverUrl}
+                      alt={article.title}
+                      isPreWatermarked={!article.isSeedAsset}
+                      maxEdge={760}
+                      className="w-full h-full"
+                      imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  </button>
+
+                  <div className="p-5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                      <span className="text-[#F2B705] font-medium">{article.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatTrDate(article.publishedAt)}</span>
+                    </div>
+
+                    <h3 className="mt-2 font-display text-lg font-bold text-white leading-snug line-clamp-2">
+                      <button
+                        type="button"
+                        onClick={() => onReadArticle(article)}
+                        className="text-left hover:text-[#F2B705] transition-colors cursor-pointer"
+                      >
+                        {article.title}
+                      </button>
+                    </h3>
+
+                    <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed line-clamp-3">
+                      {article.summary}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-5 pb-5 pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onShareArticle(article)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:border-[#F2B705] hover:text-[#F2B705] transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Paylaş</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onReadArticle(article)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#F2B705] hover:text-[#FFD02F] transition-colors cursor-pointer"
+                  >
+                    <span>Haberi Oku</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

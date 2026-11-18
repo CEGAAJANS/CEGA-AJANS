@@ -1,0 +1,479 @@
+import type { WatermarkConfig } from '../types';
+
+export const OFFICIAL_LOGO_URL = '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
+
+export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
+  text: 'CEGAAJANS',
+  pattern: 'cegaajans',
+  opacity: 0.42,
+  fontSize: 30,
+  color: 'yellow',
+  angle: 0,
+};
+
+interface CachedWatermarkLogo {
+  element: CanvasImageSource;
+  width: number;
+  height: number;
+}
+
+let cachedWatermarkLogo: CachedWatermarkLogo | null = null;
+let watermarkLogoPromise: Promise<CachedWatermarkLogo | null> | null = null;
+
+function createCroppedLogoSource(img: HTMLImageElement): CachedWatermarkLogo {
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
+
+  // Tightly crop transparent padding around the wordmark (6250x6250 -> 5667x1960 content bounds)
+  let sx = 0;
+  let sy = 0;
+  let sw = natW;
+  let sh = natH;
+  if (natW === 6250 && natH === 6250) {
+    sx = 291;
+    sy = 2145;
+    sw = 5667;
+    sh = 1960;
+  }
+
+  const targetW = Math.min(1800, sw);
+  const targetH = Math.max(1, Math.round((targetW * sh) / sw));
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return { element: img, width: natW, height: natH };
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  return { element: canvas, width: targetW, height: targetH };
+}
+
+export function ensureWatermarkLogoLoaded(): Promise<CachedWatermarkLogo | null> {
+  if (cachedWatermarkLogo) {
+    return Promise.resolve(cachedWatermarkLogo);
+  }
+  if (watermarkLogoPromise) return watermarkLogoPromise;
+  if (typeof window === 'undefined') return Promise.resolve(null);
+
+  watermarkLogoPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      cachedWatermarkLogo = createCroppedLogoSource(img);
+      resolve(cachedWatermarkLogo);
+    };
+    img.onerror = () => {
+      resolve(null);
+    };
+    img.src = OFFICIAL_LOGO_URL;
+  });
+  return watermarkLogoPromise;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Görsel yüklenemedi.'));
+    img.src = src;
+  });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Dosya okunamadı.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function drawCegaAjansEmblemTile(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  unit: number,
+  primaryColor: string,
+  outlineColor: string
+) {
+  const fs = Math.max(12, unit * 0.21);
+  const iconR = fs * 0.44;
+  const gap = iconR * 1.18;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  ctx.font = `600 ${fs}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const drawPass = (isOutline: boolean) => {
+    ctx.strokeStyle = isOutline ? outlineColor : primaryColor;
+    ctx.fillStyle = isOutline ? outlineColor : primaryColor;
+    ctx.lineWidth = isOutline ? Math.max(2, fs * 0.14) : Math.max(1.2, fs * 0.07);
+
+    // Left "ceg"
+    ctx.textAlign = 'right';
+    if (isOutline) {
+      ctx.strokeText('ceg', -gap, 0);
+    } else {
+      ctx.fillText('ceg', -gap, 0);
+    }
+
+    // Right "jans"
+    ctx.textAlign = 'left';
+    if (isOutline) {
+      ctx.strokeText('jans', gap, 0);
+    } else {
+      ctx.fillText('jans', gap, 0);
+    }
+
+    // Stylized CegaAjans camera-aperture emblem in center (replacing 'a')
+    ctx.beginPath();
+    ctx.arc(0, 0, iconR, -Math.PI * 0.15, Math.PI * 1.72);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, iconR * 0.56, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, iconR * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle upper shutter/wing ticks above emblem
+    ctx.beginPath();
+    ctx.moveTo(-iconR * 0.55, -iconR * 0.95);
+    ctx.quadraticCurveTo(0, -iconR * 1.38, iconR * 0.72, -iconR * 1.05);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-iconR * 0.85, -iconR * 0.72);
+    ctx.quadraticCurveTo(-iconR * 0.15, -iconR * 1.15, iconR * 0.45, -iconR * 0.88);
+    ctx.stroke();
+
+    // Bottom horizontal rules + "PHOTOGRAPHY"
+    const subFs = Math.max(6, fs * 0.26);
+    const subY = fs * 0.68;
+    ctx.font = `700 ${subFs}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    const subText = 'P H O T O G R A P H Y';
+    const subW = ctx.measureText(subText).width;
+
+    if (isOutline) {
+      ctx.strokeText(subText, 0, subY);
+    } else {
+      ctx.fillText(subText, 0, subY);
+    }
+
+    const linePad = subW * 0.5 + fs * 0.14;
+    const lineEnd = unit * 0.38;
+    if (lineEnd > linePad) {
+      ctx.lineWidth = isOutline ? Math.max(1.5, subFs * 0.35) : Math.max(0.8, subFs * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(-lineEnd, subY);
+      ctx.lineTo(-linePad, subY);
+      ctx.moveTo(linePad, subY);
+      ctx.lineTo(lineEnd, subY);
+      ctx.stroke();
+    }
+
+    // Restore main font for next pass
+    ctx.font = `600 ${fs}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
+  };
+
+  drawPass(true);
+  drawPass(false);
+  ctx.restore();
+}
+
+export function drawWatermarkOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  config: WatermarkConfig,
+  numeratorLabel?: string
+) {
+  const text = (config.text || 'CEGAAJANS').trim().toUpperCase();
+  const baseUnit = Math.max(width, height);
+  const computedFontSize = Math.max(14, Math.round((baseUnit / 1000) * config.fontSize * 1.15));
+  const primaryColor =
+    config.color === 'yellow'
+      ? `rgba(242, 183, 5, ${config.opacity})`
+      : `rgba(255, 255, 255, ${config.opacity})`;
+  const secondaryStroke = `rgba(5, 5, 5, ${Math.min(0.68, config.opacity + 0.2)})`;
+
+  ctx.save();
+
+  // Layer 1: Anti-AI fine diagonal security guilloche lattice across the entire frame
+  // Prevents clean contextual patch prediction by AI watermark-removal / inpainting tools
+  const meshSpacing = Math.max(34, Math.round(baseUnit * 0.052));
+  const diagSpan = width + height;
+  ctx.save();
+  ctx.lineWidth = Math.max(0.8, baseUnit * 0.0011);
+  ctx.strokeStyle =
+    config.color === 'yellow'
+      ? `rgba(242, 183, 5, ${Math.min(0.18, config.opacity * 0.34)})`
+      : `rgba(255, 255, 255, ${Math.min(0.16, config.opacity * 0.3)})`;
+  ctx.beginPath();
+  for (let d = -height; d <= diagSpan; d += meshSpacing) {
+    ctx.moveTo(d, 0);
+    ctx.lineTo(d - height, height);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(5, 5, 5, ${Math.min(0.22, config.opacity * 0.42)})`;
+  ctx.beginPath();
+  for (let d = -height; d <= diagSpan; d += meshSpacing) {
+    ctx.moveTo(d, height);
+    ctx.lineTo(d - height, 0);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.font = `700 ${computedFontSize}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(2, Math.round(computedFontSize * 0.08));
+
+  if (config.pattern === 'cegaajans') {
+    const scaleFactor = Math.max(0.6, Math.min(1.75, (config.fontSize || 30) / 30));
+    const tileW = Math.max(115, baseUnit * 0.145 * scaleFactor);
+    const stepX = tileW * 1.06;
+    const stepY = tileW * 0.54;
+    const rad = ((config.angle || 0) * Math.PI) / 180;
+
+    ctx.translate(width / 2, height / 2);
+    if (rad !== 0) {
+      ctx.rotate(rad);
+    }
+
+    const boundX = rad === 0 ? width * 0.56 : Math.hypot(width, height) * 0.65;
+    const boundY = rad === 0 ? height * 0.56 : Math.hypot(width, height) * 0.65;
+
+    const logoSource =
+      cachedWatermarkLogo && cachedWatermarkLogo.width > 0 ? cachedWatermarkLogo : null;
+
+    // Layer 3: Non-uniform multi-scale & micro-angled official logo matrix
+    if (logoSource) {
+      const aspect = logoSource.height / logoSource.width;
+      ctx.globalAlpha = Math.max(0.38, config.opacity);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 3;
+      if (config.color === 'white') {
+        ctx.filter = 'brightness(0) invert(1)';
+      }
+
+      let row = 0;
+      for (let y = -boundY; y <= boundY; y += stepY) {
+        const offset = row % 2 === 0 ? 0 : stepX * 0.34;
+        let col = 0;
+        for (let x = -boundX; x <= boundX; x += stepX) {
+          const jitterScale = (row + col) % 2 === 0 ? 1.06 : 0.92;
+          const jitterAngle = ((row + col) % 3 === 0 ? -1 : 1) * 0.095;
+          const drawW = tileW * jitterScale;
+          const drawH = drawW * aspect;
+
+          ctx.save();
+          ctx.translate(x + offset, y);
+          ctx.rotate(jitterAngle);
+          ctx.drawImage(logoSource.element, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+          col += 1;
+        }
+        row += 1;
+      }
+    } else {
+      let row = 0;
+      for (let y = -boundY; y <= boundY; y += stepY) {
+        const offset = row % 2 === 0 ? 0 : stepX * 0.25;
+        for (let x = -boundX; x <= boundX; x += stepX) {
+          drawCegaAjansEmblemTile(ctx, x + offset, y, tileW, primaryColor, secondaryStroke);
+        }
+        row += 1;
+      }
+    }
+  } else if (config.pattern === 'diagonal') {
+    const rad = (config.angle * Math.PI) / 180;
+    const textMetrics = ctx.measureText(text);
+    const stepX = Math.max(textMetrics.width + computedFontSize * 3.2, baseUnit * 0.28);
+    const stepY = Math.max(computedFontSize * 4.4, baseUnit * 0.22);
+
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(rad);
+
+    const bound = Math.hypot(width, height);
+    let row = 0;
+    for (let y = -bound; y <= bound; y += stepY) {
+      const offset = row % 2 === 0 ? 0 : stepX * 0.5;
+      for (let x = -bound; x <= bound; x += stepX) {
+        ctx.strokeStyle = secondaryStroke;
+        ctx.strokeText(text, x + offset, y);
+        ctx.fillStyle = primaryColor;
+        ctx.fillText(text, x + offset, y);
+      }
+      row += 1;
+    }
+  } else if (config.pattern === 'center') {
+    const rad = (config.angle * Math.PI) / 180;
+    const largeFont = Math.round(computedFontSize * 1.7);
+    ctx.font = `700 ${largeFont}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(rad);
+
+    const boxW = Math.min(width * 0.68, ctx.measureText(text).width + largeFont * 1.4);
+    const boxH = largeFont * 2.1;
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = Math.max(2, Math.round(largeFont * 0.06));
+    ctx.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
+
+    ctx.strokeStyle = secondaryStroke;
+    ctx.lineWidth = Math.max(2, Math.round(largeFont * 0.08));
+    ctx.strokeText(text, 0, 0);
+    ctx.fillStyle = primaryColor;
+    ctx.fillText(text, 0, 0);
+  } else {
+    // Corner signature bar
+    const padX = Math.max(24, Math.round(width * 0.035));
+    const padY = Math.max(20, Math.round(height * 0.035));
+    const cornerFont = Math.max(14, Math.round(computedFontSize * 0.95));
+    ctx.font = `700 ${cornerFont}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+
+    const label = `© ${text}`;
+    ctx.strokeStyle = secondaryStroke;
+    ctx.lineWidth = Math.max(2, Math.round(cornerFont * 0.1));
+    ctx.strokeText(label, width - padX, height - padY);
+    ctx.fillStyle = primaryColor;
+    ctx.fillText(label, width - padX, height - padY);
+  }
+
+  ctx.restore();
+
+  // Optional bottom photo numerator bar (no owner name text on watermark)
+  if (numeratorLabel) {
+    ctx.save();
+    const bottomFs = Math.max(12, Math.round(baseUnit * 0.022));
+    ctx.font = `700 ${bottomFs}px "Plus Jakarta Sans", "Bricolage Grotesque", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+    ctx.lineWidth = Math.max(3, Math.round(bottomFs * 0.22));
+    const yPos = height - Math.max(10, Math.round(height * 0.022));
+    ctx.strokeText(numeratorLabel, width / 2, yPos);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.fillText(numeratorLabel, width / 2, yPos);
+    ctx.restore();
+  }
+}
+
+export async function processImageWithWatermark(
+  file: File,
+  config: WatermarkConfig,
+  numeratorLabel?: string
+): Promise<{
+  previewDataUrl: string;
+  originalDataUrl: string;
+  width: number;
+  height: number;
+  fileSizeLabel: string;
+}> {
+  const [originalDataUrl] = await Promise.all([
+    readFileAsDataUrl(file),
+    ensureWatermarkLogoLoaded(),
+  ]);
+  const img = await loadImage(originalDataUrl);
+
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+
+  // Create watermarked preview scaled down cleanly to max 800px on longest edge for fast, lightweight storefront delivery
+  const maxPreviewEdge = 800;
+  const scale = Math.min(1, maxPreviewEdge / Math.max(width, height));
+  const previewW = Math.max(1, Math.round(width * scale));
+  const previewH = Math.max(1, Math.round(height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = previewW;
+  canvas.height = previewH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas bağlamı başlatılamadı.');
+  }
+
+  ctx.drawImage(img, 0, 0, previewW, previewH);
+  drawWatermarkOnCanvas(ctx, previewW, previewH, config, numeratorLabel);
+
+  const previewDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+  return {
+    previewDataUrl,
+    originalDataUrl,
+    width,
+    height,
+    fileSizeLabel: formatFileSize(file.size),
+  };
+}
+
+let activeCanvasJobs = 0;
+const canvasJobQueue: Array<() => void> = [];
+
+function withCanvasSlot<T>(task: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      activeCanvasJobs += 1;
+      task()
+        .then(resolve, reject)
+        .finally(() => {
+          activeCanvasJobs -= 1;
+          const next = canvasJobQueue.shift();
+          if (next) next();
+        });
+    };
+    if (activeCanvasJobs < 6) {
+      run();
+    } else {
+      canvasJobQueue.push(run);
+    }
+  });
+}
+
+export async function renderWatermarkedPreviewFromUrl(
+  src: string,
+  config: WatermarkConfig,
+  maxEdge = 600,
+  numeratorLabel?: string
+): Promise<string> {
+  return withCanvasSlot(async () => {
+    const [img] = await Promise.all([loadImage(src), ensureWatermarkLogoLoaded()]);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    const scale = Math.min(1, maxEdge / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas bağlamı oluşturulamadı.');
+
+    ctx.drawImage(img, 0, 0, w, h);
+    drawWatermarkOnCanvas(ctx, w, h, config, numeratorLabel);
+    return canvas.toDataURL('image/jpeg', 0.78);
+  });
+}

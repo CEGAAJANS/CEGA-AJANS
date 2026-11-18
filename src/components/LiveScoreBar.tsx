@@ -1,0 +1,761 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell,
+  BellRing,
+  ChevronRight,
+  RefreshCw,
+  Shield,
+  Volume2,
+  X,
+} from 'lucide-react';
+import type { KtffLivePayload, KtffMatchItem, MatchReminder } from '../types';
+import {
+  isMatchWithinMinutesOfStarting,
+  isReminderWithinMinutesOfStarting,
+} from '../utils/matchReminders';
+
+interface LiveScoreBarProps {
+  liveData: KtffLivePayload | null;
+  loading: boolean;
+  reminders: MatchReminder[];
+  onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
+  onRemoveReminder?: (matchId: string) => void;
+  onClearAllReminders?: () => void;
+  onTestNotification?: () => void;
+  onRefresh: () => void;
+  onSelectMatch: (match: KtffMatchItem) => void;
+  onOpenKtffPage: (leagueSlug?: string) => void;
+}
+
+export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
+  liveData,
+  loading,
+  reminders,
+  onToggleReminder,
+  onRemoveReminder,
+  onClearAllReminders,
+  onTestNotification,
+  onRefresh,
+  onSelectMatch,
+  onOpenKtffPage,
+}) => {
+  const [reminderMenuOpen, setReminderMenuOpen] = useState(false);
+  const [mobilePaused, setMobilePaused] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [seenReminderIds, setSeenReminderIds] = useState<string[]>(() => {
+    try {
+      const raw = sessionStorage.getItem('cegaajans_seen_reminder_ids');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const desktopMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!reminderMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inDesktop = desktopMenuRef.current?.contains(target);
+      const inMobile = mobileMenuRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
+        setReminderMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [reminderMenuOpen]);
+
+  const liveMatches = liveData?.liveMatches || [];
+  const todayMatches = liveData?.todayMatches || [];
+  const recentResults = liveData?.recentResults || [];
+
+  const activeReminders = useMemo(() => {
+    const activePool = [...liveMatches, ...todayMatches];
+    return reminders.filter((r) => {
+      if (!r || r.finishedNotified) return false;
+      if (!liveData || activePool.length === 0) return true;
+      return activePool.some(
+        (m) =>
+          !m.isPlayed &&
+          (m.id === r.matchId ||
+            (m.homeTeam.toLowerCase() === r.homeTeam.toLowerCase() &&
+              m.awayTeam.toLowerCase() === r.awayTeam.toLowerCase()))
+      );
+    });
+  }, [reminders, liveData, liveMatches, todayMatches]);
+
+  const unseenReminderCount = useMemo(
+    () => activeReminders.filter((r) => !seenReminderIds.includes(r.matchId)).length,
+    [activeReminders, seenReminderIds]
+  );
+
+  const handleToggleReminderMenu = () => {
+    setReminderMenuOpen((prev) => {
+      const next = !prev;
+      if (next && activeReminders.length > 0) {
+        const nextSeen = Array.from(
+          new Set([...seenReminderIds, ...activeReminders.map((r) => r.matchId)])
+        );
+        setSeenReminderIds(nextSeen);
+        try {
+          sessionStorage.setItem('cegaajans_seen_reminder_ids', JSON.stringify(nextSeen));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return next;
+    });
+  };
+
+  // Always combine liveMatches FIRST, then upcoming todayMatches, then newest recentResults so no match ever disappears when it starts live
+  const baseItems = useMemo(() => {
+    const seen = new Set<string>();
+    const list: KtffMatchItem[] = [];
+    for (const m of [...liveMatches, ...todayMatches, ...recentResults]) {
+      const key = `${m.leagueSlug || 'ktff'}-${m.id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(m);
+      }
+    }
+    return list;
+  }, [liveMatches, todayMatches, recentResults]);
+
+  const reminderCandidates = useMemo(() => {
+    const seen = new Set<string>();
+    const list: KtffMatchItem[] = [];
+    for (const m of [...liveMatches, ...todayMatches, ...recentResults.slice(0, 6)]) {
+      if (!seen.has(m.id)) {
+        seen.add(m.id);
+        list.push(m);
+      }
+    }
+    return list;
+  }, [liveMatches, todayMatches, recentResults]);
+
+  const repeatCount =
+    baseItems.length > 0 ? Math.max(1, Math.ceil(6 / baseItems.length)) : 1;
+  const halfItems = Array.from({ length: repeatCount }, (_, repIdx) =>
+    baseItems.map((match) => ({ match, repIdx }))
+  ).flat();
+
+  // Desktop ticker speed & slow mobile ticker speed
+  const desktopDurationSeconds = Math.max(36, halfItems.length * 6);
+  const mobileDurationSeconds = Math.max(60, halfItems.length * 11);
+  const hasStartingSoonReminder =
+    activeReminders.some((r) => isReminderWithinMinutesOfStarting(r, 30, nowTick)) ||
+    baseItems.some(
+      (m) =>
+        activeReminders.some((r) => r.matchId === m.id) &&
+        isMatchWithinMinutesOfStarting(m, 30, nowTick)
+    );
+
+  const renderReminderDropdown = (isMobile: boolean) => (
+    <div
+      className={`${
+        isMobile
+          ? 'fixed left-3 right-3 top-14 z-50'
+          : 'absolute right-0 top-full mt-2 z-50 w-88'
+      } rounded-2xl border border-zinc-800 bg-[#121215] shadow-2xl overflow-hidden`}
+    >
+      <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2 bg-[#0A0A0C]">
+        <div>
+          <p className="text-xs font-bold text-white">Canlı Skor &amp; Maç Bildirimleri</p>
+          <p className="text-[11px] text-zinc-400">
+            Maç başlangıcı, gol ve skor değişimlerinde sesli + görsel bildirim
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setReminderMenuOpen(false)}
+          aria-label="Kapat"
+          className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {onTestNotification && (
+        <div className="px-4 py-2.5 bg-red-500/10 border-b border-red-500/25 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-red-200 font-medium">
+            Sesli ve görsel bildirim sistemini test edin
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onTestNotification();
+              setReminderMenuOpen(false);
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold hover:bg-red-500 transition-colors shrink-0 cursor-pointer"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Test Bildirimi Gönder</span>
+          </button>
+        </div>
+      )}
+
+      {activeReminders.length > 0 && (
+        <div className="px-4 py-2.5 bg-zinc-900/90 border-b border-zinc-800">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[11px] font-bold text-emerald-400">
+              Aktif Hatırlatıcılar ({activeReminders.length})
+            </span>
+            {onClearAllReminders && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAllReminders();
+                  setReminderMenuOpen(false);
+                }}
+                className="text-[11px] font-bold text-red-400 hover:text-red-300 cursor-pointer"
+              >
+                Tümünü Temizle
+              </button>
+            )}
+          </div>
+          <div className="space-y-1.5 max-h-28 overflow-y-auto">
+            {activeReminders.map((rem) => (
+              <div
+                key={`active-rem-${rem.matchId}`}
+                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0A0A0C] border border-zinc-800/80"
+              >
+                <span className="text-[11px] font-semibold text-zinc-200 truncate">
+                  {rem.homeTeam} - {rem.awayTeam} ({rem.time})
+                </span>
+                {onRemoveReminder && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveReminder(rem.matchId)}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25 shrink-0 cursor-pointer"
+                  >
+                    Kaldır
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="max-h-72 overflow-y-auto divide-y divide-zinc-800/70">
+        {reminderCandidates.length === 0 ? (
+          <div className="p-5 text-center text-xs text-zinc-400">
+            Şu an listelenecek karşılaşma bulunmuyor.
+          </div>
+        ) : (
+          reminderCandidates.slice(0, 10).map((m) => {
+            const active = activeReminders.some((r) => r.matchId === m.id);
+            return (
+              <div
+                key={`rem-${m.id}`}
+                className="px-4 py-3 flex items-center justify-between gap-3"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReminderMenuOpen(false);
+                    onSelectMatch(m);
+                  }}
+                  className="min-w-0 text-left flex-1 cursor-pointer group"
+                >
+                  <p className="text-[11px] font-medium text-red-400 truncate">
+                    {m.leagueName} ·{' '}
+                    {m.isLive
+                      ? `CANLI (${m.minute || 'Oynanıyor'})`
+                      : m.isPlayed
+                        ? `MS (${m.scoreText})`
+                        : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${m.time}`}
+                  </p>
+                  <p className="text-xs font-semibold text-white group-hover:text-red-400 transition-colors truncate">
+                    {m.homeTeam} - {m.awayTeam}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleReminder(m, 15)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-red-600 text-white hover:bg-red-500'
+                  }`}
+                >
+                  {active ? 'Takip Aktif ✓' : 'Bildirim Aç'}
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* PHONE-ONLY LIVE SCORE VIEW (< 640px): Slow-moving marquee strip of scoreboard cards */}
+      <div className="sm:hidden bg-[#09090C] border-b border-zinc-800">
+        {/* Top Mobile Control Strip */}
+        <div className="px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenKtffPage()}
+            className="inline-flex items-center gap-2 font-display text-sm font-bold text-red-500 active:opacity-80 cursor-pointer"
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-full shrink-0 bg-red-500 ${
+                liveMatches.length > 0 ? 'animate-pulse' : ''
+              }`}
+            />
+            <span>Canlı Skor Takip</span>
+            {liveMatches.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] font-extrabold">
+                {liveMatches.length} CANLI
+              </span>
+            )}
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div ref={mobileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={handleToggleReminderMenu}
+                aria-label="Maç hatırlatıcıları"
+                className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                  activeReminders.length > 0
+                    ? 'border-red-500/60 bg-red-500/15 text-red-400'
+                    : 'border-zinc-800 bg-[#121216] text-zinc-200'
+                }`}
+              >
+                {activeReminders.length > 0 ? (
+                  <BellRing
+                    className={`w-3.5 h-3.5 ${
+                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
+                    }`}
+                  />
+                ) : (
+                  <Bell
+                    className={`w-3.5 h-3.5 ${
+                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
+                    }`}
+                  />
+                )}
+                {unseenReminderCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white font-mono text-[10px] font-extrabold">
+                    {unseenReminderCount}
+                  </span>
+                )}
+              </button>
+              {reminderMenuOpen && renderReminderDropdown(true)}
+            </div>
+
+            <button
+              type="button"
+              onClick={onRefresh}
+              aria-label="Skorları yenile"
+              className="w-8 h-8 rounded-lg border border-zinc-800 bg-[#121216] flex items-center justify-center text-zinc-300 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenKtffPage()}
+              className="h-8 px-2.5 rounded-lg border border-zinc-800 bg-[#121216] text-[11px] font-bold text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Ligler</span>
+              <ChevronRight className="w-3.5 h-3.5 text-red-500" />
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Slowly Moving Marquee Scoreboard Cards */}
+        <div className="relative pb-3">
+          {loading && baseItems.length === 0 ? (
+            <div className="px-3.5">
+              <div className="h-28 rounded-2xl border border-zinc-800 bg-[#121216] animate-pulse" />
+            </div>
+          ) : baseItems.length === 0 ? (
+            <div className="px-3.5">
+              <button
+                type="button"
+                onClick={() => onOpenKtffPage()}
+                className="w-full py-4 px-4 rounded-2xl border border-zinc-800 bg-[#121216] text-xs font-medium text-zinc-300 text-center"
+              >
+                Güncel maç programı ve puan durumu için dokunun.
+              </button>
+            </div>
+          ) : (
+            <div
+              className="ticker-viewport overflow-hidden px-2"
+              onTouchStart={() => setMobilePaused(true)}
+              onTouchEnd={() => setMobilePaused(false)}
+              onTouchCancel={() => setMobilePaused(false)}
+            >
+              <div
+                className="ticker-track items-stretch"
+                style={{
+                  animationDuration: `${mobileDurationSeconds}s`,
+                  animationPlayState: mobilePaused ? 'paused' : undefined,
+                }}
+              >
+                {[0, 1].map((dupIndex) => (
+                  <div
+                    key={`mob-dup-${dupIndex}`}
+                    aria-hidden={dupIndex === 1}
+                    className="flex items-stretch gap-3 pr-3 shrink-0"
+                  >
+                    {halfItems.map(({ match, repIdx }) => {
+                      const hasReminder = reminders.some((r) => r.matchId === match.id);
+                      const statusText = match.isLive
+                        ? match.minute || 'CANLI'
+                        : match.isPlayed
+                          ? 'MS'
+                          : match.time || 'PROGRAM';
+
+                      return (
+                        <div
+                          key={`mob-${dupIndex}-${repIdx}-${match.leagueSlug || 'lig'}-${match.id}`}
+                          role="button"
+                          tabIndex={dupIndex === 1 || repIdx > 0 ? -1 : 0}
+                          onClick={() => onSelectMatch(match)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectMatch(match);
+                            }
+                          }}
+                          className={`w-[308px] shrink-0 rounded-2xl border p-3.5 flex flex-col justify-between shadow-lg cursor-pointer active:scale-[0.99] transition-transform ${
+                            match.isLive
+                              ? 'border-red-500/60 bg-[#180C10]'
+                              : 'border-zinc-800 bg-[#0D0D10]'
+                          }`}
+                        >
+                          {/* League & Status Top Row */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-red-500 truncate">
+                              {match.leagueName || 'AKSA Süper Lig'}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
+                                match.isLive
+                                  ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                                  : match.isPlayed
+                                    ? 'bg-zinc-900 text-zinc-300 border border-zinc-800'
+                                    : 'bg-zinc-900 text-red-500 border border-zinc-800'
+                              }`}
+                            >
+                              {match.isLive && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                              )}
+                              <span>{statusText}</span>
+                            </span>
+                          </div>
+
+                          {/* Main Scoreboard Row */}
+                          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                            {/* Home Team */}
+                            <div className="flex items-center gap-2 min-w-0">
+                              {match.homeLogo ? (
+                                <img
+                                  src={match.homeLogo}
+                                  alt={match.homeTeam}
+                                  referrerPolicy="no-referrer"
+                                  className="w-7 h-7 rounded-full object-contain bg-white p-0.5 shrink-0 shadow"
+                                />
+                              ) : (
+                                <div className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
+                                  <Shield className="w-3.5 h-3.5 text-zinc-500" />
+                                </div>
+                              )}
+                              <span className="text-xs font-bold text-white leading-snug line-clamp-2 text-left">
+                                {match.homeTeam}
+                              </span>
+                            </div>
+
+                            {/* Score / Time Box */}
+                            <span
+                              className={`px-3 py-1.5 rounded-xl font-mono text-base font-extrabold tabular-nums whitespace-nowrap border ${
+                                match.isLive
+                                  ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
+                                  : match.isPlayed
+                                    ? 'bg-red-500/15 text-red-400 border-red-500/40'
+                                    : 'bg-[#121216] text-white border-zinc-800'
+                              }`}
+                            >
+                              {match.isPlayed || match.isLive
+                                ? `${match.homeScore} - ${match.awayScore}`
+                                : match.time || 'vs'}
+                            </span>
+
+                            {/* Away Team */}
+                            <div className="flex items-center justify-end gap-2 min-w-0">
+                              <span className="text-xs font-bold text-white leading-snug line-clamp-2 text-right">
+                                {match.awayTeam}
+                              </span>
+                              {match.awayLogo ? (
+                                <img
+                                  src={match.awayLogo}
+                                  alt={match.awayTeam}
+                                  referrerPolicy="no-referrer"
+                                  className="w-7 h-7 rounded-full object-contain bg-white p-0.5 shrink-0 shadow"
+                                />
+                              ) : (
+                                <div className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
+                                  <Shield className="w-3.5 h-3.5 text-zinc-500" />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Bottom Footer Row */}
+                          <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-zinc-400 truncate">
+                              {match.dateLabel ? `${match.dateLabel.split(',')[0]} · ` : ''}
+                              Detaylar için dokunun
+                            </span>
+                            {!match.isPlayed ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleReminder(match, 15);
+                                }}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold shrink-0 cursor-pointer ${
+                                  hasReminder
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-red-600 text-white'
+                                }`}
+                              >
+                                {hasReminder ? (
+                                  <>
+                                    <BellRing
+                                      className={`w-3 h-3 ${
+                                        isMatchWithinMinutesOfStarting(match, 30, nowTick)
+                                          ? 'animate-reminder-pulse'
+                                          : ''
+                                      }`}
+                                    />
+                                    <span>Bildirim Aktif</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Bell
+                                      className={`w-3 h-3 ${
+                                        isMatchWithinMinutesOfStarting(match, 30, nowTick)
+                                          ? 'animate-reminder-pulse'
+                                          : ''
+                                      }`}
+                                    />
+                                    <span>Hatırlat</span>
+                                  </>
+                                )}
+                              </button>
+                            ) : (
+                              <span className="font-semibold text-red-400 inline-flex items-center gap-0.5 shrink-0">
+                                <span>Maç Merkezi</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* DESKTOP & TABLET LIVE SCORE BAR (>= 640px): Slightly larger flowing marquee ticker with Team Logos */}
+      <div className="hidden sm:block bg-[#09090B] border-b border-zinc-800/90 text-[13px]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-4">
+          {/* Left Label */}
+          <button
+            type="button"
+            onClick={() => onOpenKtffPage()}
+            className="inline-flex items-center gap-2 font-display text-xs sm:text-[13px] font-bold text-red-500 hover:text-red-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-full bg-red-500 shrink-0 ${
+                liveMatches.length > 0 ? 'animate-pulse' : ''
+              }`}
+            />
+            <span>Canlı Skor Takip</span>
+            {liveMatches.length > 0 && (
+              <span className="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] font-bold">
+                {liveMatches.length} CANLI
+              </span>
+            )}
+          </button>
+
+          {/* Flowing marquee match ticker with team logos */}
+          <div className="ticker-viewport flex-1 min-w-0 overflow-hidden relative [mask-image:linear-gradient(to_right,transparent,black_28px,black_calc(100%-28px),transparent)]">
+            {loading && baseItems.length === 0 ? (
+              <div className="flex items-center gap-4 text-zinc-500 whitespace-nowrap">
+                <span>Canlı skor ve maç verileri yükleniyor...</span>
+              </div>
+            ) : baseItems.length === 0 ? (
+              <div className="flex items-center gap-2 text-zinc-400 whitespace-nowrap">
+                <span>Güncel maç programı ve skorlar için lig merkezini açın.</span>
+              </div>
+            ) : (
+              <div
+                className="ticker-track items-center whitespace-nowrap"
+                style={{ animationDuration: `${desktopDurationSeconds}s` }}
+              >
+                {[0, 1].map((dupIndex) => (
+                  <div
+                    key={dupIndex}
+                    aria-hidden={dupIndex === 1}
+                    className="flex items-center gap-6 pr-6 shrink-0"
+                  >
+                    {halfItems.map(({ match, repIdx }) => (
+                      <button
+                        key={`${dupIndex}-${repIdx}-${match.leagueSlug || 'ktff'}-${match.id}`}
+                        type="button"
+                        tabIndex={dupIndex === 1 || repIdx > 0 ? -1 : 0}
+                        onClick={() => onSelectMatch(match)}
+                        className="inline-flex items-center gap-2.5 py-1 text-zinc-200 hover:text-white transition-colors shrink-0 cursor-pointer group"
+                      >
+                        <span
+                          className={`text-xs font-mono tabular-nums ${
+                            match.isLive ? 'text-red-400 font-bold' : 'text-zinc-400'
+                          }`}
+                        >
+                          {match.isLive
+                            ? match.minute || 'CANLI'
+                            : match.isPlayed
+                              ? 'MS'
+                              : match.time}
+                        </span>
+
+                        {/* Home Team Logo + Name */}
+                        <span className="inline-flex items-center gap-1.5">
+                          {match.homeLogo ? (
+                            <img
+                              src={match.homeLogo}
+                              alt={match.homeTeam}
+                              referrerPolicy="no-referrer"
+                              className="w-5 h-5 rounded-full object-contain bg-white p-0.5 shrink-0"
+                            />
+                          ) : (
+                            <Shield className="w-4 h-4 text-zinc-500 shrink-0" />
+                          )}
+                          <span className="font-semibold text-[13px] text-zinc-100 group-hover:text-white">
+                            {match.homeTeam}
+                          </span>
+                        </span>
+
+                        {/* Score / VS Box */}
+                        <span
+                          className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md ${
+                            match.isLive
+                              ? 'bg-red-600 text-white shadow-[0_0_8px_rgba(239,68,68,0.3)]'
+                              : match.isPlayed
+                                ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                                : 'bg-zinc-800/90 text-zinc-200 border border-zinc-700/80'
+                          }`}
+                        >
+                          {match.isPlayed || match.isLive
+                            ? `${match.homeScore}-${match.awayScore}`
+                            : 'vs'}
+                        </span>
+
+                        {/* Away Team Name + Logo */}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="font-semibold text-[13px] text-zinc-100 group-hover:text-white">
+                            {match.awayTeam}
+                          </span>
+                          {match.awayLogo ? (
+                            <img
+                              src={match.awayLogo}
+                              alt={match.awayTeam}
+                              referrerPolicy="no-referrer"
+                              className="w-5 h-5 rounded-full object-contain bg-white p-0.5 shrink-0"
+                            />
+                          ) : (
+                            <Shield className="w-4 h-4 text-zinc-500 shrink-0" />
+                          )}
+                        </span>
+
+                        <span className="text-zinc-700 pl-2" aria-hidden="true">
+                          ·
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div ref={desktopMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={handleToggleReminderMenu}
+                aria-label="Maç hatırlatıcıları"
+                title="Maç başlangıcı ve gol bildirimleri"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeReminders.length > 0
+                    ? 'border-red-500/60 bg-red-500/15 text-red-400'
+                    : 'border-zinc-800 bg-[#121215] text-zinc-200 hover:border-red-500/50 hover:text-red-400'
+                }`}
+              >
+                {activeReminders.length > 0 ? (
+                  <BellRing
+                    className={`w-3.5 h-3.5 ${
+                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
+                    }`}
+                  />
+                ) : (
+                  <Bell
+                    className={`w-3.5 h-3.5 ${
+                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
+                    }`}
+                  />
+                )}
+                <span className="hidden md:inline">Hatırlatıcı Ekle</span>
+                {unseenReminderCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white font-mono text-[10px] font-bold">
+                    {unseenReminderCount}
+                  </span>
+                )}
+              </button>
+
+              {reminderMenuOpen && renderReminderDropdown(false)}
+            </div>
+
+            <button
+              type="button"
+              onClick={onRefresh}
+              aria-label="Skorları yenile"
+              title="Verileri yenile"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenKtffPage()}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-200 hover:text-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Puan Durumu</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+};

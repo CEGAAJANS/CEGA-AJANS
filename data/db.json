@@ -1,0 +1,268 @@
+{
+  "albums": [
+    {
+      "id": "alb-futbol-mac-1",
+      "slug": "futbol-karsilasmasi",
+      "title": "Futbol Karşılaşması",
+      "category": "Futbol",
+      "description": "CegaAjans Photography tarafından çekilen karşılaşma kareleri.",
+      "shootDate": "Kasım 2026",
+      "location": "Stadyum",
+      "coverUrl": "/assets/aistudio/TAN_3847_85834d6f.JPG",
+      "homeTeam": "LAPTA",
+      "awayTeam": "GEÇİTKALE",
+      "homeScore": "5",
+      "awayScore": "1",
+      "bundlePrice": 1600,
+      "defaultPhotoPrice": 350,
+      "visibility": "public",
+      "watermarkConfig": {
+        "text": "CEGAAJANS",
+        "pattern": "cegaajans",
+        "opacity": 0.42,
+        "fontSize": 30,
+        "color": "yellow",
+        "angle": 0
+      },
+      "shareCount": 0,
+      "createdAt": "2026-11-16T09:13:19.037Z"
+    }
+  ],
+  "photos": [
+    {
+      "id": "ph-tan-3847",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3847",
+      "filename": "TAN_3847.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3847_85834d6f.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3847_85834d6f.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "8.4 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 400",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "001"
+    },
+    {
+      "id": "ph-tan-3319",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3319",
+      "filename": "TAN_3319.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3319_49dc2081.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3319_49dc2081.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "8.2 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 640",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "002"
+    },
+    {
+      "id": "ph-tan-3852",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3852",
+      "filename": "TAN_3852.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3852_4f0e8161.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3852_4f0e8161.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "8.1 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 400",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "003"
+    },
+    {
+      "id": "ph-tan-3523",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3523",
+      "filename": "TAN_3523.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3523_000e7731.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3523_000e7731.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "8.6 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 250",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "004"
+    },
+    {
+      "id": "ph-tan-3475",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3475",
+      "filename": "TAN_3475.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3475_52c02d44.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3475_52c02d44.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "8.6 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 400",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "005"
+    },
+    {
+      "id": "ph-tan-3537",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3537",
+      "filename": "TAN_3537.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3537_def34e60.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3537_def34e60.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "9.1 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 250",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "006"
+    },
+    {
+      "id": "ph-tan-3397",
+      "albumId": "alb-futbol-mac-1",
+      "title": "TAN 3397",
+      "filename": "TAN_3397.JPG",
+      "previewUrl": "/assets/aistudio/TAN_3397_8c1a6129.JPG",
+      "originalUrl": "/assets/aistudio/TAN_3397_8c1a6129.JPG",
+      "isSeedAsset": true,
+      "width": 6000,
+      "height": 4000,
+      "fileSizeLabel": "9.0 MB",
+      "exif": {
+        "camera": "Canon EOS R3",
+        "lens": "EF 300mm f/2.8L USM + 1.4x",
+        "iso": "ISO 640",
+        "aperture": "f/4.0",
+        "shutter": "1/1600s"
+      },
+      "price": 350,
+      "commercialPrice": 875,
+      "createdAt": "2026-11-16T09:13:19.037Z",
+      "photoNumber": "007"
+    }
+  ],
+  "orders": [],
+  "globalWatermark": {
+    "text": "CEGAAJANS",
+    "pattern": "cegaajans",
+    "opacity": 0.42,
+    "fontSize": 30,
+    "color": "yellow",
+    "angle": 0
+  },
+  "contactSettings": {
+    "whatsappPhone": "905338889018",
+    "instagramHandle": "cegaajans",
+    "contactNote": "Filigransız fotoğraflarınız için, istediğiniz fotoğrafı sepete ekleyip istediğiniz platform üzerinden bizimle iletişime geçebilirsiniz."
+  },
+  "adSlots": [
+    {
+      "id": "ad-hero-top",
+      "name": "Sayfa Başı Üst Banner",
+      "sizeLabel": "728 × 90",
+      "width": 728,
+      "height": 90
+    },
+    {
+      "id": "ad-top-leaderboard",
+      "name": "Üst Leaderboard Banner",
+      "sizeLabel": "728 × 90",
+      "width": 728,
+      "height": 90
+    },
+    {
+      "id": "ad-mid-rect-1",
+      "name": "Orta Dikdörtgen (Sol)",
+      "sizeLabel": "300 × 250",
+      "width": 300,
+      "height": 250
+    },
+    {
+      "id": "ad-mid-rect-2",
+      "name": "Orta Dikdörtgen (Sağ)",
+      "sizeLabel": "300 × 250",
+      "width": 300,
+      "height": 250
+    },
+    {
+      "id": "ad-billboard",
+      "name": "Geniş Billboard Banner",
+      "sizeLabel": "970 × 250",
+      "width": 970,
+      "height": 250
+    },
+    {
+      "id": "ad-bottom-leaderboard",
+      "name": "Alt Leaderboard Banner",
+      "sizeLabel": "728 × 90",
+      "width": 728,
+      "height": 90
+    }
+  ],
+  "news": [
+    {
+      "id": "news-lapta-5-1-gecitkale",
+      "slug": "lapta-gecitkale-karsisinda-5-1-galip-geldi",
+      "title": "Lapta, Geçitkale Karşısında Sahadan 5-1 Galip Ayrıldı",
+      "category": "Maç Haberi",
+      "summary": "Karşılaşma boyunca üstün bir oyun sergileyen Lapta, Geçitkale karşısında 5-1’lik net bir skorla sahadan galip ayrıldı. Mücadelenin en özel saha içi kareleri albümde yayında.",
+      "content": "Lapta ile Geçitkale arasında oynanan ve 5-1 sonuçlanan karşılaşmada tempo doksan dakika boyunca yüksek kaldı. Hücum hattındaki etkili oyunuyla skoru 5-1’e taşıyan Lapta ekibinin gol sevinçleri, ikili mücadeleleri ve saha içi kırılma anları Cemil Garip ve Tandoğan Garip objektifinden adım adım kayıt altına alındı.\n\nMücadeleye ait tüm yüksek çözünürlüklü fotoğrafları albüm içerisinden inceleyebilir, filigransız orijinal kareler için seçtiğiniz fotoğrafları sepete ekleyerek WhatsApp, Instagram veya Facebook Messenger üzerinden bizimle iletişime geçebilirsiniz.",
+      "coverUrl": "/assets/aistudio/TAN_3847_85834d6f.JPG",
+      "author": "Cemil Garip & Tandoğan Garip",
+      "publishedAt": "2026-11-16T10:18:30.000Z",
+      "shareCount": 0,
+      "albumId": "alb-futbol-mac-1",
+      "isSeedAsset": true
+    }
+  ]
+}

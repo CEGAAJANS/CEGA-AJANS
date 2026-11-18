@@ -1,0 +1,311 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Images, Newspaper, Search, Share2 } from 'lucide-react';
+import type { Album, NewsArticle } from '../types';
+import { ProtectedPhoto } from './ProtectedPhoto';
+
+interface NewsPageProps {
+  news: NewsArticle[];
+  albums: Album[];
+  selectedSlug: string | null;
+  onSelectArticle: (article: NewsArticle | null) => void;
+  onShareArticle: (article: NewsArticle) => void;
+  onOpenAlbum: (album: Album) => void;
+  onBackHome: () => void;
+}
+
+function formatTrDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+}
+
+export const NewsPage: React.FC<NewsPageProps> = ({
+  news,
+  albums,
+  selectedSlug,
+  onSelectArticle,
+  onShareArticle,
+  onOpenAlbum,
+  onBackHome,
+}) => {
+  const [categoryFilter, setCategoryFilter] = useState<string>('Tümü');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const categories = useMemo(() => {
+    const set = new Set<string>(['Tümü']);
+    for (const item of news) {
+      if (item.category) set.add(item.category);
+    }
+    return Array.from(set);
+  }, [news]);
+
+  const activeArticle = useMemo(
+    () => (selectedSlug ? news.find((n) => n.slug === selectedSlug) || null : null),
+    [news, selectedSlug]
+  );
+
+  const filteredNews = useMemo(() => {
+    return news.filter((item) => {
+      const catMatch = categoryFilter === 'Tümü' || item.category === categoryFilter;
+      const q = searchQuery.trim().toLowerCase();
+      const qMatch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.summary.toLowerCase().includes(q) ||
+        item.content.toLowerCase().includes(q);
+      return catMatch && qMatch;
+    });
+  }, [news, categoryFilter, searchQuery]);
+
+  if (activeArticle) {
+    const linkedAlbum = activeArticle.albumId
+      ? albums.find((a) => a.id === activeArticle.albumId)
+      : undefined;
+    const otherArticles = news.filter((n) => n.id !== activeArticle.id).slice(0, 3);
+
+    return (
+      <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <button
+            type="button"
+            onClick={() => onSelectArticle(null)}
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-zinc-400 hover:text-[#F2B705] transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Tüm Haberlere Dön</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onShareArticle(activeArticle)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F2B705] text-[#050505] text-xs font-bold hover:bg-[#FFD02F] transition-colors cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Haberi Paylaş</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+          <span className="text-[#F2B705] font-semibold">{activeArticle.category}</span>
+          <span aria-hidden="true">·</span>
+          <span>{formatTrDate(activeArticle.publishedAt)}</span>
+          <span aria-hidden="true">·</span>
+          <span>{activeArticle.author}</span>
+        </div>
+
+        <h1 className="mt-3 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight text-balance leading-[1.15]">
+          {activeArticle.title}
+        </h1>
+
+        <p className="mt-4 text-base sm:text-lg text-zinc-300 leading-relaxed">
+          {activeArticle.summary}
+        </p>
+
+        <div className="mt-6 rounded-2xl border border-zinc-800 overflow-hidden bg-zinc-950 aspect-[16/10]">
+          <ProtectedPhoto
+            src={activeArticle.coverUrl}
+            alt={activeArticle.title}
+            isPreWatermarked={!activeArticle.isSeedAsset}
+            maxEdge={1280}
+            className="w-full h-full"
+          />
+        </div>
+
+        <div className="mt-8 space-y-4 text-sm sm:text-base text-zinc-300 leading-relaxed whitespace-pre-line">
+          {activeArticle.content}
+        </div>
+
+        <div className="mt-8 p-5 rounded-2xl border border-zinc-800 bg-[#121214] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-xs text-zinc-400">
+            <p className="font-semibold text-white">
+              Telif Hakkı: © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip
+            </p>
+            <p className="mt-1">
+              Bu haber ve görseller izinsiz kopyalanamaz veya yapay zeka araçlarıyla düzenlenemez.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {linkedAlbum && (
+              <button
+                type="button"
+                onClick={() => onOpenAlbum(linkedAlbum)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-700 bg-[#0A0A0C] text-xs font-semibold text-white hover:border-[#F2B705] hover:text-[#F2B705] transition-colors cursor-pointer"
+              >
+                <Images className="w-3.5 h-3.5" />
+                <span>İlgili Albümü Aç</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onShareArticle(activeArticle)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F2B705] text-[#050505] text-xs font-bold hover:bg-[#FFD02F] transition-colors cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Paylaş</span>
+            </button>
+          </div>
+        </div>
+
+        {otherArticles.length > 0 && (
+          <div className="mt-12 pt-8 border-t border-zinc-800">
+            <h2 className="font-display text-lg font-bold text-white mb-4">Diğer Haberler</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {otherArticles.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectArticle(item)}
+                  className="text-left rounded-xl border border-zinc-800 bg-[#121214] p-4 hover:border-[#F2B705]/60 transition-colors cursor-pointer"
+                >
+                  <p className="text-[11px] font-medium text-[#F2B705]">{item.category}</p>
+                  <p className="mt-1 text-sm font-semibold text-white line-clamp-2">{item.title}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </article>
+    );
+  }
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-zinc-800">
+        <div>
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-[#F2B705] transition-colors mb-3 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Ana Sayfaya Dön</span>
+          </button>
+
+          <div className="flex items-center gap-2 text-xs font-medium text-[#F2B705]">
+            <Newspaper className="w-4 h-4" />
+            <span>CegaAjans Haber Merkezi</span>
+          </div>
+          <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight text-balance">
+            Haberler ve Maç Raporları
+          </h1>
+          <p className="mt-2 text-sm text-zinc-400 max-w-2xl">
+            Cemil Garip ve Tandoğan Garip objektifinden saha içi gelişmeler, karşılaşma raporları ve
+            duyurular. Her haberi doğrudan bağlantısıyla sosyal medyada paylaşabilirsiniz.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+          <div className="relative">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Haberlerde ara..."
+              className="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-[#121214] border border-zinc-800 text-xs text-white focus:outline-none focus:border-[#F2B705]"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Category Filter */}
+      <div className="mt-6 flex flex-wrap items-center gap-1.5">
+        {categories.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setCategoryFilter(cat)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              categoryFilter === cat
+                ? 'bg-[#F2B705] text-[#050505]'
+                : 'bg-[#121214] border border-zinc-800 text-zinc-400 hover:text-white'
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      {filteredNews.length === 0 ? (
+        <div className="mt-10 rounded-2xl border border-zinc-800 bg-[#121214] p-12 text-center">
+          <p className="text-base font-semibold text-white">Eşleşen haber bulunamadı</p>
+          <p className="mt-2 text-sm text-zinc-400">
+            Farklı bir kategori seçebilir veya arama ifadesini temizleyebilirsiniz.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredNews.map((article) => (
+            <article
+              key={article.id}
+              className="rounded-2xl border border-zinc-800 bg-[#121214] overflow-hidden flex flex-col justify-between group"
+            >
+              <div>
+                <button
+                  type="button"
+                  onClick={() => onSelectArticle(article)}
+                  className="w-full block aspect-[16/10] overflow-hidden bg-zinc-950 cursor-pointer"
+                >
+                  <ProtectedPhoto
+                    src={article.coverUrl}
+                    alt={article.title}
+                    isPreWatermarked={!article.isSeedAsset}
+                    maxEdge={760}
+                    className="w-full h-full"
+                    imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                </button>
+
+                <div className="p-5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                    <span className="text-[#F2B705] font-medium">{article.category}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatTrDate(article.publishedAt)}</span>
+                  </div>
+                  <h2 className="mt-2 font-display text-lg font-bold text-white leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => onSelectArticle(article)}
+                      className="text-left hover:text-[#F2B705] transition-colors cursor-pointer"
+                    >
+                      {article.title}
+                    </button>
+                  </h2>
+                  <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed line-clamp-3">
+                    {article.summary}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-5 pb-5 pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => onShareArticle(article)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:border-[#F2B705] hover:text-[#F2B705] transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Paylaş</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectArticle(article)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#F2B705] hover:text-[#FFD02F] transition-colors cursor-pointer"
+                >
+                  <span>Devamını Oku</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};
