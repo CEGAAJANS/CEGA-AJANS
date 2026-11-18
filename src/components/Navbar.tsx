@@ -1,6 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Home, Images, Menu, Newspaper, ShoppingBag, Trophy, X } from 'lucide-react';
+import {
+  Download,
+  Home,
+  Images,
+  Menu,
+  Moon,
+  Newspaper,
+  Palette,
+  ShoppingBag,
+  Sun,
+  Trophy,
+  X,
+} from 'lucide-react';
 import type { ContactSettings } from '../types';
+import {
+  applyAndSaveAccentColor,
+  applyAndSaveThemeMode,
+  loadSavedAccentColor,
+  loadSavedThemeMode,
+  type ThemeMode,
+} from '../utils/themeSettings';
+import { ThemeSettingsModal } from './ThemeSettingsModal';
 
 export type ActiveSection = 'storefront' | 'albums' | 'ktff' | 'news' | 'studio';
 
@@ -46,8 +66,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
+  const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccentColor());
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadSavedThemeMode());
 
   useEffect(() => {
+    const savedMode = loadSavedThemeMode();
+    setThemeMode(applyAndSaveThemeMode(savedMode));
+
+    const saved = loadSavedAccentColor();
+    setAccentColor(applyAndSaveAccentColor(saved));
+
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -74,6 +103,20 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, []);
 
+  const handleSelectAccentColor = (hex: string) => {
+    const applied = applyAndSaveAccentColor(hex);
+    setAccentColor(applied);
+  };
+
+  const handleChangeThemeMode = (mode: ThemeMode) => {
+    const applied = applyAndSaveThemeMode(mode);
+    setThemeMode(applied);
+  };
+
+  const handleToggleThemeMode = () => {
+    handleChangeThemeMode(themeMode === 'dark' ? 'light' : 'dark');
+  };
+
   const handleInstallClick = async () => {
     setMobileOpen(false);
     if (deferredPrompt) {
@@ -94,7 +137,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-800/90 bg-[#050505]/92 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-zinc-800/90 bg-white/92 dark:bg-[#050505]/92 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-3 sm:gap-6">
         {/* Zone 1: Official brand logo */}
         <a
@@ -104,74 +147,113 @@ export const Navbar: React.FC<NavbarProps> = ({
             handleLink('storefront', 'top');
           }}
           aria-label="CegaAjans Photography Ana Sayfa"
-          className="inline-flex items-center shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-[#F2B705]"
+          className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <img
             src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
             alt="CegaAjans Photography"
-            className="h-11 sm:h-14 w-auto object-contain"
+            loading="eager"
+            decoding="async"
+            className="h-9 sm:h-12 md:h-14 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
           />
         </a>
 
         {/* Zone 2: Single-line navigation links */}
         <nav
           aria-label="Ana gezinme"
-          className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-zinc-300"
+          className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-zinc-700 dark:text-zinc-300"
         >
           <button
             type="button"
             onClick={() => handleLink('storefront', 'top')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-[#F2B705] cursor-pointer ${
-              activeView === 'storefront' ? 'text-[#F2B705] font-semibold' : 'text-zinc-300'
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
+              activeView === 'storefront'
+                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
+                : 'text-zinc-700 dark:text-zinc-300'
             }`}
           >
-            <Home className="w-4 h-4 text-[#F2B705]" />
+            <Home className="w-4 h-4 text-accent" />
             <span>Ana Sayfa</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleLink('albums')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-[#F2B705] cursor-pointer ${
-              activeView === 'albums' ? 'text-[#F2B705] font-semibold' : 'text-zinc-300'
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
+              activeView === 'albums'
+                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
+                : 'text-zinc-700 dark:text-zinc-300'
             }`}
           >
-            <Images className="w-4 h-4 text-[#F2B705]" />
+            <Images className="w-4 h-4 text-accent" />
             <span>Albümler</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleLink('ktff')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-[#F2B705] cursor-pointer ${
-              activeView === 'ktff' ? 'text-[#F2B705] font-semibold' : 'text-zinc-300'
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
+              activeView === 'ktff'
+                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
+                : 'text-zinc-700 dark:text-zinc-300'
             }`}
           >
-            <Trophy className="w-4 h-4 text-[#F2B705]" />
+            <Trophy className="w-4 h-4 text-accent" />
             <span>Ligler &amp; Puan</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleLink('news')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-[#F2B705] cursor-pointer ${
-              activeView === 'news' ? 'text-[#F2B705] font-semibold' : 'text-zinc-300'
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
+              activeView === 'news'
+                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
+                : 'text-zinc-700 dark:text-zinc-300'
             }`}
           >
-            <Newspaper className="w-4 h-4 text-[#F2B705]" />
+            <Newspaper className="w-4 h-4 text-accent" />
             <span>Haberler</span>
           </button>
         </nav>
 
-        {/* Zone 3: 1 primary CTA */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Zone 3: Quick Light/Dark Toggle + Theme Customization + Primary CTA */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleThemeMode}
+            aria-label={themeMode === 'dark' ? 'Aydınlık moda geç' : 'Karanlık moda geç'}
+            title={themeMode === 'dark' ? 'Aydınlık Moda Geç' : 'Karanlık Moda Geç'}
+            className="inline-flex items-center justify-center p-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors cursor-pointer"
+          >
+            {themeMode === 'dark' ? (
+              <Sun className="w-4 h-4 text-accent" />
+            ) : (
+              <Moon className="w-4 h-4 text-zinc-800" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setThemeModalOpen(true)}
+            aria-label="Tema ve vurgu rengini kişiselleştir"
+            title="Tema & Vurgu Rengi Ayarları"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors cursor-pointer"
+          >
+            <Palette className="w-3.5 h-3.5 text-accent" />
+            <span className="hidden lg:inline">Tema</span>
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-black/20 dark:border-white/25 shrink-0"
+              style={{ backgroundColor: accentColor }}
+            />
+          </button>
+
           {!isInstalled && deferredPrompt && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-800 bg-[#121216] text-xs font-bold text-zinc-200 hover:border-[#F2B705]/50 hover:text-[#F2B705] transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/50 hover:text-accent transition-colors cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-[#F2B705]" />
+              <Download className="w-3.5 h-3.5 text-accent" />
               <span>Uygulamayı Yükle</span>
             </button>
           )}
@@ -179,7 +261,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenCart}
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-[#F2B705] text-[#050505] text-xs font-bold tracking-tight hover:bg-[#FFD02F] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2B705]"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold tracking-tight hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <ShoppingBag className="w-3.5 h-3.5" strokeWidth={2.2} />
             <span className="tabular-nums">Sepetim ({cartCount})</span>
@@ -189,7 +271,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             aria-label={mobileOpen ? 'Menüyü kapat' : 'Menüyü aç'}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-lg border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 cursor-pointer"
+            className="md:hidden p-2 rounded-lg border border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-700 cursor-pointer"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -198,57 +280,110 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-zinc-800 bg-[#0A0A0B] px-6 py-4 flex flex-col gap-2">
+        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0B] px-6 py-4 flex flex-col gap-2">
           <button
             type="button"
             onClick={() => handleLink('storefront', 'top')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-200 hover:text-[#F2B705] text-left cursor-pointer"
+            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
-            <Home className="w-4 h-4 text-[#F2B705]" />
+            <Home className="w-4 h-4 text-accent" />
             <span>Ana Sayfa</span>
           </button>
           <button
             type="button"
             onClick={() => handleLink('albums')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-200 hover:text-[#F2B705] text-left cursor-pointer"
+            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
-            <Images className="w-4 h-4 text-[#F2B705]" />
+            <Images className="w-4 h-4 text-accent" />
             <span>Albümler Sayfası</span>
           </button>
           <button
             type="button"
             onClick={() => handleLink('ktff')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-200 hover:text-[#F2B705] text-left cursor-pointer"
+            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
-            <Trophy className="w-4 h-4 text-[#F2B705]" />
+            <Trophy className="w-4 h-4 text-accent" />
             <span>Ligler &amp; Puan Durumu</span>
           </button>
           <button
             type="button"
             onClick={() => handleLink('news')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-200 hover:text-[#F2B705] text-left cursor-pointer"
+            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
-            <Newspaper className="w-4 h-4 text-[#F2B705]" />
+            <Newspaper className="w-4 h-4 text-accent" />
             <span>Haberler</span>
           </button>
+
+          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={handleToggleThemeMode}
+              className="py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                {themeMode === 'dark' ? (
+                  <Sun className="w-4 h-4 text-accent" />
+                ) : (
+                  <Moon className="w-4 h-4 text-zinc-700 dark:text-accent" />
+                )}
+                <span>Görünüm Modu</span>
+              </span>
+              <span className="px-2.5 py-0.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15151A] text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                {themeMode === 'dark' ? 'Karanlık Mod' : 'Aydınlık Mod'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setThemeModalOpen(true);
+              }}
+              className="py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Palette className="w-4 h-4 text-accent" />
+                <span>Tema &amp; Vurgu Rengi</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                <span
+                  className="w-3 h-3 rounded-full border border-black/20 dark:border-white/25"
+                  style={{ backgroundColor: accentColor }}
+                />
+                {accentColor}
+              </span>
+            </button>
+          </div>
+
           {!isInstalled && (deferredPrompt || isIOS) && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="mt-1 py-2.5 px-3 rounded-xl border border-[#F2B705]/40 bg-[#F2B705]/10 inline-flex items-center gap-2.5 text-sm font-bold text-[#F2B705] text-left cursor-pointer"
+              className="mt-1 py-2.5 px-3 rounded-xl border border-accent/40 bg-accent/10 inline-flex items-center gap-2.5 text-sm font-bold text-accent text-left cursor-pointer"
             >
-              <Download className="w-4 h-4 text-[#F2B705]" />
+              <Download className="w-4 h-4 text-accent" />
               <span>CegaAjans Uygulamasını Yükle</span>
             </button>
           )}
         </div>
       )}
 
+      <ThemeSettingsModal
+        open={themeModalOpen}
+        currentColor={accentColor}
+        themeMode={themeMode}
+        onSelectColor={handleSelectAccentColor}
+        onChangeThemeMode={handleChangeThemeMode}
+        onClose={() => setThemeModalOpen(false)}
+      />
+
       {showIOSGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#121216] p-6 shadow-2xl">
-            <h3 className="text-base font-bold text-white">CegaAjans&apos;ı Ana Ekrana Ekle</h3>
-            <p className="mt-2 text-xs text-zinc-300 leading-relaxed">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] p-6 shadow-2xl">
+            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+              CegaAjans&apos;ı Ana Ekrana Ekle
+            </h3>
+            <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
               1. Safari alt çubuğundaki <strong>Paylaş</strong> butonuna dokunun.
               <br />
               2. Açılan menüden <strong>Ana Ekrana Ekle</strong> seçeneğine dokunun.
@@ -256,7 +391,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setShowIOSGuide(false)}
-              className="mt-4 w-full rounded-xl bg-[#F2B705] py-2 text-xs font-bold text-[#050505] cursor-pointer"
+              className="mt-4 w-full rounded-xl bg-accent py-2 text-xs font-bold text-accent-fg cursor-pointer"
             >
               Tamam
             </button>

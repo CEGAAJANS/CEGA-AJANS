@@ -25,6 +25,7 @@ import type {
   KtffMatchTimelineEvent,
   KtffTeamLineup,
 } from '../types';
+import { getStaticKtffMatchDetail } from '../data/ktffStaticData';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 
 interface KtffMatchDetailModalProps {
@@ -55,27 +56,23 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     const fromUrl = match.matchUrl?.match(/\/maclar\/(\d+)/)?.[1];
     if (fromUrl) return fromUrl;
     const digits = String(match.id || '').replace(/[^0-9]/g, '');
-    return digits;
+    return digits || match.id;
   }, [match]);
 
-  const fetchMatchDetail = useCallback(async (id: string) => {
-    if (!id) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/ktff/match/${encodeURIComponent(id)}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'Maç detay verileri şu an alınamadı.');
+  const fetchMatchDetail = useCallback(
+    (id: string) => {
+      if (!id && !match) return;
+      setLoading(true);
+      setError('');
+      try {
+        const data = getStaticKtffMatchDetail(id || match?.id || '', match);
+        setDetail(data);
+      } finally {
+        setLoading(false);
       }
-      const data = (await res.json()) as KtffMatchDetail;
-      setDetail(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Bağlantı hatası.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [match]
+  );
 
   useEffect(() => {
     if (!match) {
@@ -84,9 +81,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
       return;
     }
     setActiveTab(match.isPlayed || match.isLive ? 'events' : 'info');
-    if (resolvedMatchId) {
-      fetchMatchDetail(resolvedMatchId);
-    }
+    fetchMatchDetail(resolvedMatchId);
   }, [match, resolvedMatchId, fetchMatchDetail]);
 
   useEffect(() => {
@@ -121,18 +116,18 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border border-zinc-800 bg-[#0D0D10] shadow-2xl overflow-hidden"
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0D0D10] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
-        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-zinc-800 bg-[#121215] flex items-center justify-between gap-3">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Trophy className="w-4 h-4 text-[#F2B705] shrink-0" />
+            <Trophy className="w-4 h-4 text-accent shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#F2B705] truncate">
+              <p className="text-xs font-bold text-zinc-900 dark:text-accent truncate">
                 {detail?.leagueLabel || match.leagueName || 'Karşılaşma Merkezi'}
               </p>
-              <p className="text-[11px] text-zinc-400 truncate">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                 {detail?.dateTimeLabel || `${match.dateLabel || ''} ${match.time ? `· ${match.time}` : ''}`}
               </p>
             </div>
@@ -145,7 +140,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 onClick={() => fetchMatchDetail(resolvedMatchId)}
                 title="Verileri yenile"
                 aria-label="Maç verilerini yenile"
-                className="p-2 rounded-lg border border-zinc-800 bg-[#0A0A0C] text-zinc-400 hover:text-[#F2B705] hover:border-[#F2B705]/50 transition-colors cursor-pointer"
+                className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0C] text-zinc-600 dark:text-zinc-400 hover:text-accent hover:border-accent/50 transition-colors cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -154,7 +149,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Kapat"
-              className="p-2 rounded-lg border border-zinc-800 bg-[#0A0A0C] text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0C] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -162,7 +157,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Scoreboard Hero */}
-        <div className="shrink-0 px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-800 bg-[#0A0A0C]">
+        <div className="shrink-0 px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-[#0A0A0C]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
             {/* Home Team */}
             <div className="flex flex-col items-center text-center gap-2 min-w-0">
@@ -170,15 +165,17 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 <img
                   src={homeLogo}
                   alt={homeTeam}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 p-1 shadow"
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
                 />
               ) : (
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center">
                   <Shield className="w-6 h-6 text-zinc-500" />
                 </div>
               )}
-              <span className="font-display text-xs sm:text-sm font-bold text-white leading-snug break-words">
+              <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {homeTeam}
               </span>
               {detail && detail.homeForm.length > 0 && (
@@ -195,15 +192,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               <span
                 className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl font-mono text-lg sm:text-2xl font-bold tabular-nums whitespace-nowrap ${
                   isLive
-                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                    ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
                     : isPlayed
-                      ? 'bg-[#F2B705]/15 text-[#F2B705] border border-[#F2B705]/40'
-                      : 'bg-zinc-900 text-zinc-200 border border-zinc-800'
+                      ? 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/40'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-800'
                 }`}
               >
                 {scoreDisplay}
               </span>
-              <span className="mt-1.5 text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
+              <span className="mt-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
                 {isLive && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />}
                 <span>{statusText}</span>
               </span>
@@ -221,15 +218,17 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 <img
                   src={awayLogo}
                   alt={awayTeam}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 p-1 shadow"
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
                 />
               ) : (
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center">
                   <Shield className="w-6 h-6 text-zinc-500" />
                 </div>
               )}
-              <span className="font-display text-xs sm:text-sm font-bold text-white leading-snug break-words">
+              <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {awayTeam}
               </span>
               {detail && detail.awayForm.length > 0 && (
@@ -244,15 +243,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Sub-Navigation Tabs */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 border-b border-zinc-800 bg-[#121215]">
+        <div className="shrink-0 px-4 sm:px-6 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215]">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3">
             <button
               type="button"
               onClick={() => setActiveTab('events')}
               className={`shrink-0 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors whitespace-nowrap text-center cursor-pointer ${
                 activeTab === 'events'
-                  ? 'bg-[#F2B705] text-[#050505]'
-                  : 'bg-[#1A1A1F] text-zinc-200 border border-zinc-800 hover:border-zinc-700 hover:text-white'
+                  ? 'bg-accent text-accent-fg'
+                  : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               Maç Olayları {detail ? `(${detail.events.length})` : ''}
@@ -262,8 +261,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               onClick={() => setActiveTab('lineups')}
               className={`shrink-0 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors whitespace-nowrap text-center cursor-pointer ${
                 activeTab === 'lineups'
-                  ? 'bg-[#F2B705] text-[#050505]'
-                  : 'bg-[#1A1A1F] text-zinc-200 border border-zinc-800 hover:border-zinc-700 hover:text-white'
+                  ? 'bg-accent text-accent-fg'
+                  : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               Kadrolar
@@ -273,8 +272,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               onClick={() => setActiveTab('info')}
               className={`shrink-0 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors whitespace-nowrap text-center cursor-pointer ${
                 activeTab === 'info'
-                  ? 'bg-[#F2B705] text-[#050505]'
-                  : 'bg-[#1A1A1F] text-zinc-200 border border-zinc-800 hover:border-zinc-700 hover:text-white'
+                  ? 'bg-accent text-accent-fg'
+                  : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               Saha &amp; Hakemler
@@ -287,17 +286,17 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           {loading && !detail ? (
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map((n) => (
-                <div key={n} className="h-11 rounded-xl bg-zinc-900 animate-pulse" />
+                <div key={n} className="h-11 rounded-xl bg-zinc-200 dark:bg-zinc-900 animate-pulse" />
               ))}
             </div>
           ) : error && !detail ? (
-            <div className="rounded-xl border border-zinc-800 bg-[#121215] p-6 text-center text-sm text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] p-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
               <p>{error}</p>
               {resolvedMatchId && (
                 <button
                   type="button"
                   onClick={() => fetchMatchDetail(resolvedMatchId)}
-                  className="mt-3 px-4 py-2 rounded-lg bg-[#F2B705] text-[#050505] text-xs font-bold cursor-pointer"
+                  className="mt-3 px-4 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold cursor-pointer"
                 >
                   Tekrar Dene
                 </button>
@@ -313,27 +312,27 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 awayLogo={awayLogo}
               />
             ) : (
-              <div className="rounded-2xl border border-zinc-800 bg-[#121216] overflow-hidden">
-                <div className="px-4 py-3.5 border-b border-zinc-800 bg-[#0A0A0D] border-t-2 border-t-[#F2B705] flex items-center justify-between gap-3">
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] border-t-2 border-t-accent flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#F2B705]/15 border border-[#F2B705]/40 flex items-center justify-center text-[#F2B705] shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shrink-0">
                       <Activity className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="font-display text-sm font-bold text-white">Maç Olayları</h3>
-                      <p className="text-[11px] text-zinc-400">Dakika Dakika Maç Akışı</p>
+                      <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">Maç Olayları</h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Dakika Dakika Maç Akışı</p>
                     </div>
                   </div>
-                  <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-[10px] font-semibold text-zinc-400">
+                  <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
                     0 Olay
                   </span>
                 </div>
                 <div className="p-8 text-center">
-                  <Calendar className="w-7 h-7 text-zinc-500 mx-auto mb-2.5" />
-                  <p className="text-sm font-semibold text-white">
+                  <Calendar className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
+                  <p className="text-sm font-semibold text-zinc-950 dark:text-white">
                     {isPlayed ? 'Kayıtlı maç olayı bulunmuyor.' : 'Karşılaşma henüz başlamadı.'}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-400">
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                     Maç başladığında goller, kartlar ve oyuncu değişiklikleri burada canlı olarak
                     gösterilecektir.
                   </p>
@@ -356,10 +355,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 />
               </div>
             ) : (
-              <div className="rounded-xl border border-zinc-800 bg-[#121215] p-8 text-center">
-                <Users className="w-7 h-7 text-zinc-500 mx-auto mb-2.5" />
-                <p className="text-sm font-semibold text-white">Kadrolar henüz açıklanmadı.</p>
-                <p className="mt-1 text-xs text-zinc-400">
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] p-8 text-center">
+                <Users className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
+                <p className="text-sm font-semibold text-zinc-950 dark:text-white">Kadrolar henüz açıklanmadı.</p>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                   Resmi ilk 11 ve yedek listeleri yayınlandığında burada listelenir.
                 </p>
               </div>
@@ -367,35 +366,35 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Stadium & Match Info Card */}
-              <div className="rounded-2xl border border-zinc-800 bg-[#121216] overflow-hidden flex flex-col">
-                <div className="px-4 py-3.5 border-b border-zinc-800 bg-[#0A0A0D] border-t-2 border-t-[#F2B705] flex items-center justify-between gap-3">
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
+                <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] border-t-2 border-t-accent flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#F2B705]/15 border border-[#F2B705]/40 flex items-center justify-center text-[#F2B705] shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shrink-0">
                       <MapPin className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-display text-sm font-bold text-white truncate">
+                      <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
                         Stadyum &amp; Maç Bilgisi
                       </h3>
-                      <p className="text-[11px] text-zinc-400 truncate">
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                         Saha ve Organizasyon Detayları
                       </p>
                     </div>
                   </div>
-                  <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-[10px] font-semibold text-[#F2B705] shrink-0">
+                  <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-900 dark:text-accent shrink-0">
                     #{detail?.matchNo || resolvedMatchId || match.id}
                   </span>
                 </div>
 
                 <div className="p-3.5 sm:p-4 space-y-2">
                   <div className="flex items-center justify-between mb-1 px-1">
-                    <span className="text-[11px] font-bold text-[#F2B705] uppercase tracking-wider">
+                    <span className="text-[11px] font-bold text-zinc-900 dark:text-accent uppercase tracking-wider">
                       Karşılaşma Detayları
                     </span>
                   </div>
 
                   <InfoRowCard
-                    icon={<MapPin className="w-3.5 h-3.5 text-[#F2B705]" />}
+                    icon={<MapPin className="w-3.5 h-3.5 text-accent" />}
                     accent="yellow"
                     label="Saha / Stadyum"
                     value={detail?.venue?.stadium || 'Belirtilmedi'}
@@ -403,7 +402,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
                   {detail?.venue?.city && (
                     <InfoRowCard
-                      icon={<Building2 className="w-3.5 h-3.5 text-zinc-300" />}
+                      icon={<Building2 className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-300" />}
                       label="Şehir / Bölge"
                       value={detail.venue.city}
                     />
@@ -411,7 +410,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
                   {(detail?.dateTimeLabel || match.dateLabel || match.time) && (
                     <InfoRowCard
-                      icon={<Clock className="w-3.5 h-3.5 text-sky-300" />}
+                      icon={<Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300" />}
                       accent="sky"
                       label="Tarih / Saat"
                       value={
@@ -423,14 +422,14 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
                   {(detail?.leagueLabel || match.leagueName) && (
                     <InfoRowCard
-                      icon={<Trophy className="w-3.5 h-3.5 text-zinc-300" />}
+                      icon={<Trophy className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-300" />}
                       label="Organizasyon"
                       value={detail?.leagueLabel || match.leagueName || ''}
                     />
                   )}
 
                   <InfoRowCard
-                    icon={<Hash className="w-3.5 h-3.5 text-zinc-400" />}
+                    icon={<Hash className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />}
                     label="Maç Numarası"
                     value={`#${detail?.matchNo || resolvedMatchId || match.id}`}
                     mono
@@ -439,27 +438,27 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               </div>
 
               {/* Referees & Officials Card */}
-              <div className="rounded-2xl border border-zinc-800 bg-[#121216] overflow-hidden flex flex-col">
-                <div className="px-4 py-3.5 border-b border-zinc-800 bg-[#0A0A0D] border-t-2 border-t-zinc-500 flex items-center justify-between gap-3">
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
+                <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] border-t-2 border-t-zinc-400 dark:border-t-zinc-500 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-200 shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 flex items-center justify-center text-zinc-800 dark:text-zinc-200 shrink-0">
                       <UserCheck className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-display text-sm font-bold text-white truncate">
+                      <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
                         Hakemler ve Görevliler
                       </h3>
-                      <p className="text-[11px] text-zinc-400 truncate">Resmi Görevli Ekibi</p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Resmi Görevli Ekibi</p>
                     </div>
                   </div>
-                  <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-[10px] font-semibold text-zinc-300 shrink-0">
+                  <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
                     {detail?.officials.length || 0} Görevli
                   </span>
                 </div>
 
                 <div className="p-3.5 sm:p-4 space-y-2 flex-1">
                   <div className="flex items-center justify-between mb-1 px-1">
-                    <span className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider">
+                    <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
                       Hakem Kadrosu
                     </span>
                     {detail && detail.officials.length > 0 && (
@@ -481,9 +480,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                       ))}
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-zinc-800/70 bg-[#0A0A0D] p-6 text-center">
-                      <UserCheck className="w-6 h-6 text-zinc-600 mx-auto mb-2" />
-                      <p className="text-xs font-medium text-zinc-300">
+                    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/70 bg-zinc-50 dark:bg-[#0A0A0D] p-6 text-center">
+                      <UserCheck className="w-6 h-6 text-zinc-400 dark:text-zinc-600 mx-auto mb-2" />
+                      <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                         Hakem atama bilgisi henüz bulunmuyor.
                       </p>
                       <p className="mt-1 text-[11px] text-zinc-500">
@@ -498,7 +497,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Bottom Footer */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-zinc-800 bg-[#121215] flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-zinc-500">Anlık karşılaşma verileri</span>
           <div className="flex flex-wrap items-center gap-2">
             {!isPlayed && !isLive && onToggleReminder && (
@@ -508,7 +507,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     aria-label="Bildirim zamanı"
                     value={minutesBefore}
                     onChange={(e) => setMinutesBefore(Number(e.target.value))}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#0A0A0C] border border-zinc-800 text-[11px] font-medium text-zinc-200 focus:outline-none focus:border-[#F2B705]"
+                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#0A0A0C] border border-zinc-300 dark:border-zinc-800 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-accent"
                   >
                     <option value={15}>15 dk önce</option>
                     <option value={0}>Maç saatinde</option>
@@ -519,8 +518,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   onClick={() => onToggleReminder(match, minutesBefore)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     hasReminder
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/30'
-                      : 'bg-zinc-900 text-[#F2B705] border border-[#F2B705]/50 hover:bg-[#F2B705] hover:text-[#050505]'
+                      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/25 dark:hover:bg-emerald-500/30'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-accent border border-accent/60 hover:bg-accent hover:text-accent-fg'
                   }`}
                 >
                   {hasReminder ? (
@@ -552,7 +551,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   onClose();
                   onOpenLeagueStandings(match.leagueSlug);
                 }}
-                className="px-3.5 py-1.5 rounded-lg bg-[#F2B705] text-[#050505] font-bold hover:bg-[#FFD02F] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3.5 py-1.5 rounded-lg bg-accent text-accent-fg font-bold hover:bg-accent-hover transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Lig Puan Durumuna Git
               </button>
@@ -568,10 +567,10 @@ const FormBadge: React.FC<{ result: string }> = ({ result }) => {
   const normalized = result.trim().toUpperCase();
   const colorCls =
     normalized === 'G'
-      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/40'
       : normalized === 'M'
-        ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
-        : 'bg-zinc-800 text-zinc-300 border-zinc-700';
+        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border-rose-500/40'
+        : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700';
   return (
     <span
       className={`w-5 h-5 rounded text-[10px] font-mono font-bold inline-flex items-center justify-center border ${colorCls}`}
@@ -595,18 +594,18 @@ const MatchEventsCard: React.FC<{
   const subCount = events.filter((e) => e.type === 'substitution').length;
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-[#121216] overflow-hidden flex flex-col">
+    <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
       {/* Header matching TeamLineupColumn */}
-      <div className="px-4 py-3.5 border-b border-zinc-800 bg-[#0A0A0D] border-t-2 border-t-[#F2B705] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] border-t-2 border-t-accent flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#F2B705]/15 border border-[#F2B705]/40 flex items-center justify-center text-[#F2B705] shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shrink-0">
             <Activity className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-display text-sm font-bold text-white truncate">
+            <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
               Maç Akışı &amp; Olaylar
             </h3>
-            <p className="text-[11px] text-zinc-400 truncate">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               Dakika bazlı goller, kartlar ve değişiklikler
             </p>
           </div>
@@ -614,39 +613,41 @@ const MatchEventsCard: React.FC<{
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {goalCount > 0 && (
-            <span className="px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] font-bold text-emerald-300">
+            <span className="px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
               ⚽ {goalCount}
             </span>
           )}
           {cardCount > 0 && (
-            <span className="px-2 py-1 rounded-md bg-[#F2B705]/15 border border-[#F2B705]/35 font-mono text-[10px] font-bold text-[#F2B705]">
+            <span className="px-2 py-1 rounded-md bg-accent/15 border border-accent/35 font-mono text-[10px] font-bold text-zinc-900 dark:text-accent">
               Kart {cardCount}
             </span>
           )}
           {subCount > 0 && (
-            <span className="px-2 py-1 rounded-md bg-sky-500/15 border border-sky-500/35 font-mono text-[10px] font-bold text-sky-300">
+            <span className="px-2 py-1 rounded-md bg-sky-500/15 border border-sky-500/35 font-mono text-[10px] font-bold text-sky-700 dark:text-sky-300">
               Değ. {subCount}
             </span>
           )}
-          <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-[10px] font-semibold text-zinc-300">
+          <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
             {events.length} Olay
           </span>
         </div>
       </div>
 
       {/* Team Columns Legend Bar */}
-      <div className="px-4 py-2.5 border-b border-zinc-800/80 bg-[#0D0D11] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+      <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-100/70 dark:bg-[#0D0D11] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
         <div className="flex items-center justify-end gap-2 min-w-0">
-          <span className="text-[11px] font-bold text-white truncate text-right">{homeTeam}</span>
+          <span className="text-[11px] font-bold text-zinc-950 dark:text-white truncate text-right">{homeTeam}</span>
           {homeLogo ? (
             <img
               src={homeLogo}
               alt={homeTeam}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded-full object-contain bg-white/95 p-0.5 shrink-0"
+              className="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
             />
           ) : (
-            <span className="w-5 h-5 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0">
               <Shield className="w-3 h-3 text-zinc-500" />
             </span>
           )}
@@ -661,15 +662,17 @@ const MatchEventsCard: React.FC<{
             <img
               src={awayLogo}
               alt={awayTeam}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded-full object-contain bg-white/95 p-0.5 shrink-0"
+              className="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
             />
           ) : (
-            <span className="w-5 h-5 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0">
               <Shield className="w-3 h-3 text-zinc-500" />
             </span>
           )}
-          <span className="text-[11px] font-bold text-white truncate text-left">{awayTeam}</span>
+          <span className="text-[11px] font-bold text-zinc-950 dark:text-white truncate text-left">{awayTeam}</span>
         </div>
       </div>
 
@@ -687,40 +690,40 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
   if (event.side === 'neutral') {
     return (
       <div className="flex items-center gap-3 py-1.5 px-1">
-        <div className="h-px flex-1 bg-zinc-800/80" />
-        <span className="px-3 py-1 rounded-lg bg-[#0A0A0D] border border-zinc-800 text-[11px] font-bold text-[#F2B705] inline-flex items-center gap-1.5 shrink-0">
+        <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800/80" />
+        <span className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-[#0A0A0D] border border-zinc-200 dark:border-zinc-800 text-[11px] font-bold text-zinc-900 dark:text-accent inline-flex items-center gap-1.5 shrink-0">
           {event.minute && (
-            <span className="font-mono text-zinc-300">{event.minute}</span>
+            <span className="font-mono text-zinc-700 dark:text-zinc-300">{event.minute}</span>
           )}
-          {event.minute && <span className="text-zinc-600">·</span>}
+          {event.minute && <span className="text-zinc-400 dark:text-zinc-600">·</span>}
           <span>{event.detail}</span>
         </span>
-        <div className="h-px flex-1 bg-zinc-800/80" />
+        <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800/80" />
       </div>
     );
   }
 
   const cardStyle =
     event.type === 'goal'
-      ? 'border-emerald-500/35 bg-[#0A120E] hover:border-emerald-500/60'
+      ? 'border-emerald-500/35 bg-emerald-50/70 dark:bg-[#0A120E] hover:border-emerald-500/60'
       : event.type === 'red-card' || event.type === 'yellow-red-card'
-        ? 'border-rose-500/35 bg-[#120A0D] hover:border-rose-500/60'
+        ? 'border-rose-500/35 bg-rose-50/70 dark:bg-[#120A0D] hover:border-rose-500/60'
         : event.type === 'yellow-card'
-          ? 'border-[#F2B705]/30 bg-[#120F09] hover:border-[#F2B705]/55'
+          ? 'border-accent/40 bg-amber-50/70 dark:bg-[#120F09] hover:border-accent/60'
           : event.type === 'substitution'
-            ? 'border-sky-500/25 bg-[#0A0F13] hover:border-sky-500/50'
-            : 'border-zinc-800/90 bg-[#0A0A0D] hover:border-zinc-700';
+            ? 'border-sky-500/25 bg-sky-50/70 dark:bg-[#0A0F13] hover:border-sky-500/50'
+            : 'border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0A0A0D] hover:border-zinc-300 dark:hover:border-zinc-700';
 
   const minuteStyle =
     event.type === 'goal'
-      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
+      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/45'
       : event.type === 'red-card' || event.type === 'yellow-red-card'
-        ? 'bg-rose-500/20 text-rose-300 border-rose-500/45'
+        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/45'
         : event.type === 'yellow-card'
-          ? 'bg-[#F2B705]/20 text-[#F2B705] border-[#F2B705]/45'
+          ? 'bg-accent/20 text-zinc-900 dark:text-accent border-accent/45'
           : event.type === 'substitution'
-            ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-            : 'bg-zinc-900 text-zinc-300 border-zinc-700/80';
+            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35'
+            : 'bg-zinc-200 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700/80';
 
   const renderBadgeBox = () => {
     if (event.type === 'goal') {
@@ -732,8 +735,8 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
     }
     if (event.type === 'yellow-card') {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#F2B705]/15 border border-[#F2B705]/40 shrink-0">
-          <span className="w-2.5 h-3.5 rounded-[2px] bg-[#F2B705] inline-block" />
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-accent/15 border border-accent/40 shrink-0">
+          <span className="w-2.5 h-3.5 rounded-[2px] bg-accent inline-block" />
         </span>
       );
     }
@@ -747,21 +750,21 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
     if (event.type === 'yellow-red-card') {
       return (
         <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/40 gap-0.5 shrink-0">
-          <span className="w-2 h-3 rounded-[1px] bg-[#F2B705]" />
+          <span className="w-2 h-3 rounded-[1px] bg-accent" />
           <span className="w-2 h-3 rounded-[1px] bg-rose-500" />
         </span>
       );
     }
     if (event.type === 'substitution') {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-300 shrink-0">
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300 shrink-0">
           <ArrowLeftRight className="w-3.5 h-3.5" />
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-700/80 shrink-0">
-        <span className="w-2 h-2 rounded-full bg-zinc-400" />
+      <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700/80 shrink-0">
+        <span className="w-2 h-2 rounded-full bg-zinc-500 dark:bg-zinc-400" />
       </span>
     );
   };
@@ -773,21 +776,21 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
         <div className={`min-w-0 ${isRightText ? 'text-right' : 'text-left'}`}>
           {event.playerIn && (
             <p
-              className={`text-xs font-semibold text-emerald-300 flex items-center gap-1 leading-snug ${
+              className={`text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 leading-snug ${
                 isRightText ? 'justify-end' : 'justify-start'
               }`}
             >
-              <ArrowUpRight className="w-3 h-3 shrink-0 text-emerald-400" />
+              <ArrowUpRight className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span className="truncate">{event.playerIn}</span>
             </p>
           )}
           {event.playerOut && (
             <p
-              className={`text-[11px] text-zinc-400 flex items-center gap-1 leading-snug ${
+              className={`text-[11px] text-zinc-600 dark:text-zinc-400 flex items-center gap-1 leading-snug ${
                 isRightText ? 'justify-end' : 'justify-start'
               }`}
             >
-              <ArrowDownLeft className="w-3 h-3 shrink-0 text-rose-400" />
+              <ArrowDownLeft className="w-3 h-3 shrink-0 text-rose-600 dark:text-rose-400" />
               <span className="truncate">{event.playerOut}</span>
             </p>
           )}
@@ -802,17 +805,17 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
             isRightText ? 'justify-end' : 'justify-start'
           }`}
         >
-          <span className="text-xs font-semibold text-white leading-snug break-words">
+          <span className="text-xs font-semibold text-zinc-950 dark:text-white leading-snug break-words">
             {event.player || event.detail}
           </span>
           {event.scoreSnapshot && (
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300 shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
               {event.scoreSnapshot}
             </span>
           )}
         </div>
         {event.detail && event.player && (
-          <p className="mt-0.5 text-[10px] text-zinc-400 leading-snug">{event.detail}</p>
+          <p className="mt-0.5 text-[10px] text-zinc-600 dark:text-zinc-400 leading-snug">{event.detail}</p>
         )}
       </div>
     );
@@ -861,13 +864,13 @@ const InfoRowCard: React.FC<{
 }> = ({ icon, label, value, accent = 'default', mono = false }) => {
   const iconBoxCls =
     accent === 'yellow'
-      ? 'bg-[#F2B705]/15 border-[#F2B705]/40'
+      ? 'bg-accent/15 border-accent/40'
       : accent === 'sky'
         ? 'bg-sky-500/15 border-sky-500/35'
-        : 'bg-zinc-900 border-zinc-700/80';
+        : 'bg-zinc-200/80 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700/80';
 
   return (
-    <div className="px-3 py-2.5 rounded-xl border border-zinc-800/90 bg-[#0A0A0D] hover:border-zinc-700 flex items-center justify-between gap-3 transition-colors">
+    <div className="px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0A0A0D] hover:border-zinc-300 dark:hover:border-zinc-700 flex items-center justify-between gap-3 transition-colors">
       <div className="flex items-center gap-2.5 min-w-0">
         <span
           className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${iconBoxCls}`}
@@ -877,8 +880,8 @@ const InfoRowCard: React.FC<{
         <div className="min-w-0">
           <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">{label}</p>
           <p
-            className={`text-xs font-semibold text-white leading-snug break-words ${
-              mono ? 'font-mono text-[#F2B705]' : ''
+            className={`text-xs font-semibold leading-snug break-words ${
+              mono ? 'font-mono text-zinc-900 dark:text-accent' : 'text-zinc-950 dark:text-white'
             }`}
           >
             {value}
@@ -923,13 +926,13 @@ const OfficialRowCard: React.FC<{ role: string; name: string; index: number }> =
   const { code, tone } = getOfficialRoleBadge(role, index);
   const badgeCls =
     tone === 'yellow'
-      ? 'bg-[#F2B705]/20 text-[#F2B705] border-[#F2B705]/50'
+      ? 'bg-accent/20 text-zinc-900 dark:text-accent border-accent/50'
       : tone === 'sky'
-        ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-        : 'bg-zinc-900 text-zinc-300 border-zinc-700/80';
+        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35'
+        : 'bg-zinc-200 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700/80';
 
   return (
-    <div className="px-3 py-2.5 rounded-xl border border-zinc-800/90 bg-[#0A0A0D] hover:border-zinc-700 flex items-center justify-between gap-2.5 transition-colors">
+    <div className="px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0A0A0D] hover:border-zinc-300 dark:hover:border-zinc-700 flex items-center justify-between gap-2.5 transition-colors">
       <div className="flex items-center gap-2.5 min-w-0">
         <span
           className={`w-8 h-7 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center shrink-0 border ${badgeCls}`}
@@ -937,12 +940,12 @@ const OfficialRowCard: React.FC<{ role: string; name: string; index: number }> =
           {code}
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-white truncate">{name}</p>
-          <p className="text-[10px] text-zinc-400 truncate">{role}</p>
+          <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">{name}</p>
+          <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{role}</p>
         </div>
       </div>
       {tone === 'yellow' && (
-        <span className="px-1.5 py-0.5 rounded bg-[#F2B705]/15 border border-[#F2B705]/40 font-mono text-[9px] font-bold text-[#F2B705] shrink-0">
+        <span className="px-1.5 py-0.5 rounded bg-accent/15 border border-accent/40 font-mono text-[9px] font-bold text-zinc-900 dark:text-accent shrink-0">
           ORTA HAKEM
         </span>
       )}
@@ -973,7 +976,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title="Kaleci"
-              className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[10px] font-mono font-bold text-sky-300"
+              className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[10px] font-mono font-bold text-sky-700 dark:text-sky-300"
             >
               KL
             </span>
@@ -984,7 +987,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title="Takım Kaptanı"
-              className="px-1.5 py-0.5 rounded bg-[#F2B705]/20 border border-[#F2B705]/50 text-[10px] font-mono font-bold text-[#F2B705]"
+              className="px-1.5 py-0.5 rounded bg-accent/20 border border-accent/50 text-[10px] font-mono font-bold text-zinc-900 dark:text-accent"
             >
               K
             </span>
@@ -996,7 +999,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title={b}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono font-bold text-emerald-300"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300"
             >
               <span aria-hidden="true">⚽</span>
               <span>{mins}</span>
@@ -1009,10 +1012,10 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title={b}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-[10px] font-mono font-bold text-rose-300"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300"
             >
               <span className="inline-flex items-center gap-0.5">
-                <span className="w-1.5 h-2.5 rounded-[1px] bg-[#F2B705]" />
+                <span className="w-1.5 h-2.5 rounded-[1px] bg-accent" />
                 <span className="w-1.5 h-2.5 rounded-[1px] bg-rose-500" />
               </span>
               <span>{mins}</span>
@@ -1025,7 +1028,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title={b}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-[10px] font-mono font-bold text-rose-300"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300"
             >
               <span className="w-2 h-2.5 rounded-[1px] bg-rose-500 inline-block" />
               <span>{mins}</span>
@@ -1038,9 +1041,9 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title={b}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F2B705]/15 border border-[#F2B705]/40 text-[10px] font-mono font-bold text-[#F2B705]"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent/15 border border-accent/40 text-[10px] font-mono font-bold text-zinc-900 dark:text-accent"
             >
-              <span className="w-2 h-2.5 rounded-[1px] bg-[#F2B705] inline-block" />
+              <span className="w-2 h-2.5 rounded-[1px] bg-accent inline-block" />
               <span>{mins}</span>
             </span>
           );
@@ -1051,7 +1054,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title={b}
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-zinc-800/90 border border-zinc-700 text-[10px] font-mono font-medium text-rose-300"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-[10px] font-mono font-medium text-rose-700 dark:text-rose-300"
             >
               <ArrowDownLeft className="w-2.5 h-2.5" />
               <span>{mins}</span>
@@ -1064,7 +1067,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
             <span
               key={`b-${idx}`}
               title={b}
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-mono font-medium text-emerald-300"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-mono font-medium text-emerald-700 dark:text-emerald-300"
             >
               <ArrowUpRight className="w-2.5 h-2.5" />
               <span>{mins}</span>
@@ -1074,7 +1077,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
         return (
           <span
             key={`b-${idx}`}
-            className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-medium text-zinc-300"
+            className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-[10px] font-medium text-zinc-700 dark:text-zinc-300"
           >
             {b}
           </span>
@@ -1100,22 +1103,22 @@ const PlayerRowCard: React.FC<{
     <div
       className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2.5 transition-colors ${
         variant === 'starting'
-          ? 'border-zinc-800/90 bg-[#0A0A0D] hover:border-zinc-700'
+          ? 'border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0A0A0D] hover:border-zinc-300 dark:hover:border-zinc-700'
           : subbedIn
-            ? 'border-emerald-500/25 bg-[#0B110F]'
-            : 'border-zinc-800/60 bg-[#0A0A0C]/70'
+            ? 'border-emerald-500/30 bg-emerald-50/70 dark:bg-[#0B110F]'
+            : 'border-zinc-200/80 dark:border-zinc-800/60 bg-zinc-50/60 dark:bg-[#0A0A0C]/70'
       }`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <span
           className={`w-7 h-7 rounded-lg font-mono text-xs font-bold flex items-center justify-center shrink-0 tabular-nums border ${
             isCaptain
-              ? 'bg-[#F2B705]/20 text-[#F2B705] border-[#F2B705]/50'
+              ? 'bg-accent/20 text-zinc-900 dark:text-accent border-accent/50'
               : isGk
-                ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35'
                 : variant === 'starting'
-                  ? 'bg-zinc-900 text-white border-zinc-700/80'
-                  : 'bg-zinc-900/70 text-zinc-400 border-zinc-800'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white border-zinc-300 dark:border-zinc-700/80'
+                  : 'bg-zinc-100 dark:bg-zinc-900/70 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
           }`}
         >
           {player.number || '-'}
@@ -1125,7 +1128,7 @@ const PlayerRowCard: React.FC<{
           <div className="flex items-center gap-1.5 min-w-0">
             <span
               className={`text-xs font-semibold truncate ${
-                variant === 'starting' ? 'text-white' : 'text-zinc-200'
+                variant === 'starting' ? 'text-zinc-950 dark:text-white' : 'text-zinc-800 dark:text-zinc-200'
               }`}
             >
               {player.name}
@@ -1133,7 +1136,7 @@ const PlayerRowCard: React.FC<{
             {isCaptain && (
               <span
                 title="Takım Kaptanı"
-                className="px-1.5 py-0.2 rounded bg-[#F2B705] text-[#050505] font-mono text-[9px] font-extrabold shrink-0"
+                className="px-1.5 py-0.2 rounded bg-accent text-accent-fg font-mono text-[9px] font-extrabold shrink-0"
               >
                 K
               </span>
@@ -1141,7 +1144,7 @@ const PlayerRowCard: React.FC<{
             {isGk && (
               <span
                 title="Kaleci"
-                className="px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono text-[9px] font-bold shrink-0"
+                className="px-1.5 py-0.2 rounded bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/40 font-mono text-[9px] font-bold shrink-0"
               >
                 KL
               </span>
@@ -1160,11 +1163,11 @@ const TeamLineupColumn: React.FC<{
   fallbackName: string;
   side: 'home' | 'away';
 }> = ({ lineup, fallbackName, side }) => (
-  <div className="rounded-2xl border border-zinc-800 bg-[#121216] overflow-hidden flex flex-col">
+  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
     {/* Team Header Card */}
     <div
-      className={`px-4 py-3.5 border-b border-zinc-800 bg-[#0A0A0D] flex items-center justify-between gap-3 ${
-        side === 'home' ? 'border-t-2 border-t-[#F2B705]' : 'border-t-2 border-t-zinc-500'
+      className={`px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] flex items-center justify-between gap-3 ${
+        side === 'home' ? 'border-t-2 border-t-accent' : 'border-t-2 border-t-zinc-400 dark:border-t-zinc-500'
       }`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
@@ -1172,26 +1175,28 @@ const TeamLineupColumn: React.FC<{
           <img
             src={lineup.logoUrl}
             alt={lineup.teamName || fallbackName}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-full object-contain bg-white/95 p-0.5 shrink-0 shadow"
+            className="w-8 h-8 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
           />
         ) : (
-          <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0">
             <Shield className="w-4 h-4 text-zinc-500" />
           </div>
         )}
         <div className="min-w-0">
-          <h3 className="font-display text-sm font-bold text-white truncate">
+          <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
             {lineup.teamName || fallbackName}
           </h3>
-          <p className="text-[11px] text-zinc-400">
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
             {side === 'home' ? 'Ev Sahibi' : 'Konuk Ekip'}
           </p>
         </div>
       </div>
 
       <div className="text-right shrink-0">
-        <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-[10px] font-semibold text-zinc-300">
+        <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
           {lineup.starting.length} + {lineup.substitutes.length}
         </span>
       </div>
@@ -1201,7 +1206,7 @@ const TeamLineupColumn: React.FC<{
       {lineup.starting.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-2.5 px-1">
-            <span className="text-[11px] font-bold text-[#F2B705] uppercase tracking-wider">
+            <span className="text-[11px] font-bold text-zinc-900 dark:text-accent uppercase tracking-wider">
               İlk 11
             </span>
             <span className="text-[10px] text-zinc-500 font-mono">
@@ -1218,8 +1223,8 @@ const TeamLineupColumn: React.FC<{
 
       {lineup.substitutes.length > 0 && (
         <div>
-          <div className="flex items-center justify-between mb-2.5 px-1 pt-2 border-t border-zinc-800/80">
-            <span className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider">
+          <div className="flex items-center justify-between mb-2.5 px-1 pt-2 border-t border-zinc-200 dark:border-zinc-800/80">
+            <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
               Yedekler
             </span>
             <span className="text-[10px] text-zinc-500 font-mono">
@@ -1236,8 +1241,8 @@ const TeamLineupColumn: React.FC<{
 
       {lineup.staff.length > 0 && (
         <div>
-          <div className="flex items-center justify-between mb-2.5 px-1 pt-2 border-t border-zinc-800/80">
-            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+          <div className="flex items-center justify-between mb-2.5 px-1 pt-2 border-t border-zinc-200 dark:border-zinc-800/80">
+            <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
               Teknik Ekip
             </span>
             <span className="text-[10px] text-zinc-500 font-mono">{lineup.staff.length}</span>
@@ -1249,14 +1254,14 @@ const TeamLineupColumn: React.FC<{
               return (
                 <div
                   key={`staff-${i}`}
-                  className="px-3 py-2 rounded-xl border border-zinc-800/60 bg-[#0A0A0C]/60 flex items-center justify-between gap-2"
+                  className="px-3 py-2 rounded-xl border border-zinc-200/80 dark:border-zinc-800/60 bg-zinc-50/70 dark:bg-[#0A0A0C]/60 flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="px-1.5 py-0.5 rounded bg-zinc-800/90 border border-zinc-700/70 font-mono text-[10px] font-bold text-zinc-300 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700/70 font-mono text-[10px] font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
                       {roleCode || 'EKİP'}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-zinc-200 truncate">{p.name}</p>
+                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-200 truncate">{p.name}</p>
                       <p className="text-[10px] text-zinc-500 truncate">{roleLabel}</p>
                     </div>
                   </div>

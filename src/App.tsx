@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { BellRing, Eye, EyeOff, Lock, ShieldAlert, Volume2, X } from 'lucide-react';
+import { ArrowUp, BellRing, Eye, EyeOff, Lock, ShieldAlert, Volume2, X } from 'lucide-react';
 import { AdBanner } from './components/AdBanner';
 import { AlbumDetailView } from './components/AlbumDetailView';
 import { AlbumShowcase } from './components/AlbumShowcase';
@@ -40,6 +40,14 @@ import type {
   StudioState,
 } from './types';
 import {
+  incrementAlbumShareLocal,
+  incrementNewsShareLocal,
+  loadStudioState,
+  verifyAdminPassword,
+  verifyAdminToken,
+} from './data/studioStore';
+import { getStaticKtffLive, syncKtffLiveFromKtffOrg } from './data/ktffStaticData';
+import {
   loadMatchReminders,
   parseTurkishMatchDateTime,
   playMatchAlertSound,
@@ -47,31 +55,10 @@ import {
   saveMatchReminders,
   sendBrowserMatchNotification,
 } from './utils/matchReminders';
-import { DEFAULT_WATERMARK_CONFIG } from './utils/watermark';
 
 export default function App() {
-  const [state, setState] = useState<StudioState>({
-    albums: [],
-    photos: [],
-    orders: [],
-    news: [],
-    globalWatermark: DEFAULT_WATERMARK_CONFIG,
-    contactSettings: {
-      whatsappPhone: '905338889018',
-      instagramHandle: 'cegaajans',
-      contactNote:
-        'Filigransız fotoğraflarınız için, istediğiniz fotoğrafı sepete ekleyip istediğiniz platform üzerinden bizimle iletişime geçebilirsiniz.',
-    },
-    adSlots: [
-      { id: 'ad-hero-top', name: 'Sayfa Başı Üst Banner', sizeLabel: '728 × 90', width: 728, height: 90 },
-      { id: 'ad-top-leaderboard', name: 'Üst Leaderboard Banner', sizeLabel: '728 × 90', width: 728, height: 90 },
-      { id: 'ad-mid-rect-1', name: 'Orta Dikdörtgen (Sol)', sizeLabel: '300 × 250', width: 300, height: 250 },
-      { id: 'ad-mid-rect-2', name: 'Orta Dikdörtgen (Sağ)', sizeLabel: '300 × 250', width: 300, height: 250 },
-      { id: 'ad-billboard', name: 'Geniş Billboard Banner', sizeLabel: '970 × 250', width: 970, height: 250 },
-      { id: 'ad-bottom-leaderboard', name: 'Alt Leaderboard Banner', sizeLabel: '728 × 90', width: 728, height: 90 },
-    ],
-  });
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<StudioState>(() => loadStudioState());
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   const isStudioEditorMode = useMemo(() => {
@@ -95,9 +82,9 @@ export default function App() {
   const [selectedNewsSlug, setSelectedNewsSlug] = useState<string | null>(null);
   const [ktffLeagueSlug, setKtffLeagueSlug] = useState<string>('aksa-super-lig-163');
 
-  // Live KTFF scores state
-  const [ktffLive, setKtffLive] = useState<KtffLivePayload | null>(null);
-  const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(true);
+  // Static KTFF scores state
+  const [ktffLive, setKtffLive] = useState<KtffLivePayload | null>(() => getStaticKtffLive());
+  const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(false);
   const [ktffLiveError, setKtffLiveError] = useState<string>('');
 
   // Admin password session state
@@ -131,6 +118,16 @@ export default function App() {
   const [matchReminders, setMatchReminders] = useState<MatchReminder[]>(() => loadMatchReminders());
   const [matchAlerts, setMatchAlerts] = useState<MatchAlertNotification[]>([]);
   const [screenshotShieldActive, setScreenshotShieldActive] = useState(false);
+  const [showMobileScrollTop, setShowMobileScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowMobileScrollTop(window.scrollY > 320);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     saveMatchReminders(matchReminders);
@@ -151,23 +148,14 @@ export default function App() {
 
   useEffect(() => {
     if (!adminToken) return;
-    fetch('/api/admin/verify', {
-      headers: { 'x-admin-token': adminToken },
-    })
-      .then((res) => res.json())
-      .then((data: { authenticated?: boolean }) => {
-        if (!data.authenticated) {
-          setAdminToken('');
-          try {
-            sessionStorage.removeItem('cegaajans_admin_token');
-          } catch {
-            // Ignore storage errors
-          }
-        }
-      })
-      .catch(() => {
-        // Ignore network errors
-      });
+    if (!verifyAdminToken(adminToken)) {
+      setAdminToken('');
+      try {
+        sessionStorage.removeItem('cegaajans_admin_token');
+      } catch {
+        // Ignore storage errors
+      }
+    }
   }, [adminToken]);
 
   const showToast = useCallback((msg: string) => {
@@ -558,48 +546,31 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [matchReminders, ktffLive, pushMatchAlert]);
 
-  const handleAdminLogin = async (e: FormEvent) => {
+  const handleAdminLogin = (e: FormEvent) => {
     e.preventDefault();
     if (!adminPasswordInput.trim()) return;
     setAdminAuthLoading(true);
     setAdminAuthError('');
     try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: adminPasswordInput }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        token?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.token) {
-        setAdminAuthError(data.error || 'Hatalı yönetici şifresi.');
+      const result = verifyAdminPassword(adminPasswordInput);
+      if (!result.ok || !result.token) {
+        setAdminAuthError(result.error || 'Hatalı yönetici şifresi.');
         return;
       }
-      setAdminToken(data.token);
+      setAdminToken(result.token);
       setAdminPasswordInput('');
       try {
-        sessionStorage.setItem('cegaajans_admin_token', data.token);
+        sessionStorage.setItem('cegaajans_admin_token', result.token);
       } catch {
         // Ignore storage errors
       }
       showToast('Admin paneli kilidi açıldı.');
-    } catch {
-      setAdminAuthError('Bağlantı hatası. Lütfen tekrar deneyin.');
     } finally {
       setAdminAuthLoading(false);
     }
   };
 
-  const handleAdminLogout = async () => {
-    if (adminToken) {
-      fetch('/api/admin/logout', {
-        method: 'POST',
-        headers: { 'x-admin-token': adminToken },
-      }).catch(() => {});
-    }
+  const handleAdminLogout = () => {
     setAdminToken('');
     try {
       sessionStorage.removeItem('cegaajans_admin_token');
@@ -622,17 +593,23 @@ export default function App() {
   const fetchKtffLive = useCallback(async () => {
     setKtffLiveLoading(true);
     try {
-      const res = await fetch('/api/ktff/live');
-      if (!res.ok) throw new Error('Canlı skor verileri alınamadı.');
-      const data = (await res.json()) as KtffLivePayload;
+      const data = await syncKtffLiveFromKtffOrg();
       setKtffLive(data);
       setKtffLiveError('');
-    } catch (err) {
-      setKtffLiveError(err instanceof Error ? err.message : 'Bağlantı hatası.');
     } finally {
       setKtffLiveLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    void fetchKtffLive();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchKtffLive();
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [fetchKtffLive]);
 
   const syncRouteFromUrl = useCallback((albumsList: Album[]) => {
     const params = new URLSearchParams(window.location.search);
@@ -681,14 +658,10 @@ export default function App() {
 
   const fetchState = useCallback(async () => {
     try {
-      const res = await fetch('/api/state');
-      if (!res.ok) throw new Error('Stüdyo verileri yüklenemedi.');
-      const data = (await res.json()) as StudioState;
+      const data = loadStudioState();
       setState(data);
       setLoadError('');
       syncRouteFromUrl(data.albums);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Bağlantı hatası.');
     } finally {
       setLoading(false);
     }
@@ -704,11 +677,8 @@ export default function App() {
   }, [state.albums, syncRouteFromUrl]);
 
   useEffect(() => {
-    fetchState();
-    fetchKtffLive();
-    const timer = setInterval(fetchKtffLive, 30000);
-    return () => clearInterval(timer);
-  }, [fetchState, fetchKtffLive]);
+    syncRouteFromUrl(state.albums);
+  }, [syncRouteFromUrl]);
 
   const selectedAlbum = useMemo(
     () => state.albums.find((a) => a.id === selectedAlbumId) || null,
@@ -872,34 +842,20 @@ export default function App() {
     setCartOpen(true);
   };
 
-  const handleTrackAlbumShare = async (albumId: string) => {
-    try {
-      const res = await fetch(`/api/albums/${albumId}/share`, { method: 'POST' });
-      if (res.ok) {
-        const { shareCount } = (await res.json()) as { shareCount: number };
-        setState((prev) => ({
-          ...prev,
-          albums: prev.albums.map((a) => (a.id === albumId ? { ...a, shareCount } : a)),
-        }));
-      }
-    } catch {
-      // Ignore background metric update failure
-    }
+  const handleTrackAlbumShare = (albumId: string) => {
+    const shareCount = incrementAlbumShareLocal(albumId);
+    setState((prev) => ({
+      ...prev,
+      albums: prev.albums.map((a) => (a.id === albumId ? { ...a, shareCount } : a)),
+    }));
   };
 
-  const handleTrackNewsShare = async (articleId: string) => {
-    try {
-      const res = await fetch(`/api/news/${articleId}/share`, { method: 'POST' });
-      if (res.ok) {
-        const { shareCount } = (await res.json()) as { shareCount: number };
-        setState((prev) => ({
-          ...prev,
-          news: prev.news.map((n) => (n.id === articleId ? { ...n, shareCount } : n)),
-        }));
-      }
-    } catch {
-      // Ignore background metric update failure
-    }
+  const handleTrackNewsShare = (articleId: string) => {
+    const shareCount = incrementNewsShareLocal(articleId);
+    setState((prev) => ({
+      ...prev,
+      news: prev.news.map((n) => (n.id === articleId ? { ...n, shareCount } : n)),
+    }));
   };
 
   const lightboxAlbum = lightboxPhoto
@@ -914,7 +870,7 @@ export default function App() {
       });
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#050505] text-[#F4F4F5] overflow-x-hidden select-none">
+    <div className="min-h-screen w-full max-w-full flex flex-col bg-[#F4F4F5] dark:bg-[#050505] text-[#09090B] dark:text-[#F4F4F5] overflow-x-clip select-none">
       <LiveScoreBar
         liveData={ktffLive}
         loading={ktffLiveLoading}
@@ -944,16 +900,16 @@ export default function App() {
         />
       )}
 
-      <main className="flex-1">
+      <main className="flex-1 w-full min-w-0 overflow-x-clip">
         {loading ? (
           <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 space-y-6">
-            <div className="h-10 w-64 rounded-xl bg-zinc-900 animate-pulse" />
-            <div className="h-80 w-full rounded-2xl bg-zinc-900 animate-pulse" />
+            <div className="h-10 w-64 rounded-xl bg-zinc-200 dark:bg-zinc-900 animate-pulse" />
+            <div className="h-80 w-full rounded-2xl bg-zinc-200 dark:bg-zinc-900 animate-pulse" />
           </div>
         ) : loadError ? (
           <div className="max-w-xl mx-auto px-6 py-24 text-center">
-            <p className="text-lg font-bold text-white">Veriler yüklenemedi</p>
-            <p className="mt-2 text-sm text-zinc-400">{loadError}</p>
+            <p className="text-lg font-bold text-zinc-950 dark:text-white">Veriler yüklenemedi</p>
+            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{loadError}</p>
             <button
               type="button"
               onClick={fetchState}
@@ -985,28 +941,32 @@ export default function App() {
             <section className="max-w-md mx-auto px-6 py-20 lg:py-28">
               <form
                 onSubmit={handleAdminLogin}
-                className="rounded-2xl border border-zinc-800 bg-[#121214] p-7 space-y-5 shadow-2xl"
+                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-7 space-y-5 shadow-2xl"
               >
                 <div className="flex flex-col items-center text-center">
-                  <img
-                    src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
-                    alt="CegaAjans Photography"
-                    className="h-16 sm:h-20 w-auto object-contain mb-4"
-                  />
-                  <div className="w-11 h-11 rounded-xl bg-[#F2B705]/15 border border-[#F2B705]/40 flex items-center justify-center text-[#F2B705]">
+                  <div className="inline-flex items-center rounded-xl bg-transparent p-0 mb-4">
+                    <img
+                      src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
+                      alt="CegaAjans Photography"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-14 sm:h-18 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
+                    />
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
                     <Lock className="w-5 h-5" />
                   </div>
-                  <h1 className="mt-4 font-display text-2xl font-bold text-white">
+                  <h1 className="mt-4 font-display text-2xl font-bold text-zinc-950 dark:text-white">
                     Admin Paneli Girişi
                   </h1>
-                  <p className="mt-1.5 text-xs text-zinc-400">
+                  <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                     Fotoğraf yükleme, albüm düzenleme ve reklam yönetimi için yönetici şifresini
                     girin.
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Yönetici Şifresi
                   </label>
                   <div className="relative">
@@ -1017,13 +977,13 @@ export default function App() {
                       value={adminPasswordInput}
                       onChange={(e) => setAdminPasswordInput(e.target.value)}
                       placeholder="Şifrenizi girin"
-                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#050505] border border-zinc-800 text-sm text-white focus:outline-none focus:border-[#F2B705]"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#050505] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-accent"
                     />
                     <button
                       type="button"
                       aria-label={showAdminPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
                       onClick={() => setShowAdminPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
                     >
                       {showAdminPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -1035,21 +995,23 @@ export default function App() {
                 </div>
 
                 {adminAuthError && (
-                  <p className="text-xs font-medium text-rose-400">{adminAuthError}</p>
+                  <p className="text-xs font-medium text-rose-500 dark:text-rose-400">
+                    {adminAuthError}
+                  </p>
                 )}
 
                 <div className="space-y-2.5 pt-1">
                   <button
                     type="submit"
                     disabled={adminAuthLoading}
-                    className="w-full py-3 rounded-xl bg-[#F2B705] text-[#050505] text-xs font-bold hover:bg-[#FFD02F] transition-colors disabled:opacity-60 cursor-pointer"
+                    className="w-full py-3 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     {adminAuthLoading ? 'Doğrulanıyor...' : 'Admin Paneline Giriş Yap'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleNavigateView('storefront', 'top')}
-                    className="w-full py-2.5 rounded-xl border border-zinc-800 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    className="w-full py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     Vitrine Geri Dön
                   </button>
@@ -1113,7 +1075,7 @@ export default function App() {
               <>
                 {/* Sayfa Başı Üst Reklam Alanı (Menü Altı / Hero Üstü) */}
                 {heroTopAd && (
-                  <div className="bg-[#050505]">
+                  <div className="bg-[#F4F4F5] dark:bg-[#050505]">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5">
                       <AdBanner slot={heroTopAd} contactSettings={state.contactSettings} />
                     </div>
@@ -1168,7 +1130,10 @@ export default function App() {
                 />
 
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
-                <section id="reklamlar" className="border-t border-zinc-800/80 bg-[#08080A]">
+                <section
+                  id="reklamlar"
+                  className="border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-100 dark:bg-[#08080A]"
+                >
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8 sm:space-y-10">
                     {(midRect1Ad || midRect2Ad) && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-2xl mx-auto justify-items-center">
@@ -1189,7 +1154,7 @@ export default function App() {
 
                 {/* Reklam Alanı 5: Standart 728 × 90 Alt Leaderboard */}
                 {bottomLeaderboardAd && (
-                  <div className="border-t border-zinc-800/80 bg-[#050505]">
+                  <div className="border-t border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
                       <AdBanner slot={bottomLeaderboardAd} contactSettings={state.contactSettings} />
                     </div>
@@ -1202,17 +1167,19 @@ export default function App() {
       </main>
 
       {/* Clean Editorial Footer */}
-      <footer className="border-t border-zinc-800 bg-[#050505]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-6 text-xs text-zinc-400">
+      <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#050505]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-6 text-xs text-zinc-600 dark:text-zinc-400">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
+            <div className="inline-flex items-center rounded-xl bg-transparent p-0">
               <img
                 src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
                 alt="CegaAjans Photography"
-                className="h-12 sm:h-14 w-auto object-contain"
+                loading="lazy"
+                decoding="async"
+                className="h-11 sm:h-13 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-medium text-zinc-200">
+            <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-medium text-zinc-800 dark:text-zinc-200">
               <a
                 href={`https://wa.me/${(state.contactSettings.whatsappPhone || '905338889018').replace(
                   /[^0-9]/g,
@@ -1251,8 +1218,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-500">
-            <p className="text-zinc-300 font-medium">
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-500">
+            <p className="text-zinc-800 dark:text-zinc-300 font-medium">
               © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
             </p>
             <p>
@@ -1314,7 +1281,7 @@ export default function App() {
           {matchAlerts.map((alert) => (
             <div
               key={alert.id}
-              className="pointer-events-auto rounded-2xl border border-red-500/60 bg-[#0D0D10]/95 backdrop-blur-md p-4 shadow-[0_20px_50px_rgba(220,38,38,0.28)]"
+              className="pointer-events-auto rounded-2xl border border-red-500/60 bg-white/95 dark:bg-[#0D0D10]/95 backdrop-blur-md p-4 shadow-[0_20px_50px_rgba(220,38,38,0.22)] dark:shadow-[0_20px_50px_rgba(220,38,38,0.28)]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -1323,15 +1290,17 @@ export default function App() {
                   </span>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-red-400">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
                         {alert.leagueName || 'KTFF Canlı Skor'}
                       </span>
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/20 text-[9px] font-bold text-red-400">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 dark:bg-red-500/20 text-[9px] font-bold text-red-600 dark:text-red-400">
                         <Volume2 className="w-2.5 h-2.5" />
                         SESLİ UYARI
                       </span>
                     </div>
-                    <p className="text-xs font-extrabold text-white mt-0.5">{alert.title}</p>
+                    <p className="text-xs font-extrabold text-zinc-950 dark:text-white mt-0.5">
+                      {alert.title}
+                    </p>
                   </div>
                 </div>
                 <button
@@ -1339,24 +1308,28 @@ export default function App() {
                   onClick={() =>
                     setMatchAlerts((prev) => prev.filter((item) => item.id !== alert.id))
                   }
-                  className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 cursor-pointer"
+                  className="p-1 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/80 dark:hover:bg-zinc-800/80 cursor-pointer"
                   aria-label="Bildirimi kapat"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-zinc-900/90 border border-zinc-800 px-3 py-2">
-                <span className="text-xs font-bold text-white truncate">{alert.homeTeam}</span>
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 px-3 py-2">
+                <span className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                  {alert.homeTeam}
+                </span>
                 <span className="px-2.5 py-0.5 rounded-md bg-red-600 text-white font-mono text-xs font-extrabold shrink-0">
                   {alert.scoreText || 'CANLI'}
                 </span>
-                <span className="text-xs font-bold text-white truncate text-right">
+                <span className="text-xs font-bold text-zinc-950 dark:text-white truncate text-right">
                   {alert.awayTeam}
                 </span>
               </div>
 
-              <p className="mt-2 text-[11px] text-zinc-300 leading-relaxed">{alert.body}</p>
+              <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                {alert.body}
+              </p>
             </div>
           ))}
         </div>
@@ -1366,11 +1339,32 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed top-20 right-4 sm:right-6 z-50 px-4 py-3 rounded-xl border border-red-500/60 bg-[#121214]/95 text-xs sm:text-sm font-semibold text-white shadow-2xl"
+          className="fixed top-20 right-4 sm:right-6 z-50 px-4 py-3 rounded-xl border border-red-500/60 bg-white/95 dark:bg-[#121214]/95 text-xs sm:text-sm font-semibold text-zinc-950 dark:text-white shadow-2xl"
         >
           {toastMsg}
         </div>
       )}
+
+      {/* Mobile-only compact scroll-to-top button */}
+      {showMobileScrollTop &&
+        !lightboxPhoto &&
+        !cartOpen &&
+        !shareAlbum &&
+        !shareNewsArticle &&
+        !selectedKtffMatch &&
+        !screenshotShieldActive && (
+          <button
+            type="button"
+            onClick={() => {
+              const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+            }}
+            aria-label="Yukarı çık"
+            className="md:hidden fixed bottom-5 right-4 z-40 w-10 h-10 rounded-full bg-white/95 dark:bg-[#141417]/95 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <ArrowUp className="w-4 h-4" strokeWidth={2.3} />
+          </button>
+        )}
 
       {/* Anti-Screenshot Blackout Shield */}
       {screenshotShieldActive && (

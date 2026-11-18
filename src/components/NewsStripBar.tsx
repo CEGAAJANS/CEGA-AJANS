@@ -29,13 +29,13 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
   const stripItems = news.slice(0, 6);
 
   return (
-    <div className="bg-[#0B0B0E] border-b border-zinc-800/80 text-xs">
+    <div className="bg-zinc-100 dark:bg-[#0B0B0E] border-b border-zinc-200 dark:border-zinc-800/80 text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 sm:py-0 sm:h-10 flex items-center justify-between gap-3">
         {/* Static Left Label */}
         <button
           type="button"
           onClick={onOpenAllNews}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/15 border border-red-500/40 font-display text-[11px] font-bold text-red-500 hover:bg-red-500/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 dark:bg-red-500/15 border border-red-500/35 dark:border-red-500/40 font-display text-[11px] font-bold text-red-600 dark:text-red-500 hover:bg-red-500/20 dark:hover:bg-red-500/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Newspaper className="w-3.5 h-3.5 shrink-0" />
           <span>Haberler</span>
@@ -47,7 +47,10 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
             {stripItems.map((article, idx) => (
               <React.Fragment key={article.id}>
                 {idx > 0 && (
-                  <span className="text-zinc-700 select-none shrink-0" aria-hidden="true">
+                  <span
+                    className="text-zinc-300 dark:text-zinc-700 select-none shrink-0"
+                    aria-hidden="true"
+                  >
                     |
                   </span>
                 )}
@@ -56,10 +59,10 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
                   onClick={() => onReadArticle(article)}
                   className="inline-flex items-center gap-2 text-left group shrink-0 cursor-pointer"
                 >
-                  <span className="text-[11px] font-semibold text-[#F2B705] shrink-0">
+                  <span className="text-[11px] font-semibold text-accent shrink-0">
                     {article.category}
                   </span>
-                  <span className="text-xs sm:text-[13px] font-medium text-zinc-200 group-hover:text-[#F2B705] transition-colors">
+                  <span className="text-xs sm:text-[13px] font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-accent transition-colors">
                     {article.title}
                   </span>
                   <span className="hidden md:inline text-[11px] text-zinc-500 shrink-0">
@@ -75,11 +78,11 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
         <button
           type="button"
           onClick={onOpenAllNews}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-300 hover:text-[#F2B705] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <span className="hidden sm:inline">Tüm Haberler</span>
           <span className="sm:hidden">Tümü</span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#F2B705]" />
+          <ChevronRight className="w-3.5 h-3.5 text-accent" />
         </button>
       </div>
     </div>

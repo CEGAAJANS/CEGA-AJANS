@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
-import { ArrowRight } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Album, PhotoItem, WatermarkConfig } from '../types';
+import { ALBUM_LEAGUE_CATEGORIES } from '../data/ktffStaticData';
 import { ProtectedPhoto } from './ProtectedPhoto';
 
 interface HeroSectionProps {
@@ -13,6 +14,16 @@ interface HeroSectionProps {
   onSelectAlbum: (album: Album) => void;
 }
 
+interface HeroSlide {
+  id: string;
+  album: Album;
+  src: string;
+  isPreWatermarked: boolean;
+  watermark: WatermarkConfig;
+  albumPhotoCount: number;
+  photoLabel?: string;
+}
+
 export const HeroSection: React.FC<HeroSectionProps> = ({
   albums,
   photos,
@@ -22,181 +33,357 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onExploreAlbums,
   onSelectAlbum,
 }) => {
-  const collageTiles = useMemo(() => {
-    return albums.slice(0, 4).map((album) => {
-      const latestPhoto = photos.find((p) => p.albumId === album.id);
-      return {
+  const slides = useMemo<HeroSlide[]>(() => {
+    const items: HeroSlide[] = [];
+    const usedSrcs = new Set<string>();
+
+    // First, pick one representative frame per album (up to 5 albums)
+    for (const album of albums.slice(0, 5)) {
+      const albumPhotos = photos.filter((p) => p.albumId === album.id);
+      const leadPhoto = albumPhotos[0];
+      const src = leadPhoto ? leadPhoto.previewUrl : album.coverUrl;
+      if (!src || usedSrcs.has(src)) continue;
+      usedSrcs.add(src);
+      items.push({
+        id: leadPhoto ? `slide-${leadPhoto.id}` : `slide-album-${album.id}`,
         album,
-        src: latestPhoto ? latestPhoto.previewUrl : album.coverUrl,
-        isPreWatermarked: latestPhoto ? !latestPhoto.isSeedAsset : false,
+        src,
+        isPreWatermarked: leadPhoto ? !leadPhoto.isSeedAsset : false,
         watermark: album.watermarkConfig || watermarkConfig,
-      };
-    });
+        albumPhotoCount: albumPhotos.length,
+        photoLabel: leadPhoto?.photoNumber ? `Kare #${leadPhoto.photoNumber}` : undefined,
+      });
+    }
+
+    // If fewer than 5 slides (e.g., 1 album with multiple shots), enrich the spotlight reel with additional frames
+    if (items.length < 5 && albums.length > 0) {
+      for (const photo of photos) {
+        if (items.length >= 5) break;
+        if (!photo.previewUrl || usedSrcs.has(photo.previewUrl)) continue;
+        const parentAlbum = albums.find((a) => a.id === photo.albumId) || albums[0];
+        const albumPhotoCount = photos.filter((p) => p.albumId === parentAlbum.id).length;
+        usedSrcs.add(photo.previewUrl);
+        items.push({
+          id: `slide-${photo.id}`,
+          album: parentAlbum,
+          src: photo.previewUrl,
+          isPreWatermarked: !photo.isSeedAsset,
+          watermark: parentAlbum.watermarkConfig || watermarkConfig,
+          albumPhotoCount,
+          photoLabel: photo.photoNumber ? `Kare #${photo.photoNumber}` : undefined,
+        });
+      }
+    }
+
+    return items;
   }, [albums, photos, watermarkConfig]);
 
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+
+  const safeIndex = slides.length > 0 ? activeIndex % slides.length : 0;
+  const activeSlide = slides[safeIndex] || null;
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [slides.length]);
+
+  useEffect(() => {
+    if (slides.length <= 1 || isPaused) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % slides.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [slides.length, isPaused]);
+
+  const handlePrev = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (slides.length <= 1) return;
+    setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
+  };
+
+  const handleNext = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (slides.length <= 1) return;
+    setActiveIndex((prev) => (prev + 1) % slides.length);
+  };
+
+  const thumbGridCols =
+    slides.length === 2
+      ? 'grid-cols-2'
+      : slides.length === 3
+        ? 'grid-cols-3'
+        : slides.length === 4
+          ? 'grid-cols-4'
+          : 'grid-cols-5';
+
   return (
-    <section id="top" className="border-b border-zinc-800/80 bg-[#050505]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-8 sm:pt-6 sm:pb-9 lg:pt-7 lg:pb-11">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-stretch">
+    <section
+      id="top"
+      className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]"
+    >
+      {/* Subtle unified ambient wash tied to the user's selected accent color */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.11] dark:opacity-[0.15]"
+        style={{
+          background:
+            'radial-gradient(ellipse 68% 58% at 72% 40%, var(--color-accent), transparent 72%)',
+        }}
+      />
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10 lg:pt-10 lg:pb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch">
           {/* Left editorial column */}
-          <div className="lg:col-span-6 flex flex-col justify-center py-1 min-w-0">
+          <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
             <div>
-              <p className="text-sm font-medium text-[#F2B705] tracking-wide mb-2.5 sm:mb-3">
-                CegaAjans
+              <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-2 tracking-wide">
+                <span className="font-semibold text-accent">CegaAjans</span>
+                <span aria-hidden="true">·</span>
+                <span>Kıbrıs Spor Fotoğrafçılığı</span>
               </p>
+
               <h1
-                className="font-display font-bold text-white tracking-tight text-balance leading-[1.1] break-words"
-                style={{ fontSize: 'clamp(1.85rem, 3.8vw, 3.35rem)' }}
+                className="mt-3 font-display font-bold text-zinc-950 dark:text-white tracking-tight text-balance leading-[1.06] break-words"
+                style={{ fontSize: 'clamp(2.05rem, 3.7vw, 3.45rem)' }}
               >
                 Sahadan Unutulmaz Kareler
               </h1>
-              <p className="mt-3.5 sm:mt-5 text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl">
-                Filigransız fotoğraflarınız için, istediğiniz fotoğrafı sepete ekleyip istediğiniz
-                platform üzerinden bizimle iletişime geçebilirsiniz.
+
+              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-lg">
+                Filigransız fotoğraflarınız için istediğiniz kareleri sepete ekleyin; tercih
+                ettiğiniz platform üzerinden bizimle iletişime geçerek orijinal teslimat alın.
               </p>
 
-              <div className="mt-5 sm:mt-7 flex flex-wrap items-center gap-3">
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={onExploreAlbums}
-                  className="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-[#F2B705] text-[#050505] text-sm font-bold hover:bg-[#FFD02F] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2B705]"
+                  className="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-all duration-150 hover:-translate-y-0.5 shadow-sm whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <span>Albümleri Keşfet</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
                 </button>
 
-                <div className="inline-flex items-center rounded-xl border border-zinc-800/90 bg-[#0D0D0F] divide-x divide-zinc-800">
-                  <div className="flex items-center gap-2 px-3.5 py-2.5">
-                    <span className="font-mono text-sm sm:text-base font-bold text-white tabular-nums">
-                      {albumCount}
-                    </span>
-                    <span className="text-[11px] sm:text-xs text-zinc-400 whitespace-nowrap">
-                      Toplam Albüm
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 px-3.5 py-2.5">
-                    <span className="font-mono text-sm sm:text-base font-bold text-[#F2B705] tabular-nums">
-                      {photoCount}
-                    </span>
-                    <span className="text-[11px] sm:text-xs text-zinc-400 whitespace-nowrap">
-                      Toplam Fotoğraf
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right dynamic album collage column */}
-          <div className="lg:col-span-6 flex min-w-0">
-            <div className="w-full min-h-[220px] sm:min-h-[300px] lg:min-h-[360px] rounded-2xl border border-zinc-800 overflow-hidden bg-[#0A0A0B] p-1.5">
-              {collageTiles.length === 0 ? (
-                <ProtectedPhoto
-                  src="/src/assets/images/hero_studio_camera_1794814741059.jpg"
-                  alt="CegaAjans Foto"
-                  watermarkConfig={watermarkConfig}
-                  className="w-full h-full rounded-xl"
-                  imgClassName="lg:h-full object-cover"
-                />
-              ) : collageTiles.length === 1 ? (
-                <button
-                  type="button"
-                  onClick={() => onSelectAlbum(collageTiles[0].album)}
-                  aria-label={collageTiles[0].album.title}
-                  className="w-full h-full rounded-xl overflow-hidden block cursor-pointer group"
-                >
-                  <ProtectedPhoto
-                    src={collageTiles[0].src}
-                    alt={collageTiles[0].album.title}
-                    watermarkConfig={collageTiles[0].watermark}
-                    isPreWatermarked={collageTiles[0].isPreWatermarked}
-                    className="w-full h-full"
-                    imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                </button>
-              ) : collageTiles.length === 2 ? (
-                <div className="grid grid-cols-2 gap-1.5 w-full h-full">
-                  {collageTiles.map((tile) => (
-                    <button
-                      key={tile.album.id}
-                      type="button"
-                      onClick={() => onSelectAlbum(tile.album)}
-                      aria-label={tile.album.title}
-                      className="w-full h-full rounded-xl overflow-hidden block cursor-pointer group"
-                    >
-                      <ProtectedPhoto
-                        src={tile.src}
-                        alt={tile.album.title}
-                        watermarkConfig={tile.watermark}
-                        isPreWatermarked={tile.isPreWatermarked}
-                        className="w-full h-full"
-                        imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
-                      />
-                    </button>
-                  ))}
-                </div>
-              ) : collageTiles.length === 3 ? (
-                <div className="grid grid-cols-2 grid-rows-2 gap-1.5 w-full h-full">
+                {activeSlide && (
                   <button
                     type="button"
-                    onClick={() => onSelectAlbum(collageTiles[0].album)}
-                    aria-label={collageTiles[0].album.title}
-                    className="row-span-2 w-full h-full rounded-xl overflow-hidden block cursor-pointer group"
+                    onClick={() => onSelectAlbum(activeSlide.album)}
+                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 text-zinc-900 dark:text-zinc-200 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <span>Seçili Albümü İncele</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Synchronized spotlight metadata readout linking left story to right stage */}
+            {activeSlide && (
+              <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-800/80">
+                <div className="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="font-medium">Vitrindeki Kare</span>
+                  <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                    {String(safeIndex + 1).padStart(2, '0')} /{' '}
+                    {String(slides.length).padStart(2, '0')}
+                  </span>
+                </div>
+                <p className="mt-1 font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+                  {activeSlide.album.title}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  <span className="font-semibold text-accent">
+                    {activeSlide.album.category || 'Spor Fotoğrafçılığı'}
+                  </span>
+                  {activeSlide.album.shootDate && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{activeSlide.album.shootDate}</span>
+                    </>
+                  )}
+                  {activeSlide.photoLabel && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{activeSlide.photoLabel}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right cohesive interactive gallery stage */}
+          <div
+            className="lg:col-span-7 flex flex-col min-w-0"
+            onMouseEnter={() => setIsPaused(true)}
+            onMouseLeave={() => setIsPaused(false)}
+            onFocus={() => setIsPaused(true)}
+            onBlur={() => setIsPaused(false)}
+          >
+            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800/90 overflow-hidden bg-white dark:bg-[#0B0B0D] shadow-sm dark:shadow-none">
+              {/* Primary Spotlight Frame */}
+              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-zinc-950 overflow-hidden">
+                {activeSlide ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectAlbum(activeSlide.album)}
+                    aria-label={`${activeSlide.album.title} albümünü aç`}
+                    className="relative w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <ProtectedPhoto
-                      src={collageTiles[0].src}
-                      alt={collageTiles[0].album.title}
-                      watermarkConfig={collageTiles[0].watermark}
-                      isPreWatermarked={collageTiles[0].isPreWatermarked}
+                      key={activeSlide.id}
+                      src={activeSlide.src}
+                      alt={activeSlide.album.title}
+                      watermarkConfig={activeSlide.watermark}
+                      isPreWatermarked={activeSlide.isPreWatermarked}
+                      maxEdge={1100}
+                      sizes="(max-width: 1024px) 100vw, 58vw"
+                      priority
                       className="w-full h-full"
-                      imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
+                      imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.025]"
                     />
+
+                    {/* Measured bottom contrast scrim */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/40 to-transparent z-20"
+                    />
+
+                    {/* Editorial bottom caption */}
+                    <div className="absolute inset-x-0 bottom-0 z-20 p-4 sm:p-5 flex items-end justify-between gap-4 text-left">
+                      <div className="min-w-0">
+                        <p className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">
+                          {activeSlide.album.location
+                            ? `${activeSlide.album.location} · ${activeSlide.albumPhotoCount} Kare`
+                            : `${activeSlide.albumPhotoCount} Kare`}
+                        </p>
+                        <p className="mt-0.5 font-display text-sm sm:text-lg font-bold text-white truncate">
+                          {activeSlide.album.title}
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-white group-hover:text-accent transition-colors whitespace-nowrap shrink-0">
+                        <span>Albümü Aç</span>
+                        <ArrowUpRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </span>
+                    </div>
                   </button>
-                  {collageTiles.slice(1).map((tile) => (
+                ) : (
+                  <ProtectedPhoto
+                    src="/src/assets/images/hero_studio_camera_1794814741059.jpg"
+                    alt="CegaAjans Spor Fotoğrafçılığı"
+                    watermarkConfig={watermarkConfig}
+                    maxEdge={1100}
+                    sizes="(max-width: 1024px) 100vw, 58vw"
+                    priority
+                    className="w-full h-full"
+                    imgClassName="lg:h-full object-cover"
+                  />
+                )}
+
+                {/* Gallery step controls */}
+                {slides.length > 1 && (
+                  <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
                     <button
-                      key={tile.album.id}
                       type="button"
-                      onClick={() => onSelectAlbum(tile.album)}
-                      aria-label={tile.album.title}
-                      className="w-full h-full rounded-xl overflow-hidden block cursor-pointer group"
+                      onClick={handlePrev}
+                      aria-label="Önceki kare"
+                      className="w-10 h-10 rounded-xl bg-black/55 backdrop-blur-md border border-white/15 text-white hover:bg-accent hover:text-accent-fg hover:border-accent transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <ProtectedPhoto
-                        src={tile.src}
-                        alt={tile.album.title}
-                        watermarkConfig={tile.watermark}
-                        isPreWatermarked={tile.isPreWatermarked}
-                        className="w-full h-full"
-                        imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
-                      />
+                      <ChevronLeft className="w-4 h-4" />
                     </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 grid-rows-2 gap-1.5 w-full h-full">
-                  {collageTiles.map((tile) => (
                     <button
-                      key={tile.album.id}
                       type="button"
-                      onClick={() => onSelectAlbum(tile.album)}
-                      aria-label={tile.album.title}
-                      className="w-full h-full rounded-xl overflow-hidden block cursor-pointer group"
+                      onClick={handleNext}
+                      aria-label="Sonraki kare"
+                      className="w-10 h-10 rounded-xl bg-black/55 backdrop-blur-md border border-white/15 text-white hover:bg-accent hover:text-accent-fg hover:border-accent transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <ProtectedPhoto
-                        src={tile.src}
-                        alt={tile.album.title}
-                        watermarkConfig={tile.watermark}
-                        isPreWatermarked={tile.isPreWatermarked}
-                        className="w-full h-full"
-                        imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
-                      />
+                      <ChevronRight className="w-4 h-4" />
                     </button>
-                  ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Integrated Filmstrip Selector Dock */}
+              {slides.length > 1 && (
+                <div
+                  className={`grid ${thumbGridCols} gap-2 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#09090B] p-2 sm:p-2.5`}
+                  role="tablist"
+                  aria-label="Vitrin fotoğraf seçici"
+                >
+                  {slides.map((slide, idx) => {
+                    const isActive = idx === safeIndex;
+                    return (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-label={`${idx + 1}. kareyi önizle: ${slide.album.title}`}
+                        onClick={() => setActiveIndex(idx)}
+                        className={`relative h-12 sm:h-16 rounded-lg overflow-hidden cursor-pointer transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent ${
+                          isActive
+                            ? 'ring-2 ring-accent opacity-100'
+                            : 'opacity-60 hover:opacity-95'
+                        }`}
+                      >
+                        <ProtectedPhoto
+                          src={slide.src}
+                          alt={slide.photoLabel || slide.album.title}
+                          watermarkConfig={slide.watermark}
+                          isPreWatermarked={slide.isPreWatermarked}
+                          maxEdge={280}
+                          sizes="(max-width: 640px) 20vw, 140px"
+                          loading="lazy"
+                          className="w-full h-full"
+                        />
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 bottom-0 h-0.5 bg-accent z-20"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
           </div>
         </div>
 
+        {/* Full-width 3-column architectural summary strip */}
+        <div className="mt-7 sm:mt-9 pt-6 border-t border-zinc-200 dark:border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800/80">
+          <div className="sm:pr-6">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
+              {albumCount}
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              Yayınlanan Albüm · Aktif Arşiv
+            </p>
+          </div>
+
+          <div className="sm:px-6">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-accent tabular-nums">
+              {photoCount}
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              Toplam Fotoğraf · Yüksek Çözünürlük
+            </p>
+          </div>
+
+          <div className="sm:pl-6">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
+              {ALBUM_LEAGUE_CATEGORIES.length}
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              KTFF Lig Kategorisi · Resmi Takvim
+            </p>
+          </div>
+        </div>
       </div>
     </section>
   );

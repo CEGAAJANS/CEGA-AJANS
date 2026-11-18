@@ -1,9 +1,7 @@
-const CACHE_NAME = 'cegaajans-pwa-v2';
+const CACHE_NAME = 'cegaajans-pwa-v6';
 const CORE_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
-  '/assets/aistudio/cega_app_logo_4bc566ec.jpg',
+  '/assets/aistudio/web_cega_logo_0a85af8a.jpg',
   '/icon-192x192.png',
   '/icon-512x512.png',
   '/icon-maskable-512x512.png',
@@ -53,11 +51,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Network-first for API requests
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(
-      fetch(request).catch(() => caches.match(request))
-    );
+  // Never intercept Vite dev modules or HMR scripts
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/@') ||
+      url.pathname.startsWith('/src/') ||
+      url.pathname.startsWith('/node_modules/') ||
+      url.searchParams.has('t') ||
+      url.searchParams.has('v'))
+  ) {
     return;
   }
 
@@ -77,24 +79,40 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static same-origin assets
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response && response.status === 200 && response.type === 'basic') {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached);
+  if (url.origin !== self.location.origin) return;
 
-        return cached || networkFetch;
-      })
+  // Network-first for JS/CSS bundles so UI updates appear immediately
+  if (/\.(js|mjs|css|html|json)(\?.*)?$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
+    return;
   }
+
+  // Stale-while-revalidate for static images & icons
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      const networkFetch = fetch(request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => cached);
+
+      return cached || networkFetch;
+    })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

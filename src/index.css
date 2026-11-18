@@ -5,19 +5,36 @@
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-accent: #F2B705;
+  --color-accent-hover: #FFD02F;
+  --color-accent-fg: #050505;
 }
 
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    background-color: #050505;
-    color: #f4f4f5;
+    background-color: #f4f4f5;
+    color: #09090b;
     scroll-behavior: smooth;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y pinch-zoom;
+    width: 100%;
     max-width: 100%;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+
+  .overflow-x-auto {
+    touch-action: pan-x pan-y;
+    overscroll-behavior-x: contain;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #050505;
+    color: #f4f4f5;
   }
 
   input, textarea, select {
@@ -123,21 +140,29 @@
   }
 }
 
-/* Subtle custom dark scrollbar */
+/* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0b;
+  background: #f4f4f5;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #d4d4d8;
   border-radius: 4px;
 }
 
+html.dark ::-webkit-scrollbar-track {
+  background: #0a0a0b;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #27272a;
+}
+
 ::-webkit-scrollbar-thumb:hover {
-  background: #f2b705;
+  background: var(--color-accent);
 }

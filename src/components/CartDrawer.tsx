@@ -88,19 +88,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md h-full bg-[#0D0D0F] border-l border-zinc-800 flex flex-col"
+        className="w-full max-w-md h-full bg-white dark:bg-[#0D0D0F] border-l border-zinc-200 dark:border-zinc-800 flex flex-col shadow-2xl dark:shadow-none"
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-zinc-800 flex items-center justify-between">
+        <div className="px-6 py-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-[#F2B705]" />
-            <h2 className="font-display text-lg font-bold text-white">Sepetim</h2>
+            <ShoppingBag className="w-5 h-5 text-accent" />
+            <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">Sepetim</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Sepeti kapat"
-            className="p-2 rounded-lg border border-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+            className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -110,21 +110,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         <div className="flex-1 overflow-y-auto p-6">
           {items.length === 0 ? (
             <div className="py-12 text-center space-y-5">
-              <ShoppingBag className="w-10 h-10 text-zinc-700 mx-auto" />
+              <ShoppingBag className="w-10 h-10 text-zinc-300 dark:text-zinc-700 mx-auto" />
               <div>
-                <p className="text-base font-semibold text-white">Sepetiniz şu an boş</p>
-                <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-                  Beğendiğiniz fotoğrafların altındaki <strong className="text-white">Sepete Ekle</strong>{' '}
+                <p className="text-base font-semibold text-zinc-950 dark:text-white">Sepetiniz şu an boş</p>
+                <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  Beğendiğiniz fotoğrafların altındaki <strong className="text-zinc-950 dark:text-white">Sepete Ekle</strong>{' '}
                   butonuyla kareleri seçebilir veya doğrudan bizimle iletişime geçebilirsiniz.
                 </p>
               </div>
 
-              <div className="pt-4 border-t border-zinc-800 space-y-2.5 text-left">
+              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5 text-left">
                 <a
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-[#F2B705] text-[#050505] text-sm font-bold hover:bg-[#FFD02F] transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" strokeWidth={2.2} />
                   <span>WhatsApp ile İletişime Geç</span>
@@ -133,7 +133,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl border border-zinc-700 bg-[#121214] text-sm font-semibold text-white hover:border-[#F2B705] hover:text-[#F2B705] transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#121214] text-sm font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors"
                 >
                   <Instagram className="w-4 h-4" />
                   <span>Instagram (@{cleanIg})</span>
@@ -142,7 +142,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   href={messengerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl border border-zinc-700 bg-[#121214] text-sm font-semibold text-white hover:border-[#0084FF] hover:text-[#3897F0] transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#121214] text-sm font-semibold text-zinc-900 dark:text-white hover:border-[#0084FF] hover:text-[#3897F0] transition-colors"
                 >
                   <MessengerLogo className="w-4 h-4 text-[#0084FF]" />
                   <span>Facebook Messenger</span>
@@ -151,12 +151,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+              <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
                 <span className="tabular-nums">{items.length} seçili öğe</span>
                 <button
                   type="button"
                   onClick={onClearCart}
-                  className="text-zinc-400 hover:text-rose-400 transition-colors cursor-pointer"
+                  className="text-zinc-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                 >
                   Sepeti Temizle
                 </button>
@@ -165,25 +165,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               {items.map((item) => (
                 <div
                   key={item.id}
-                  className="p-3.5 rounded-xl border border-zinc-800 bg-[#121214] flex items-center justify-between gap-3"
+                  className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121214] flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <ProtectedPhoto
                       src={item.thumbnailUrl}
                       alt={item.title}
                       isPreWatermarked={item.thumbnailUrl.startsWith('/uploads/')}
-                      className="w-14 h-14 rounded-lg shrink-0 border border-zinc-800"
+                      maxEdge={160}
+                      sizes="56px"
+                      loading="lazy"
+                      className="w-14 h-14 rounded-lg shrink-0 border border-zinc-200 dark:border-zinc-800"
                     />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate">{item.title}</p>
-                      <p className="text-xs text-zinc-400 truncate mt-0.5">{item.subtitle}</p>
+                      <p className="text-sm font-semibold text-zinc-950 dark:text-white truncate">{item.title}</p>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">{item.subtitle}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     aria-label={`${item.title} sepetten çıkar`}
                     onClick={() => onRemoveItem(item.id)}
-                    className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 cursor-pointer shrink-0"
+                    className="p-2 rounded-lg text-zinc-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -191,18 +194,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               ))}
 
               {/* Contact / Inquiry Section instead of payment */}
-              <div className="pt-6 mt-6 border-t border-zinc-800 space-y-4">
+              <div className="pt-6 mt-6 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
                 <div>
-                  <h3 className="font-display text-base font-bold text-white">
+                  <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                     Filigransız Teslimat İçin İletişime Geçin
                   </h3>
-                  <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                     {contactSettings.contactNote}
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1.5">
+                  <label className="block text-xs text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Adınız / Takım veya Firma (Opsiyonel)
                   </label>
                   <input
@@ -210,12 +213,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Örn: Ahmet Yılmaz"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#050505] border border-zinc-800 text-sm text-white focus:outline-none focus:border-[#F2B705]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#050505] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1.5">
+                  <label className="block text-xs text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Ek Notunuz (Opsiyonel)
                   </label>
                   <input
@@ -223,7 +226,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={customerNote}
                     onChange={(e) => setCustomerNote(e.target.value)}
                     placeholder="Örn: Maç fotoğraflarını orijinal boyutta rica ederim"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#050505] border border-zinc-800 text-sm text-white focus:outline-none focus:border-[#F2B705]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#050505] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent"
                   />
                 </div>
 
@@ -232,7 +235,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl bg-[#F2B705] text-[#050505] text-sm font-bold hover:bg-[#FFD02F] transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors"
                   >
                     <MessageCircle className="w-4 h-4" strokeWidth={2.2} />
                     <span>WhatsApp ile İletişime Geç</span>
@@ -242,7 +245,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     href={instagramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl border border-zinc-700 bg-[#121214] text-sm font-semibold text-white hover:border-[#F2B705] hover:text-[#F2B705] transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#121214] text-sm font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors"
                   >
                     <Instagram className="w-4 h-4" />
                     <span>Instagram (@{cleanIg}) ile İletişime Geç</span>
@@ -252,7 +255,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     href={messengerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl border border-zinc-700 bg-[#121214] text-sm font-semibold text-white hover:border-[#0084FF] hover:text-[#3897F0] transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#121214] text-sm font-semibold text-zinc-900 dark:text-white hover:border-[#0084FF] hover:text-[#3897F0] transition-colors"
                   >
                     <MessengerLogo className="w-4 h-4 text-[#0084FF]" />
                     <span>Facebook Messenger ile İletişime Geç</span>
@@ -261,12 +264,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyList}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-zinc-800 bg-[#050505] text-xs font-medium text-zinc-300 hover:text-[#F2B705] hover:border-zinc-700 transition-colors cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#050505] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-accent hover:border-zinc-400 dark:hover:border-zinc-700 transition-colors cursor-pointer"
                   >
                     {copiedList ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#F2B705]" />
-                        <span className="text-[#F2B705]">Seçili Fotoğraf Listesi Kopyalandı</span>
+                        <Check className="w-3.5 h-3.5 text-accent" />
+                        <span className="text-accent">Seçili Fotoğraf Listesi Kopyalandı</span>
                       </>
                     ) : (
                       <>

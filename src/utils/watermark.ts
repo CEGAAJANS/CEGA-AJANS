@@ -1,4 +1,5 @@
 import type { WatermarkConfig } from '../types';
+import { computeResponsiveTargetWidths, pickBestSourceForWidth } from './responsiveImage';
 
 export const OFFICIAL_LOGO_URL = '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
 
@@ -36,7 +37,7 @@ function createCroppedLogoSource(img: HTMLImageElement): CachedWatermarkLogo {
     sh = 1960;
   }
 
-  const targetW = Math.min(1800, sw);
+  const targetW = Math.min(480, sw);
   const targetH = Math.max(1, Math.round((targetW * sh) / sw));
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
@@ -77,10 +78,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('Görsel yüklenemedi.'));
     img.src = src;
   });
+}
+
+function encodeCanvasOptimal(canvas: HTMLCanvasElement, quality = 0.82): string {
+  const webp = canvas.toDataURL('image/webp', quality);
+  if (webp.startsWith('data:image/webp')) {
+    return webp;
+  }
+  return canvas.toDataURL('image/jpeg', quality);
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -366,16 +376,22 @@ export function drawWatermarkOnCanvas(
   // Optional bottom photo numerator bar (no owner name text on watermark)
   if (numeratorLabel) {
     ctx.save();
-    const bottomFs = Math.max(12, Math.round(baseUnit * 0.022));
-    ctx.font = `700 ${bottomFs}px "Plus Jakarta Sans", "Bricolage Grotesque", monospace`;
+    const bottomFs = Math.max(22, Math.round(baseUnit * 0.038));
+    ctx.font = `800 ${bottomFs}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
-    ctx.lineWidth = Math.max(3, Math.round(bottomFs * 0.22));
-    const yPos = height - Math.max(10, Math.round(height * 0.022));
+    ctx.lineCap = 'round';
+    if ('letterSpacing' in ctx) {
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0.04em';
+    }
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = Math.max(4, Math.round(bottomFs * 0.18));
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+    ctx.lineWidth = Math.max(4, Math.round(bottomFs * 0.19));
+    const yPos = height - Math.max(12, Math.round(height * 0.024));
     ctx.strokeText(numeratorLabel, width / 2, yPos);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
     ctx.fillText(numeratorLabel, width / 2, yPos);
     ctx.restore();
   }
@@ -401,8 +417,8 @@ export async function processImageWithWatermark(
   const width = img.naturalWidth || img.width;
   const height = img.naturalHeight || img.height;
 
-  // Create watermarked preview scaled down cleanly to max 800px on longest edge for fast, lightweight storefront delivery
-  const maxPreviewEdge = 800;
+  // Create watermarked preview scaled down cleanly to max 760px on longest edge for fast, lightweight storefront delivery
+  const maxPreviewEdge = 760;
   const scale = Math.min(1, maxPreviewEdge / Math.max(width, height));
   const previewW = Math.max(1, Math.round(width * scale));
   const previewH = Math.max(1, Math.round(height * scale));
@@ -418,7 +434,7 @@ export async function processImageWithWatermark(
   ctx.drawImage(img, 0, 0, previewW, previewH);
   drawWatermarkOnCanvas(ctx, previewW, previewH, config, numeratorLabel);
 
-  const previewDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+  const previewDataUrl = encodeCanvasOptimal(canvas, 0.8);
 
   return {
     previewDataUrl,
@@ -452,19 +468,34 @@ function withCanvasSlot<T>(task: () => Promise<T>): Promise<T> {
   });
 }
 
-export async function renderWatermarkedPreviewFromUrl(
+async function loadOptimalSourceImage(src: string, maxEdge: number): Promise<HTMLImageElement> {
+  const optimalSrc = pickBestSourceForWidth(src, maxEdge);
+  try {
+    return await loadImage(optimalSrc);
+  } catch {
+    if (optimalSrc !== src) {
+      return loadImage(src);
+    }
+    throw new Error('Görsel yüklenemedi.');
+  }
+}
+
+export async function renderResponsiveWatermarkedSetFromUrl(
   src: string,
   config: WatermarkConfig,
   maxEdge = 600,
   numeratorLabel?: string
-): Promise<string> {
+): Promise<{ src: string; srcSet?: string }> {
   return withCanvasSlot(async () => {
-    const [img] = await Promise.all([loadImage(src), ensureWatermarkLogoLoaded()]);
-    const width = img.naturalWidth || img.width;
-    const height = img.naturalHeight || img.height;
-    const scale = Math.min(1, maxEdge / Math.max(width, height));
-    const w = Math.max(1, Math.round(width * scale));
-    const h = Math.max(1, Math.round(height * scale));
+    const [img] = await Promise.all([
+      loadOptimalSourceImage(src, maxEdge),
+      ensureWatermarkLogoLoaded(),
+    ]);
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    const scale = Math.min(1, maxEdge / Math.max(natW, natH));
+    const w = Math.max(1, Math.round(natW * scale));
+    const h = Math.max(1, Math.round(natH * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -474,6 +505,52 @@ export async function renderWatermarkedPreviewFromUrl(
 
     ctx.drawImage(img, 0, 0, w, h);
     drawWatermarkOnCanvas(ctx, w, h, config, numeratorLabel);
-    return canvas.toDataURL('image/jpeg', 0.78);
+    const primaryDataUrl = encodeCanvasOptimal(canvas, 0.82);
+
+    const targetWidths = computeResponsiveTargetWidths(maxEdge);
+    if (targetWidths.length <= 1) {
+      return { src: primaryDataUrl };
+    }
+
+    const entries: string[] = [];
+    for (const targetW of targetWidths) {
+      if (targetW >= maxEdge || targetW >= w) {
+        entries.push(`${primaryDataUrl} ${w}w`);
+        continue;
+      }
+      const ratio = targetW / Math.max(w, h);
+      const sw = Math.max(1, Math.round(w * ratio));
+      const sh = Math.max(1, Math.round(h * ratio));
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = sw;
+      thumbCanvas.height = sh;
+      const tCtx = thumbCanvas.getContext('2d');
+      if (tCtx) {
+        tCtx.imageSmoothingEnabled = true;
+        tCtx.imageSmoothingQuality = 'high';
+        tCtx.drawImage(canvas, 0, 0, sw, sh);
+        entries.push(`${encodeCanvasOptimal(thumbCanvas, 0.78)} ${sw}w`);
+      }
+    }
+
+    return {
+      src: primaryDataUrl,
+      srcSet: entries.length > 1 ? entries.join(', ') : undefined,
+    };
   });
+}
+
+export async function renderWatermarkedPreviewFromUrl(
+  src: string,
+  config: WatermarkConfig,
+  maxEdge = 600,
+  numeratorLabel?: string
+): Promise<string> {
+  const result = await renderResponsiveWatermarkedSetFromUrl(
+    src,
+    config,
+    maxEdge,
+    numeratorLabel
+  );
+  return result.src;
 }
