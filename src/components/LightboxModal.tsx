@@ -19,7 +19,7 @@ interface LightboxModalProps {
   onAddToCart: (photo: PhotoItem, licenseType: LicenseType) => void;
 }
 
-const LIGHTBOX_MAX_EDGE = 1280;
+const LIGHTBOX_MAX_EDGE = 1920;
 
 export const LightboxModal: React.FC<LightboxModalProps> = ({
   photo,
@@ -280,7 +280,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                           }`}
                         >
                           <ProtectedPhoto
-                            src={item.previewUrl}
+                            src={item.thumbnailUrl || item.previewUrl}
                             alt={`Kare ${itemNum}`}
                             watermarkConfig={album?.watermarkConfig}
                             isPreWatermarked={!item.isSeedAsset}

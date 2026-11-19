@@ -782,7 +782,7 @@ export default function App() {
           albumId: photo.albumId,
           title: displayTitle,
           subtitle: `${album?.title || 'Albüm'} · ${label}`,
-          thumbnailUrl: photo.previewUrl,
+          thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
           licenseType,
           price,
         },
@@ -805,7 +805,7 @@ export default function App() {
           albumId: photo.albumId,
           title: displayTitle,
           subtitle: `${album?.title || 'Albüm'} · Web & Sosyal Medya Lisansı`,
-          thumbnailUrl: photo.previewUrl,
+          thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
           licenseType,
           price: photo.price,
         };
@@ -822,7 +822,7 @@ export default function App() {
 
   const handleAddAlbumBundleToCart = (album: Album) => {
     const albumPhotos = state.photos.filter((p) => p.albumId === album.id);
-    const thumb = albumPhotos[0]?.previewUrl || album.coverUrl;
+    const thumb = albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || album.coverUrl;
     setCartItems((prev) => {
       const filtered = prev.filter((i) => i.albumId !== album.id);
       return [

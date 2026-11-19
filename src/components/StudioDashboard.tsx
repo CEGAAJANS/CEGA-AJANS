@@ -41,6 +41,7 @@ import {
 import { ALBUM_LEAGUE_CATEGORIES } from '../data/ktffStaticData';
 import { getResponsiveSrcSet, pickBestSourceForWidth } from '../utils/responsiveImage';
 import {
+  compressImageToWebP,
   drawWatermarkOnCanvas,
   ensureWatermarkLogoLoaded,
   processImageWithWatermark,
@@ -54,6 +55,7 @@ interface StagedUploadItem {
   file: File;
   title: string;
   price: number;
+  thumbnailDataUrl: string;
   previewDataUrl: string;
   originalDataUrl: string;
   width: number;
@@ -274,6 +276,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
           file,
           title: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
           price: defaultPrice,
+          thumbnailDataUrl: processed.thumbnailDataUrl,
           previewDataUrl: processed.previewDataUrl,
           originalDataUrl: processed.originalDataUrl,
           width: processed.width,
@@ -307,6 +310,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
           photoNumber: item.photoNumber,
           title: item.title,
           filename: item.file.name,
+          thumbnailDataUrl: item.thumbnailDataUrl,
           previewDataUrl: item.previewDataUrl,
           originalDataUrl: item.originalDataUrl,
           width: item.width,
@@ -491,13 +495,18 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
     }
   };
 
-  const handleNewsCoverUpload = (file: File | undefined) => {
+  const handleNewsCoverUpload = async (file: File | undefined) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setNewsCoverUrl(String(reader.result || ''));
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageToWebP(file, 1920, 0.82);
+      setNewsCoverUrl(compressed.dataUrl);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setNewsCoverUrl(String(reader.result || ''));
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleCreateNews = async (e: React.FormEvent) => {
@@ -843,7 +852,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
                       className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0B] p-3.5 flex gap-3.5"
                     >
                       <img
-                        src={item.previewDataUrl}
+                        src={item.thumbnailDataUrl || item.previewDataUrl}
                         alt={item.title}
                         loading="lazy"
                         decoding="async"
@@ -1192,8 +1201,14 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-4 min-w-0">
                         <img
-                          src={pickBestSourceForWidth(albumPhotos[0]?.previewUrl || album.coverUrl, 400)}
-                          srcSet={getResponsiveSrcSet(albumPhotos[0]?.previewUrl || album.coverUrl, 800)}
+                          src={pickBestSourceForWidth(
+                            albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || album.coverUrl,
+                            400
+                          )}
+                          srcSet={getResponsiveSrcSet(
+                            albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || album.coverUrl,
+                            800
+                          )}
                           sizes="80px"
                           alt={album.title}
                           loading="lazy"
@@ -1371,8 +1386,8 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
                           className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#050505] overflow-hidden"
                         >
                           <img
-                            src={pickBestSourceForWidth(p.previewUrl, 400)}
-                            srcSet={getResponsiveSrcSet(p.previewUrl, 800)}
+                            src={pickBestSourceForWidth(p.thumbnailUrl || p.previewUrl, 400)}
+                            srcSet={getResponsiveSrcSet(p.thumbnailUrl || p.previewUrl, 800)}
                             sizes="(max-width: 640px) 50vw, 25vw"
                             alt={p.title}
                             loading="lazy"

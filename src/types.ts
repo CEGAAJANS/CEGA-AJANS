@@ -24,6 +24,7 @@ export interface PhotoItem {
   photoNumber?: string;
   title: string;
   filename: string;
+  thumbnailUrl?: string;
   previewUrl: string;
   originalUrl: string;
   isSeedAsset?: boolean;

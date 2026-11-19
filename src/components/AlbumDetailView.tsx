@@ -476,11 +476,11 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                   className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
                 >
                   <ProtectedPhoto
-                    src={photo.previewUrl}
+                    src={photo.thumbnailUrl || photo.previewUrl}
                     alt={`Fotoğraf ${numLabel}`}
                     watermarkConfig={album.watermarkConfig}
                     isPreWatermarked={!photo.isSeedAsset}
-                    maxEdge={compactGrid ? 480 : 720}
+                    maxEdge={compactGrid ? 480 : 600}
                     sizes={
                       compactGrid
                         ? '(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1280px) 25vw, 17vw'

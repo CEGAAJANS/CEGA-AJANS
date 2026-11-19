@@ -328,7 +328,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
                     >
                       <ProtectedPhoto
-                        src={photo.previewUrl}
+                        src={photo.thumbnailUrl || photo.previewUrl}
                         alt={`${album.title} · Fotoğraf ${numLabel}`}
                         watermarkConfig={album.watermarkConfig}
                         isPreWatermarked={!photo.isSeedAsset}
@@ -434,7 +434,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             {filteredAlbums.map((album) => {
               const count = photoCountByAlbum.get(album.id) || 0;
               const firstPhoto = photos.find((p) => p.albumId === album.id);
-              const coverSrc = firstPhoto ? firstPhoto.previewUrl : album.coverUrl;
+              const coverSrc = firstPhoto ? firstPhoto.thumbnailUrl || firstPhoto.previewUrl : album.coverUrl;
               const isPreWatermarked = firstPhoto ? !firstPhoto.isSeedAsset : false;
 
               return (
@@ -451,7 +451,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       alt={album.title}
                       watermarkConfig={album.watermarkConfig}
                       isPreWatermarked={isPreWatermarked}
-                      maxEdge={760}
+                      maxEdge={600}
                       sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       loading="lazy"
                       className="w-full h-full"

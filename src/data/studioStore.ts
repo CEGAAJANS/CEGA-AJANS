@@ -475,6 +475,7 @@ export function addBulkPhotosLocal(
     photoNumber?: string;
     title: string;
     filename: string;
+    thumbnailDataUrl?: string;
     previewDataUrl: string;
     originalDataUrl: string;
     width: number;
@@ -493,6 +494,7 @@ export function addBulkPhotosLocal(
     photoNumber: item.photoNumber,
     title: item.title,
     filename: item.filename,
+    thumbnailUrl: item.thumbnailDataUrl || item.previewDataUrl,
     previewUrl: item.previewDataUrl,
     originalUrl: item.originalDataUrl,
     isSeedAsset: false,
@@ -507,7 +509,7 @@ export function addBulkPhotosLocal(
 
   const updatedAlbums = state.albums.map((alb) =>
     alb.id === albumId && (!alb.coverUrl || alb.coverUrl.trim() === '')
-      ? { ...alb, coverUrl: newPhotos[0]?.previewUrl || alb.coverUrl }
+      ? { ...alb, coverUrl: newPhotos[0]?.thumbnailUrl || newPhotos[0]?.previewUrl || alb.coverUrl }
       : alb
   );
 

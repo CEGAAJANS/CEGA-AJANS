@@ -171,7 +171,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <ProtectedPhoto
                       src={item.thumbnailUrl}
                       alt={item.title}
-                      isPreWatermarked={item.thumbnailUrl.startsWith('/uploads/')}
+                      isPreWatermarked={
+                        item.thumbnailUrl.startsWith('/uploads/') ||
+                        item.thumbnailUrl.startsWith('data:')
+                      }
                       maxEdge={160}
                       sizes="56px"
                       loading="lazy"

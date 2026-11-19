@@ -102,6 +102,26 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function loadImageFromFile(file: File): Promise<HTMLImageElement> {
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    const objectUrl = URL.createObjectURL(file);
+    return loadImage(objectUrl)
+      .catch(() => readFileAsDataUrl(file).then(loadImage))
+      .finally(() => {
+        URL.revokeObjectURL(objectUrl);
+      });
+  }
+  return readFileAsDataUrl(file).then(loadImage);
+}
+
+function estimateDataUrlBytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return 0;
+  const b64 = dataUrl.slice(commaIdx + 1);
+  const padding = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((b64.length * 3) / 4) - padding);
+}
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
@@ -397,51 +417,120 @@ export function drawWatermarkOnCanvas(
   }
 }
 
+export async function compressImageToWebP(
+  file: File,
+  maxEdge = 1920,
+  quality = 0.82
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const img = await loadImageFromFile(file);
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
+
+  const scale = Math.min(1, maxEdge / Math.max(natW, natH));
+  const targetW = Math.max(1, Math.round(natW * scale));
+  const targetH = Math.max(1, Math.round(natH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas bağlamı başlatılamadı.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  return {
+    dataUrl: encodeCanvasOptimal(canvas, quality),
+    width: targetW,
+    height: targetH,
+  };
+}
+
 export async function processImageWithWatermark(
   file: File,
   config: WatermarkConfig,
   numeratorLabel?: string
 ): Promise<{
+  thumbnailDataUrl: string;
   previewDataUrl: string;
   originalDataUrl: string;
   width: number;
   height: number;
   fileSizeLabel: string;
 }> {
-  const [originalDataUrl] = await Promise.all([
-    readFileAsDataUrl(file),
+  const [img] = await Promise.all([
+    loadImageFromFile(file),
     ensureWatermarkLogoLoaded(),
   ]);
-  const img = await loadImage(originalDataUrl);
 
-  const width = img.naturalWidth || img.width;
-  const height = img.naturalHeight || img.height;
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
 
-  // Create watermarked preview scaled down cleanly to max 760px on longest edge for fast, lightweight storefront delivery
-  const maxPreviewEdge = 760;
-  const scale = Math.min(1, maxPreviewEdge / Math.max(width, height));
-  const previewW = Math.max(1, Math.round(width * scale));
-  const previewH = Math.max(1, Math.round(height * scale));
+  // 1. Resize longest edge to max 1920px while maintaining exact aspect ratio
+  const maxMasterEdge = 1920;
+  const scale1920 = Math.min(1, maxMasterEdge / Math.max(natW, natH));
+  const targetW = Math.max(1, Math.round(natW * scale1920));
+  const targetH = Math.max(1, Math.round(natH * scale1920));
 
-  const canvas = document.createElement('canvas');
-  canvas.width = previewW;
-  canvas.height = previewH;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
+  // Clean (unwatermarked) 1920px WebP @ 0.82 canvas
+  const cleanCanvas = document.createElement('canvas');
+  cleanCanvas.width = targetW;
+  cleanCanvas.height = targetH;
+  const cleanCtx = cleanCanvas.getContext('2d');
+  if (!cleanCtx) {
     throw new Error('Canvas bağlamı başlatılamadı.');
   }
+  cleanCtx.imageSmoothingEnabled = true;
+  cleanCtx.imageSmoothingQuality = 'high';
+  cleanCtx.drawImage(img, 0, 0, targetW, targetH);
+  const originalDataUrl = encodeCanvasOptimal(cleanCanvas, 0.82);
 
-  ctx.drawImage(img, 0, 0, previewW, previewH);
-  drawWatermarkOnCanvas(ctx, previewW, previewH, config, numeratorLabel);
+  // 2. Apply permanent watermark + numerator directly on the resized 1920px canvas -> WebP @ 0.82
+  const wmCanvas = document.createElement('canvas');
+  wmCanvas.width = targetW;
+  wmCanvas.height = targetH;
+  const wmCtx = wmCanvas.getContext('2d');
+  if (!wmCtx) {
+    throw new Error('Canvas bağlamı başlatılamadı.');
+  }
+  wmCtx.imageSmoothingEnabled = true;
+  wmCtx.imageSmoothingQuality = 'high';
+  wmCtx.drawImage(cleanCanvas, 0, 0, targetW, targetH);
+  drawWatermarkOnCanvas(wmCtx, targetW, targetH, config, numeratorLabel);
+  const previewDataUrl = encodeCanvasOptimal(wmCanvas, 0.82);
 
-  const previewDataUrl = encodeCanvasOptimal(canvas, 0.8);
+  // 3. Downscale the already-watermarked 1920px canvas to a lightweight 600px wide WebP thumbnail
+  // Guarantees zero shift, zero distortion, and zero cropping of watermarks or numerators
+  const thumbScale = Math.min(1, 600 / targetW);
+  const thumbW = Math.max(1, Math.round(targetW * thumbScale));
+  const thumbH = Math.max(1, Math.round(targetH * thumbScale));
+
+  let thumbnailDataUrl = previewDataUrl;
+  if (thumbW < targetW) {
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = thumbW;
+    thumbCanvas.height = thumbH;
+    const thumbCtx = thumbCanvas.getContext('2d');
+    if (thumbCtx) {
+      thumbCtx.imageSmoothingEnabled = true;
+      thumbCtx.imageSmoothingQuality = 'high';
+      thumbCtx.drawImage(wmCanvas, 0, 0, thumbW, thumbH);
+      thumbnailDataUrl = encodeCanvasOptimal(thumbCanvas, 0.82);
+    }
+  }
+
+  const compressedBytes = estimateDataUrlBytes(previewDataUrl);
 
   return {
+    thumbnailDataUrl,
     previewDataUrl,
     originalDataUrl,
-    width,
-    height,
-    fileSizeLabel: formatFileSize(file.size),
+    width: targetW,
+    height: targetH,
+    fileSizeLabel: formatFileSize(compressedBytes || file.size),
   };
 }
 

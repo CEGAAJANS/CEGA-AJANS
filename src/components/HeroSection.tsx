@@ -24,6 +24,7 @@ interface HeroSlide {
   id: string;
   album: Album;
   src: string;
+  thumbSrc: string;
   isPreWatermarked: boolean;
   watermark: WatermarkConfig;
   albumPhotoCount: number;
@@ -54,6 +55,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         id: leadPhoto ? `slide-${leadPhoto.id}` : `slide-album-${album.id}`,
         album,
         src,
+        thumbSrc: leadPhoto ? leadPhoto.thumbnailUrl || leadPhoto.previewUrl : album.coverUrl,
         isPreWatermarked: leadPhoto ? !leadPhoto.isSeedAsset : false,
         watermark: album.watermarkConfig || watermarkConfig,
         albumPhotoCount: albumPhotos.length,
@@ -73,6 +75,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           id: `slide-${photo.id}`,
           album: parentAlbum,
           src: photo.previewUrl,
+          thumbSrc: photo.thumbnailUrl || photo.previewUrl,
           isPreWatermarked: !photo.isSeedAsset,
           watermark: parentAlbum.watermarkConfig || watermarkConfig,
           albumPhotoCount,
@@ -337,7 +340,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                         }`}
                       >
                         <ProtectedPhoto
-                          src={slide.src}
+                          src={slide.thumbSrc}
                           alt={slide.photoLabel || slide.album.title}
                           watermarkConfig={slide.watermark}
                           isPreWatermarked={slide.isPreWatermarked}
