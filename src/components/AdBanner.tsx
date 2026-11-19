@@ -22,7 +22,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
   const cleanLinkUrl = slot.linkUrl?.trim() || '';
   const useDesktopWide = desktopWide && hasCreative;
   const imageClassName = `w-full h-full ${
-    slot.objectFit === 'contain' ? 'object-contain' : 'object-cover'
+    slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
   }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
 
   const creativeContent = (
@@ -47,14 +47,14 @@ export const AdBanner: React.FC<AdBannerProps> = ({
             : {
                 width: `min(100%, ${slot.width}px)`,
                 aspectRatio: `${slot.width} / ${slot.height}`,
-                minHeight: `${Math.min(slot.height, 84)}px`,
+                minHeight: hasCreative ? undefined : `${Math.min(slot.height, 84)}px`,
                 backgroundColor:
                   hasCreative && slot.backgroundColor ? slot.backgroundColor : undefined,
               }
         }
-        className={`relative rounded-xl overflow-hidden transition-colors ${
+        className={`relative rounded-xl overflow-hidden transition-colors flex items-center justify-center ${
           useDesktopWide
-            ? 'w-full max-w-[728px] aspect-[728/90] min-h-[84px] md:max-w-none md:aspect-auto md:h-[156px] lg:h-[190px] md:py-2'
+            ? 'w-full max-w-[728px] h-[78px] sm:h-[90px] py-1 md:max-w-none md:h-[156px] lg:h-[190px] md:py-2'
             : ''
         } ${
           hasCreative
@@ -69,7 +69,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={slot.sponsorTitle || slot.name}
-              className="block w-full h-full group"
+              className="flex items-center justify-center w-full h-full group"
             >
               {creativeContent}
             </a>
@@ -77,7 +77,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
             <div
               role="img"
               aria-label={slot.sponsorTitle || slot.name}
-              className="block w-full h-full"
+              className="flex items-center justify-center w-full h-full"
             >
               {creativeContent}
             </div>
