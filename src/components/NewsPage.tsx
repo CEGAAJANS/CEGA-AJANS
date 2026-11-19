@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Images, Newspaper, Search, Share2 } from 'lucide-react';
 import type { Album, NewsArticle } from '../types';
-import { ProtectedPhoto } from './ProtectedPhoto';
+import { NewsCoverPhoto } from './NewsCoverPhoto';
 
 interface NewsPageProps {
   news: NewsArticle[];
@@ -108,13 +108,13 @@ export const NewsPage: React.FC<NewsPageProps> = ({
         </p>
 
         <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-200 dark:bg-zinc-950 aspect-[16/10]">
-          <ProtectedPhoto
+          <NewsCoverPhoto
             src={activeArticle.coverUrl}
             alt={activeArticle.title}
-            isPreWatermarked={!activeArticle.isSeedAsset}
             maxEdge={1100}
             sizes="(max-width: 896px) 100vw, 832px"
             priority
+            variant="hero"
             className="w-full h-full"
           />
         </div>
@@ -255,13 +255,13 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                   onClick={() => onSelectArticle(article)}
                   className="w-full block aspect-[16/10] overflow-hidden bg-zinc-200 dark:bg-zinc-950 cursor-pointer"
                 >
-                  <ProtectedPhoto
+                  <NewsCoverPhoto
                     src={article.coverUrl}
                     alt={article.title}
-                    isPreWatermarked={!article.isSeedAsset}
                     maxEdge={760}
                     sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                     loading="lazy"
+                    variant="card"
                     className="w-full h-full"
                     imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
                   />

@@ -5,50 +5,83 @@ import type { AdSlot, ContactSettings } from '../types';
 interface AdBannerProps {
   slot: AdSlot;
   contactSettings: ContactSettings;
+  desktopWide?: boolean;
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ slot, contactSettings }) => {
+export const AdBanner: React.FC<AdBannerProps> = ({
+  slot,
+  contactSettings,
+  desktopWide = false,
+}) => {
   const cleanPhone = (contactSettings.whatsappPhone || '905338889018').replace(/[^0-9]/g, '');
   const inquiryUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
     `Merhaba CegaAjans Foto, "${slot.name} (${slot.sizeLabel})" reklam alanı hakkında bilgi almak istiyorum.`
   )}`;
 
   const hasCreative = Boolean(slot.imageUrl);
+  const cleanLinkUrl = slot.linkUrl?.trim() || '';
+  const useDesktopWide = desktopWide && hasCreative;
+  const imageClassName = `w-full h-full ${
+    slot.objectFit === 'contain' ? 'object-contain' : 'object-cover'
+  }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
+
+  const creativeContent = (
+    <img
+      src={slot.imageUrl}
+      alt={slot.sponsorTitle || slot.name}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className={imageClassName}
+    />
+  );
 
   return (
     <div className="w-full flex flex-col items-center">
       <div
-        style={{
-          width: `min(100%, ${slot.width}px)`,
-          aspectRatio: `${slot.width} / ${slot.height}`,
-          minHeight: `${Math.min(slot.height, 84)}px`,
-        }}
+        style={
+          useDesktopWide
+            ? {
+                backgroundColor: slot.backgroundColor || undefined,
+              }
+            : {
+                width: `min(100%, ${slot.width}px)`,
+                aspectRatio: `${slot.width} / ${slot.height}`,
+                minHeight: `${Math.min(slot.height, 84)}px`,
+                backgroundColor:
+                  hasCreative && slot.backgroundColor ? slot.backgroundColor : undefined,
+              }
+        }
         className={`relative rounded-xl overflow-hidden transition-colors ${
+          useDesktopWide
+            ? 'w-full max-w-[728px] aspect-[728/90] min-h-[84px] md:max-w-none md:aspect-auto md:h-[156px] lg:h-[190px] md:py-2'
+            : ''
+        } ${
           hasCreative
             ? 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0B]'
             : 'border border-dashed border-accent/60 dark:border-accent/45 bg-white dark:bg-[#0C0C0E] hover:border-accent'
         }`}
       >
         {hasCreative ? (
-          <a
-            href={slot.linkUrl || inquiryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={slot.sponsorTitle || slot.name}
-            className="block w-full h-full group"
-          >
-            <img
-              src={slot.imageUrl}
-              alt={slot.sponsorTitle || slot.name}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.01]"
-            />
-            <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-medium text-accent">
-              Reklam
-            </span>
-          </a>
+          cleanLinkUrl ? (
+            <a
+              href={cleanLinkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={slot.sponsorTitle || slot.name}
+              className="block w-full h-full group"
+            >
+              {creativeContent}
+            </a>
+          ) : (
+            <div
+              role="img"
+              aria-label={slot.sponsorTitle || slot.name}
+              className="block w-full h-full"
+            >
+              {creativeContent}
+            </div>
+          )
         ) : (
           <a
             href={inquiryUrl}

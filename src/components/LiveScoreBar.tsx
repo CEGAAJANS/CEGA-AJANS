@@ -40,7 +40,6 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   onOpenKtffPage,
 }) => {
   const [reminderMenuOpen, setReminderMenuOpen] = useState(false);
-  const [mobilePaused, setMobilePaused] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [seenReminderIds, setSeenReminderIds] = useState<string[]>(() => {
     try {
@@ -52,6 +51,28 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   });
   const desktopMenuRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const mobileViewportRef = useRef<HTMLDivElement>(null);
+  const mobileTrackRef = useRef<HTMLDivElement>(null);
+  const mobileFirstSetRef = useRef<HTMLDivElement>(null);
+  const mobileSetWidthRef = useRef(0);
+  const mobileOffsetRef = useRef(0);
+  const mobileVelocityRef = useRef(0);
+  const mobileInteractingRef = useRef(false);
+  const mobileResumeAtRef = useRef(0);
+  const mobileDidDragRef = useRef(false);
+  const mobileMouseDragRef = useRef<{
+    active: boolean;
+    startX: number;
+    lastX: number;
+    lastTime: number;
+    startOffset: number;
+  }>({
+    active: false,
+    startX: 0,
+    lastX: 0,
+    lastTime: 0,
+    startOffset: 0,
+  });
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
@@ -146,9 +167,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
     baseItems.map((match) => ({ match, repIdx }))
   ).flat();
 
-  // Desktop ticker speed & slow mobile ticker speed
+  // Desktop ticker speed
   const desktopDurationSeconds = Math.max(36, halfItems.length * 6);
-  const mobileDurationSeconds = Math.max(60, halfItems.length * 11);
   const hasStartingSoonReminder =
     activeReminders.some((r) => isReminderWithinMinutesOfStarting(r, 30, nowTick)) ||
     baseItems.some(
@@ -156,6 +176,166 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
         activeReminders.some((r) => r.matchId === m.id) &&
         isMatchWithinMinutesOfStarting(m, 30, nowTick)
     );
+
+  // Mobile-only 60/120fps GPU translate3d auto-scroll + bidirectional touch swipe with momentum
+  useEffect(() => {
+    const viewport = mobileViewportRef.current;
+    const track = mobileTrackRef.current;
+    const firstSet = mobileFirstSetRef.current;
+    if (!viewport || !track || !firstSet || baseItems.length === 0) return;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const wrapOffset = (val: number, width: number) => {
+      if (width <= 0) return 0;
+      return ((val % width) + width) % width;
+    };
+
+    const applyTransform = () => {
+      const width = mobileSetWidthRef.current;
+      if (width > 0) {
+        mobileOffsetRef.current = wrapOffset(mobileOffsetRef.current, width);
+      }
+      track.style.transform = `translate3d(${-mobileOffsetRef.current.toFixed(2)}px, 0, 0)`;
+    };
+
+    const measureWidth = () => {
+      const w = firstSet.offsetWidth;
+      if (w > 0) {
+        mobileSetWidthRef.current = w;
+        applyTransform();
+      }
+    };
+
+    measureWidth();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => measureWidth())
+        : null;
+    ro?.observe(firstSet);
+
+    // Native touch listeners with direction-lock so horizontal swipes glide freely without breaking vertical scroll
+    let touchLock: 'none' | 'horizontal' | 'vertical' = 'none';
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchLastX = 0;
+    let touchLastTime = 0;
+    let touchStartOffset = 0;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      touchLock = 'none';
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      touchLastX = t.clientX;
+      touchLastTime = performance.now();
+      touchStartOffset = mobileOffsetRef.current;
+      mobileDidDragRef.current = false;
+      mobileVelocityRef.current = 0;
+      mobileInteractingRef.current = true;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+
+      if (touchLock === 'none') {
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+          touchLock = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+        }
+      }
+
+      if (touchLock === 'vertical') {
+        mobileInteractingRef.current = false;
+        return;
+      }
+
+      if (touchLock === 'horizontal') {
+        if (e.cancelable) e.preventDefault();
+        mobileDidDragRef.current = true;
+        const now = performance.now();
+        const dt = Math.max(1, now - touchLastTime);
+        const stepDx = t.clientX - touchLastX;
+        // Positive velocity moves offset forward (cards move left)
+        const instantVelocity = (-stepDx / dt) * 1000; // px/sec
+        mobileVelocityRef.current = mobileVelocityRef.current * 0.35 + instantVelocity * 0.65;
+        touchLastX = t.clientX;
+        touchLastTime = now;
+
+        mobileOffsetRef.current = touchStartOffset - dx;
+        applyTransform();
+      }
+    };
+
+    const onTouchEnd = () => {
+      mobileInteractingRef.current = false;
+      if (touchLock === 'horizontal') {
+        if (performance.now() - touchLastTime > 80) {
+          mobileVelocityRef.current = 0;
+        } else {
+          mobileVelocityRef.current = Math.max(-1400, Math.min(1400, mobileVelocityRef.current));
+        }
+        mobileResumeAtRef.current = performance.now() + 550;
+      }
+      touchLock = 'none';
+    };
+
+    viewport.addEventListener('touchstart', onTouchStart, { passive: true });
+    viewport.addEventListener('touchmove', onTouchMove, { passive: false });
+    viewport.addEventListener('touchend', onTouchEnd, { passive: true });
+    viewport.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    const autoSpeedPxPerSec = 58;
+
+    const step = (now: number) => {
+      const dtMs = Math.min(48, Math.max(0, now - lastTime));
+      lastTime = now;
+
+      if (mobileSetWidthRef.current === 0) {
+        const w = firstSet.offsetWidth;
+        if (w > 0) mobileSetWidthRef.current = w;
+      }
+
+      const setWidth = mobileSetWidthRef.current;
+      if (setWidth > 0 && !mobileInteractingRef.current) {
+        const dtSec = dtMs / 1000;
+
+        if (Math.abs(mobileVelocityRef.current) > 8) {
+          // Smooth inertia glide after finger flick
+          mobileOffsetRef.current += mobileVelocityRef.current * dtSec;
+          mobileVelocityRef.current *= Math.pow(0.92, dtMs / 16.67);
+          applyTransform();
+        } else {
+          mobileVelocityRef.current = 0;
+          if (!prefersReducedMotion && now >= mobileResumeAtRef.current) {
+            mobileOffsetRef.current += autoSpeedPxPerSec * dtSec;
+            applyTransform();
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      viewport.removeEventListener('touchstart', onTouchStart);
+      viewport.removeEventListener('touchmove', onTouchMove);
+      viewport.removeEventListener('touchend', onTouchEnd);
+      viewport.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [baseItems.length]);
 
   const renderReminderDropdown = (isMobile: boolean) => (
     <div
@@ -395,21 +575,70 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
             </div>
           ) : (
             <div
-              className="ticker-viewport overflow-hidden px-2"
-              onTouchStart={() => setMobilePaused(true)}
-              onTouchEnd={() => setMobilePaused(false)}
-              onTouchCancel={() => setMobilePaused(false)}
+              ref={mobileViewportRef}
+              onPointerDown={(e) => {
+                if (e.pointerType !== 'mouse') return;
+                mobileInteractingRef.current = true;
+                mobileDidDragRef.current = false;
+                mobileVelocityRef.current = 0;
+                mobileMouseDragRef.current = {
+                  active: true,
+                  startX: e.clientX,
+                  lastX: e.clientX,
+                  lastTime: performance.now(),
+                  startOffset: mobileOffsetRef.current,
+                };
+              }}
+              onPointerMove={(e) => {
+                if (e.pointerType !== 'mouse' || !mobileMouseDragRef.current.active) return;
+                const track = mobileTrackRef.current;
+                if (!track) return;
+                const dx = e.clientX - mobileMouseDragRef.current.startX;
+                if (Math.abs(dx) > 6) {
+                  mobileDidDragRef.current = true;
+                }
+                const now = performance.now();
+                const dt = Math.max(1, now - mobileMouseDragRef.current.lastTime);
+                const stepDx = e.clientX - mobileMouseDragRef.current.lastX;
+                const instantVelocity = (-stepDx / dt) * 1000;
+                mobileVelocityRef.current =
+                  mobileVelocityRef.current * 0.35 + instantVelocity * 0.65;
+                mobileMouseDragRef.current.lastX = e.clientX;
+                mobileMouseDragRef.current.lastTime = now;
+
+                const width = mobileSetWidthRef.current;
+                const rawNext = mobileMouseDragRef.current.startOffset - dx;
+                mobileOffsetRef.current =
+                  width > 0 ? ((rawNext % width) + width) % width : rawNext;
+                track.style.transform = `translate3d(${-mobileOffsetRef.current.toFixed(2)}px, 0, 0)`;
+              }}
+              onPointerUp={(e) => {
+                if (e.pointerType !== 'mouse') return;
+                mobileMouseDragRef.current.active = false;
+                mobileInteractingRef.current = false;
+                if (performance.now() - mobileMouseDragRef.current.lastTime > 80) {
+                  mobileVelocityRef.current = 0;
+                } else {
+                  mobileVelocityRef.current = Math.max(
+                    -1400,
+                    Math.min(1400, mobileVelocityRef.current)
+                  );
+                }
+                mobileResumeAtRef.current = performance.now() + 550;
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType !== 'mouse' || !mobileMouseDragRef.current.active) return;
+                mobileMouseDragRef.current.active = false;
+                mobileInteractingRef.current = false;
+                mobileResumeAtRef.current = performance.now() + 550;
+              }}
+              className="overflow-hidden px-2 touch-pan-y cursor-grab active:cursor-grabbing select-none"
             >
-              <div
-                className="ticker-track items-stretch"
-                style={{
-                  animationDuration: `${mobileDurationSeconds}s`,
-                  animationPlayState: mobilePaused ? 'paused' : undefined,
-                }}
-              >
+              <div ref={mobileTrackRef} className="flex items-stretch w-max will-change-transform">
                 {[0, 1].map((dupIndex) => (
                   <div
                     key={`mob-dup-${dupIndex}`}
+                    ref={dupIndex === 0 ? mobileFirstSetRef : undefined}
                     aria-hidden={dupIndex === 1}
                     className="flex items-stretch gap-3 pr-3 shrink-0"
                   >
@@ -426,7 +655,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                           key={`mob-${dupIndex}-${repIdx}-${match.leagueSlug || 'lig'}-${match.id}`}
                           role="button"
                           tabIndex={dupIndex === 1 || repIdx > 0 ? -1 : 0}
-                          onClick={() => onSelectMatch(match)}
+                          onClick={() => {
+                            if (mobileDidDragRef.current) {
+                              mobileDidDragRef.current = false;
+                              return;
+                            }
+                            onSelectMatch(match);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();

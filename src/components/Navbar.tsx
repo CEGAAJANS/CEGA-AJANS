@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <img
-            src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
+            src="/assets/cegaajans-logo.png"
             alt="CegaAjans Photography"
             loading="eager"
             decoding="async"

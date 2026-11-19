@@ -10,6 +10,7 @@ import type {
 } from '../types';
 
 const STORAGE_KEY = 'cegaajans_studio_state_v1';
+const HERO_TOP_AD_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_v1';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
@@ -36,6 +37,11 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     sizeLabel: '728 × 90',
     width: 728,
     height: 90,
+    imageUrl: '/assets/aistudio/China_Bazaar_Reklam_ccbede62.png',
+    sponsorTitle: 'China Bazaar — Alışveriş keyfini, bizimle çıkartın!',
+    linkUrl: '',
+    backgroundColor: '#FAF005',
+    objectFit: 'contain',
   },
   {
     id: 'ad-top-leaderboard',
@@ -308,16 +314,51 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
         )
       : seed.albums;
 
-  return {
+  let adSlots =
+    Array.isArray(parsed.adSlots) && parsed.adSlots.length > 0 ? parsed.adSlots : seed.adSlots;
+  let migratedHeroAd = false;
+
+  // One-time hydration for returning visitors whose saved localStorage had an empty ad-hero-top slot
+  if (typeof window !== 'undefined' && Array.isArray(parsed.adSlots) && parsed.adSlots.length > 0) {
+    try {
+      const alreadyMigrated = localStorage.getItem(HERO_TOP_AD_MIGRATION_KEY) === '1';
+      if (!alreadyMigrated) {
+        const defaultHeroAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-top');
+        if (defaultHeroAd) {
+          adSlots = adSlots.map((slot) => {
+            if (slot.id === 'ad-hero-top' && !slot.imageUrl) {
+              migratedHeroAd = true;
+              return { ...slot, ...defaultHeroAd };
+            }
+            return slot;
+          });
+        }
+        localStorage.setItem(HERO_TOP_AD_MIGRATION_KEY, '1');
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  const normalized: StudioState = {
     albums,
     photos: Array.isArray(parsed.photos) && parsed.photos.length > 0 ? parsed.photos : seed.photos,
     orders: Array.isArray(parsed.orders) ? parsed.orders : seed.orders,
     news: Array.isArray(parsed.news) ? parsed.news : seed.news,
     globalWatermark: parsed.globalWatermark || seed.globalWatermark,
     contactSettings: parsed.contactSettings || seed.contactSettings,
-    adSlots:
-      Array.isArray(parsed.adSlots) && parsed.adSlots.length > 0 ? parsed.adSlots : seed.adSlots,
+    adSlots,
   };
+
+  if (migratedHeroAd && typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  return normalized;
 }
 
 export function loadStudioState(): StudioState {

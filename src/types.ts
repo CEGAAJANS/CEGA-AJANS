@@ -99,6 +99,8 @@ export interface AdSlot {
   imageUrl?: string;
   linkUrl?: string;
   sponsorTitle?: string;
+  backgroundColor?: string;
+  objectFit?: 'cover' | 'contain';
 }
 
 export interface NewsArticle {

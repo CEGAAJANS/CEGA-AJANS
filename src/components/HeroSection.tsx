@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Images,
+} from 'lucide-react';
 import type { Album, PhotoItem, WatermarkConfig } from '../types';
-import { ALBUM_LEAGUE_CATEGORIES } from '../data/ktffStaticData';
 import { ProtectedPhoto } from './ProtectedPhoto';
 
 interface HeroSectionProps {
@@ -355,32 +361,35 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
         </div>
 
-        {/* Full-width 3-column architectural summary strip */}
-        <div className="mt-7 sm:mt-9 pt-6 border-t border-zinc-200 dark:border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800/80">
-          <div className="sm:pr-6">
-            <p className="font-mono text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
+        {/* Responsive 2-column architectural stat cards (mobile + desktop) */}
+        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-zinc-200 dark:border-zinc-800/80 grid grid-cols-2 gap-2.5 sm:gap-4">
+          <div className="rounded-xl sm:rounded-2xl border border-zinc-200/90 dark:border-zinc-800/90 bg-white dark:bg-gradient-to-b dark:from-[#17181E] dark:to-[#101115] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-zinc-100 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 flex items-center justify-center mb-2 sm:mb-2.5">
+              <Images className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
+            </span>
+            <p className="font-mono text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white tabular-nums leading-none">
               {albumCount}
             </p>
-            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-              Yayınlanan Albüm · Aktif Arşiv
+            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-tight">
+              Yayınlanan Albüm
+            </p>
+            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
+              Aktif Arşiv
             </p>
           </div>
 
-          <div className="sm:px-6">
-            <p className="font-mono text-xl sm:text-2xl font-bold text-accent tabular-nums">
+          <div className="rounded-xl sm:rounded-2xl border border-accent/45 dark:border-accent/35 bg-white dark:bg-gradient-to-b dark:from-[#1D1A10] dark:to-[#12110C] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(242,183,5,0.16)]">
+            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-accent/15 text-accent flex items-center justify-center mb-2 sm:mb-2.5">
+              <Camera className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
+            </span>
+            <p className="font-mono text-xl sm:text-2xl font-extrabold text-accent tabular-nums leading-none">
               {photoCount}
             </p>
-            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-              Toplam Fotoğraf · Yüksek Çözünürlük
+            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-900 dark:text-white leading-tight">
+              Toplam Fotoğraf
             </p>
-          </div>
-
-          <div className="sm:pl-6">
-            <p className="font-mono text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
-              {ALBUM_LEAGUE_CATEGORIES.length}
-            </p>
-            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-              KTFF Lig Kategorisi · Resmi Takvim
+            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
+              Yüksek Çözünürlük
             </p>
           </div>
         </div>

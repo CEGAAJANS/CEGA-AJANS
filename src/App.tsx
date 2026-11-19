@@ -946,7 +946,7 @@ export default function App() {
                 <div className="flex flex-col items-center text-center">
                   <div className="inline-flex items-center rounded-xl bg-transparent p-0 mb-4">
                     <img
-                      src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
+                      src="/assets/cegaajans-logo.png"
                       alt="CegaAjans Photography"
                       loading="lazy"
                       decoding="async"
@@ -1077,7 +1077,11 @@ export default function App() {
                 {heroTopAd && (
                   <div className="bg-[#F4F4F5] dark:bg-[#050505]">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5">
-                      <AdBanner slot={heroTopAd} contactSettings={state.contactSettings} />
+                      <AdBanner
+                        slot={heroTopAd}
+                        contactSettings={state.contactSettings}
+                        desktopWide
+                      />
                     </div>
                   </div>
                 )}
@@ -1172,7 +1176,7 @@ export default function App() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="inline-flex items-center rounded-xl bg-transparent p-0">
               <img
-                src="/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png"
+                src="/assets/cegaajans-logo.png"
                 alt="CegaAjans Photography"
                 loading="lazy"
                 decoding="async"

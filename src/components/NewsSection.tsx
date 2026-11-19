@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRight, Newspaper, Share2 } from 'lucide-react';
 import type { NewsArticle } from '../types';
-import { ProtectedPhoto } from './ProtectedPhoto';
+import { NewsCoverPhoto } from './NewsCoverPhoto';
 
 interface NewsSectionProps {
   news: NewsArticle[];
@@ -76,13 +76,13 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
                     onClick={() => onReadArticle(article)}
                     className="w-full block aspect-[16/10] overflow-hidden bg-zinc-200 dark:bg-zinc-950 cursor-pointer"
                   >
-                    <ProtectedPhoto
+                    <NewsCoverPhoto
                       src={article.coverUrl}
                       alt={article.title}
-                      isPreWatermarked={!article.isSeedAsset}
                       maxEdge={760}
                       sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       loading="lazy"
+                      variant="card"
                       className="w-full h-full"
                       imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
                     />

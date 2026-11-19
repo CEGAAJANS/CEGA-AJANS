@@ -1946,7 +1946,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
                   >
                     <option value="">Galeriden fotoğraf seç...</option>
                     {photos.map((p) => (
-                      <option key={p.id} value={p.previewUrl}>
+                      <option key={p.id} value={p.originalUrl || p.previewUrl}>
                         #{p.photoNumber || '---'} ({p.title})
                       </option>
                     ))}

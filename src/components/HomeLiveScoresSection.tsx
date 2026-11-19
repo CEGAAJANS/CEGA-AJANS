@@ -425,13 +425,23 @@ const MatchCard: React.FC<{
           onSelectMatch(match);
         }
       }}
-      className={`w-full text-left border transition-colors cursor-pointer group flex flex-col justify-between shadow-xs dark:shadow-none ${cardPadding} ${
+      className={`relative overflow-hidden w-full text-left border transition-all duration-200 cursor-pointer group flex flex-col justify-between shadow-xs ${cardPadding} ${
         match.isLive
-          ? 'border-red-500/60 bg-red-50/70 dark:bg-[#140B0E] hover:border-red-500 dark:hover:border-red-400'
-          : 'border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#0D0D10] hover:border-red-500/60'
+          ? 'border-red-500/65 bg-red-50/75 dark:bg-gradient-to-b dark:from-[#2A141A] dark:via-[#1E0F14] dark:to-[#150A0E] hover:border-red-500 dark:hover:border-red-400 dark:shadow-[inset_0_1px_0_rgba(255,190,190,0.18),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
+          : 'border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-gradient-to-b dark:from-[#1E2027] dark:via-[#17181E] dark:to-[#121318] hover:border-red-500/65 dark:hover:border-red-400/70 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
       }`}
     >
-      <div>
+      {/* Subtle soft top ambient light inside dark-mode match cards */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none hidden dark:block absolute inset-x-0 top-0 h-20 ${
+          match.isLive
+            ? 'bg-[radial-gradient(ellipse_at_top,rgba(248,113,113,0.16),transparent_72%)]'
+            : 'bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.09),transparent_72%)]'
+        }`}
+      />
+
+      <div className="relative z-10">
         <div
           className={`flex items-center justify-between gap-2 ${
             mobileDensity === 'mini'
@@ -441,10 +451,10 @@ const MatchCard: React.FC<{
                 : 'text-xs'
           }`}
         >
-          <span className="truncate font-bold text-red-600 dark:text-red-500">
+          <span className="truncate font-bold text-red-600 dark:text-red-400">
             {match.leagueName || 'AKSA Süper Lig'}
             {mobileDensity === 'mini' && shortDate ? (
-              <span className="md:hidden font-normal text-zinc-500 dark:text-zinc-400">
+              <span className="md:hidden font-normal text-zinc-500 dark:text-zinc-300/80">
                 {' '}
                 · {shortDate}
               </span>
@@ -460,8 +470,8 @@ const MatchCard: React.FC<{
                     : 'px-2.5 py-0.5 text-[11px]'
               } ${
                 match.isLive
-                  ? 'border-red-500/60 bg-red-600/15 dark:bg-red-600/20 text-red-600 dark:text-red-400'
-                  : 'border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900/90 text-red-600 dark:text-red-500'
+                  ? 'border-red-500/60 bg-red-600/15 dark:bg-red-600/25 text-red-600 dark:text-red-300'
+                  : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252E] text-red-600 dark:text-red-400'
               }`}
             >
               {match.isLive
@@ -524,10 +534,10 @@ const MatchCard: React.FC<{
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0`}
+                className={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0`}
               />
             ) : (
-              <Shield className={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-600 shrink-0`} />
+              <Shield className={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-500 shrink-0`} />
             )}
             <span className={`font-bold text-zinc-950 dark:text-white break-words ${teamNameSize}`}>
               {match.homeTeam}
@@ -539,8 +549,8 @@ const MatchCard: React.FC<{
               match.isLive
                 ? 'bg-red-600 text-white border border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
                 : match.isPlayed
-                  ? 'bg-red-50 dark:bg-zinc-900/95 text-red-600 dark:text-red-500 border border-red-300 dark:border-red-500/35'
-                  : 'bg-zinc-100 dark:bg-[#121215] text-zinc-950 dark:text-white border border-zinc-200 dark:border-zinc-800'
+                  ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/45'
+                  : 'bg-zinc-100 dark:bg-[#23252F] text-zinc-950 dark:text-white border border-zinc-200 dark:border-zinc-600/80 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
             }`}
           >
             {match.isPlayed || match.isLive
@@ -569,17 +579,17 @@ const MatchCard: React.FC<{
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0`}
+                className={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0`}
               />
             ) : (
-              <Shield className={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-600 shrink-0`} />
+              <Shield className={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-500 shrink-0`} />
             )}
           </div>
         </div>
       </div>
 
       <div
-        className={`border-t border-zinc-200 dark:border-zinc-800/80 items-center justify-between gap-2 ${
+        className={`relative z-10 border-t border-zinc-200 dark:border-white/10 items-center justify-between gap-2 ${
           mobileDensity === 'mini'
             ? 'hidden md:flex md:mt-3.5 md:pt-3 md:text-[11px]'
             : mobileDensity === 'compact'
@@ -587,7 +597,7 @@ const MatchCard: React.FC<{
               : 'flex mt-3.5 pt-3 text-[11px]'
         }`}
       >
-        <span className="text-zinc-500 dark:text-zinc-400 truncate">
+        <span className="text-zinc-500 dark:text-zinc-300/80 truncate">
           {shortDate ? `${shortDate} · ` : ''}Detaylar için dokunun
         </span>
         {!match.isPlayed ? (
@@ -625,7 +635,7 @@ const MatchCard: React.FC<{
             )}
           </button>
         ) : (
-          <span className="text-zinc-500 font-semibold shrink-0">Maç Sonucu</span>
+          <span className="text-zinc-500 dark:text-zinc-300 font-semibold shrink-0">Maç Sonucu</span>
         )}
       </div>
     </div>
