@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
-const host = 'vgnwzcziskytsozuducz.supabase.co';
+const projectRef = 'vgnwzcziskytsozuducy';
 export const supabase = createClient(
-  'https://' + host,
+  'https://' + projectRef + '.supabase.co',
   'sb_publishable_uAE7Lu8hUmhJGtzYkrcYpw_7hOs7A0Y'
 );
