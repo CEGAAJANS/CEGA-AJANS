@@ -46,7 +46,17 @@ import {
   verifyAdminPassword,
   verifyAdminToken,
 } from './data/studioStore';
-import { getStaticKtffLive, syncKtffLiveFromKtffOrg } from './data/ktffStaticData';
+import {
+  applyRealtimeMatchChange,
+  buildKtffLivePayloadFromMatches,
+  fetchMatchesFromSupabase,
+  subscribeToMatchesRealtime,
+} from './data/supabaseMatches';
+import {
+  initOneSignal,
+  subscribeToMatchPush,
+  unsubscribeFromMatchPush,
+} from './lib/oneSignal';
 import {
   loadMatchReminders,
   parseTurkishMatchDateTime,
@@ -82,10 +92,16 @@ export default function App() {
   const [selectedNewsSlug, setSelectedNewsSlug] = useState<string | null>(null);
   const [ktffLeagueSlug, setKtffLeagueSlug] = useState<string>('aksa-super-lig-163');
 
-  // Static KTFF scores state
-  const [ktffLive, setKtffLive] = useState<KtffLivePayload | null>(() => getStaticKtffLive());
-  const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(false);
+  // Real-time Supabase matches state
+  const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>([]);
+  const [supabaseMatchesLoaded, setSupabaseMatchesLoaded] = useState<boolean>(false);
+  const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(true);
   const [ktffLiveError, setKtffLiveError] = useState<string>('');
+
+  const ktffLive = useMemo<KtffLivePayload | null>(
+    () => (supabaseMatchesLoaded ? buildKtffLivePayloadFromMatches(supabaseMatches) : null),
+    [supabaseMatches, supabaseMatchesLoaded]
+  );
 
   // Admin password session state
   const [adminToken, setAdminToken] = useState<string>(() => {
@@ -287,11 +303,15 @@ export default function App() {
       const exists = matchReminders.some((r) => r.matchId === match.id);
       if (exists) {
         setMatchReminders((prev) => prev.filter((r) => r.matchId !== match.id));
-        showToast(`${match.homeTeam} - ${match.awayTeam} hatırlatıcısı kaldırıldı.`);
+        void unsubscribeFromMatchPush(match.id);
+        showToast(`${match.homeTeam} - ${match.awayTeam} bildirimi kaldırıldı.`);
         return;
       }
 
-      await requestBrowserNotificationPermission();
+      const pushResult = await subscribeToMatchPush(match.id);
+      if (!pushResult.permissionGranted) {
+        await requestBrowserNotificationPermission();
+      }
       const kickoffAt = parseTurkishMatchDateTime(match.dateLabel, match.time);
       const nextReminder: MatchReminder = {
         matchId: match.id,
@@ -318,8 +338,8 @@ export default function App() {
         {
           matchId: match.id,
           type: 'reminder',
-          title: 'Maç Hatırlatıcısı Kuruldu',
-          body: `${match.homeTeam} - ${match.awayTeam} (${match.time}) maçı başlamadan önce, maç başladığında ve gol olduğunda sesli bildirim alacaksınız.`,
+          title: match.isLive ? 'Canlı Maç Bildirimi Açıldı' : 'Maç Hatırlatıcısı Kuruldu',
+          body: `${match.homeTeam} - ${match.awayTeam} (${match.time}) için anlık gol, kart ve skor bildirimleri aktif edildi.`,
           homeTeam: match.homeTeam,
           awayTeam: match.awayTeam,
           homeLogo: match.homeLogo,
@@ -336,15 +356,19 @@ export default function App() {
   const handleRemoveMatchReminder = useCallback(
     (matchId: string) => {
       setMatchReminders((prev) => prev.filter((r) => r.matchId !== matchId));
+      void unsubscribeFromMatchPush(matchId);
       showToast('Maç hatırlatıcısı kaldırıldı.');
     },
     [showToast]
   );
 
   const handleClearAllMatchReminders = useCallback(() => {
+    for (const rem of matchReminders) {
+      void unsubscribeFromMatchPush(rem.matchId);
+    }
     setMatchReminders([]);
     showToast('Tüm maç hatırlatıcıları temizlendi.');
-  }, [showToast]);
+  }, [matchReminders, showToast]);
 
   // Check active match reminders every 8 seconds and whenever live matches update
   useEffect(() => {
@@ -590,12 +614,25 @@ export default function App() {
     setAdminAuthError('Oturum süresi doldu. Lütfen yönetici şifresini yeniden girin.');
   }, []);
 
+  // Initialize OneSignal Web Push SDK on page load
+  useEffect(() => {
+    void initOneSignal();
+  }, []);
+
   const fetchKtffLive = useCallback(async () => {
     setKtffLiveLoading(true);
     try {
-      const data = await syncKtffLiveFromKtffOrg();
-      setKtffLive(data);
+      const rows = await fetchMatchesFromSupabase();
+      setSupabaseMatches(rows);
+      setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
+    } catch (err) {
+      console.error('[Supabase matches] Canlı skor okuma hatası:', err);
+      setKtffLiveError(
+        err instanceof Error
+          ? err.message
+          : 'Supabase canlı maç verileri yüklenemedi.'
+      );
     } finally {
       setKtffLiveLoading(false);
     }
@@ -603,13 +640,23 @@ export default function App() {
 
   useEffect(() => {
     void fetchKtffLive();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void fetchKtffLive();
-      }
-    }, 60_000);
-    return () => window.clearInterval(timer);
+
+    const unsubscribe = subscribeToMatchesRealtime((payload) => {
+      setSupabaseMatches((prev) => applyRealtimeMatchChange(prev, payload));
+      setSupabaseMatchesLoaded(true);
+      setKtffLiveError('');
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [fetchKtffLive]);
+
+  // Keep open match modal synchronized with live Supabase updates
+  const activeSelectedKtffMatch = useMemo(() => {
+    if (!selectedKtffMatch) return null;
+    return supabaseMatches.find((m) => m.id === selectedKtffMatch.id) || selectedKtffMatch;
+  }, [selectedKtffMatch, supabaseMatches]);
 
   const syncRouteFromUrl = useCallback((albumsList: Album[]) => {
     const params = new URLSearchParams(window.location.search);
@@ -1023,6 +1070,9 @@ export default function App() {
           <KtffCenterPage
             initialLeagueSlug={ktffLeagueSlug}
             liveData={ktffLive}
+            supabaseMatches={supabaseMatches}
+            loading={ktffLiveLoading}
+            error={ktffLiveError}
             onRefreshLive={fetchKtffLive}
             onSelectMatch={(match) => setSelectedKtffMatch(match)}
             onBackHome={() => handleNavigateView('storefront', 'top')}
@@ -1269,8 +1319,8 @@ export default function App() {
       />
 
       <KtffMatchDetailModal
-        match={selectedKtffMatch}
-        hasReminder={selectedKtffMatch ? reminderIds.has(selectedKtffMatch.id) : false}
+        match={activeSelectedKtffMatch}
+        hasReminder={activeSelectedKtffMatch ? reminderIds.has(activeSelectedKtffMatch.id) : false}
         onToggleReminder={handleToggleMatchReminder}
         onClose={() => setSelectedKtffMatch(null)}
         onOpenLeagueStandings={(slug) => handleOpenKtffPage(slug)}

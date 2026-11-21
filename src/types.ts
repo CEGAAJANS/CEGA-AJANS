@@ -147,6 +147,9 @@ export interface KtffMatchItem {
   dateLabel?: string;
   time: string;
   minute?: string;
+  status?: string;
+  isHalfTime?: boolean;
+  halfTimeScore?: string;
   homeTeam: string;
   homeLogo?: string;
   awayTeam: string;
@@ -157,10 +160,23 @@ export interface KtffMatchItem {
   isLive: boolean;
   isPlayed: boolean;
   matchUrl?: string;
+  week?: number;
+  stadium?: string;
+  city?: string;
+  events?: KtffMatchTimelineEvent[];
+  officials?: KtffMatchOfficial[];
+  lineups?: {
+    home: KtffTeamLineup;
+    away: KtffTeamLineup;
+  };
+  homeForm?: string[];
+  awayForm?: string[];
+  kickoffIso?: string;
+  updatedAt?: string;
 }
 
 export interface KtffLivePayload {
-  source: 'ktff.org';
+  source: 'supabase';
   publishedAt: string;
   liveMatches: KtffMatchItem[];
   todayMatches: KtffMatchItem[];

@@ -449,11 +449,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                 >
                   <p className="text-[11px] font-medium text-red-600 dark:text-red-400 truncate">
                     {m.leagueName} ·{' '}
-                    {m.isLive
-                      ? `CANLI (${m.minute || 'Oynanıyor'})`
-                      : m.isPlayed
-                        ? `MS (${m.scoreText})`
-                        : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${m.time}`}
+                    {m.isHalfTime
+                      ? 'DEVRE ARASI'
+                      : m.isLive
+                        ? `CANLI (${m.minute || 'Oynanıyor'})`
+                        : m.isPlayed
+                          ? `MS (${m.scoreText})`
+                          : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${m.time}`}
                   </p>
                   <p className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">
                     {m.homeTeam} - {m.awayTeam}
@@ -469,7 +471,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                       : 'bg-red-600 text-white hover:bg-red-500'
                   }`}
                 >
-                  {active ? 'Takip Aktif ✓' : 'Bildirim Aç'}
+                  {active ? 'Takip Aktif ✓' : 'Bildirim Al'}
                 </button>
               </div>
             );
@@ -644,11 +646,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                   >
                     {halfItems.map(({ match, repIdx }) => {
                       const hasReminder = reminders.some((r) => r.matchId === match.id);
-                      const statusText = match.isLive
-                        ? match.minute || 'CANLI'
-                        : match.isPlayed
-                          ? 'MS'
-                          : match.time || 'PROGRAM';
+                      const statusText = match.isHalfTime
+                        ? 'DEVRE ARASI'
+                        : match.isLive
+                          ? match.minute || 'CANLI'
+                          : match.isPlayed
+                            ? 'MS'
+                            : match.time || 'PROGRAM';
 
                       return (
                         <div
@@ -681,15 +685,21 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                             </span>
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
-                                match.isLive
-                                  ? 'bg-red-500/15 dark:bg-red-500/20 text-red-600 dark:text-red-300 border border-red-500/40'
-                                  : match.isPlayed
-                                    ? 'bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800'
-                                    : 'bg-zinc-100 dark:bg-zinc-900 text-red-600 dark:text-red-500 border border-zinc-200 dark:border-zinc-800'
+                                match.isHalfTime
+                                  ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
+                                  : match.isLive
+                                    ? 'bg-red-500/15 dark:bg-red-500/20 text-red-600 dark:text-red-300 border border-red-500/40'
+                                    : match.isPlayed
+                                      ? 'bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800'
+                                      : 'bg-zinc-100 dark:bg-zinc-900 text-red-600 dark:text-red-500 border border-zinc-200 dark:border-zinc-800'
                               }`}
                             >
                               {match.isLive && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                                    match.isHalfTime ? 'bg-amber-500' : 'bg-red-500'
+                                  }`}
+                                />
                               )}
                               <span>{statusText}</span>
                             </span>
@@ -794,7 +804,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                                           : ''
                                       }`}
                                     />
-                                    <span>Hatırlat</span>
+                                    <span>{match.isLive ? 'Bildirim Al' : 'Hatırlat'}</span>
                                   </>
                                 )}
                               </button>
@@ -869,16 +879,20 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                       >
                         <span
                           className={`text-xs font-mono tabular-nums ${
-                            match.isLive
-                              ? 'text-red-600 dark:text-red-400 font-bold'
-                              : 'text-zinc-500 dark:text-zinc-400'
+                            match.isHalfTime
+                              ? 'text-amber-600 dark:text-amber-400 font-bold'
+                              : match.isLive
+                                ? 'text-red-600 dark:text-red-400 font-bold'
+                                : 'text-zinc-500 dark:text-zinc-400'
                           }`}
                         >
-                          {match.isLive
-                            ? match.minute || 'CANLI'
-                            : match.isPlayed
-                              ? 'MS'
-                              : match.time}
+                          {match.isHalfTime
+                            ? 'İY'
+                            : match.isLive
+                              ? match.minute || 'CANLI'
+                              : match.isPlayed
+                                ? 'MS'
+                                : match.time}
                         </span>
 
                         {/* Home Team Logo + Name */}

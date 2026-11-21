@@ -1,0 +1,1355 @@
+import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabaseClient';
+import type {
+  KtffLineupPlayer,
+  KtffLivePayload,
+  KtffMatchDetail,
+  KtffMatchItem,
+  KtffMatchOfficial,
+  KtffMatchTimelineEvent,
+  KtffStandingRow,
+  KtffTeamLineup,
+} from '../types';
+import { getKtffTeamLogo, KTFF_LEAGUES } from './ktffStaticData';
+
+type RawRow = Record<string, unknown>;
+
+const TR_MONTHS = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+const TR_WEEKDAYS = [
+  'Pazar',
+  'Pazartesi',
+  'Salı',
+  'Çarşamba',
+  'Perşembe',
+  'Cuma',
+  'Cumartesi',
+];
+
+const TR_MONTH_LOOKUP: Record<string, number> = {
+  ocak: 0,
+  subat: 1,
+  mart: 2,
+  nisan: 3,
+  mayis: 4,
+  haziran: 5,
+  temmuz: 6,
+  agustos: 7,
+  eylul: 8,
+  ekim: 9,
+  kasim: 10,
+  aralik: 11,
+};
+
+function normalizeText(value: string): string {
+  return value
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .trim();
+}
+
+function readString(row: RawRow, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = row[key];
+    if (typeof val === 'string' && val.trim() !== '') {
+      return val.trim();
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return String(val);
+    }
+  }
+  return undefined;
+}
+
+function readNumber(row: RawRow, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const val = row[key];
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+    if (typeof val === 'string' && val.trim() !== '') {
+      const parsed = Number(val.trim());
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function readBoolean(row: RawRow, keys: string[]): boolean | undefined {
+  for (const key of keys) {
+    const val = row[key];
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'number') return val !== 0;
+    if (typeof val === 'string') {
+      const lower = val.trim().toLowerCase();
+      if (lower === 'true' || lower === '1' || lower === 'yes') return true;
+      if (lower === 'false' || lower === '0' || lower === 'no') return false;
+    }
+  }
+  return undefined;
+}
+
+function parseJsonValue(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed || (!trimmed.startsWith('[') && !trimmed.startsWith('{'))) return value;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return value;
+  }
+}
+
+function resolveLeagueInfo(
+  rawLeagueName?: string,
+  rawLeagueSlug?: string
+): { leagueName: string; leagueSlug: string } {
+  const bySlug = rawLeagueSlug
+    ? KTFF_LEAGUES.find(
+        (lg) =>
+          lg.slug.toLowerCase() === rawLeagueSlug.toLowerCase() ||
+          normalizeText(lg.name) === normalizeText(rawLeagueSlug)
+      )
+    : undefined;
+
+  if (bySlug) {
+    return {
+      leagueName: rawLeagueName || bySlug.name,
+      leagueSlug: bySlug.slug,
+    };
+  }
+
+  if (rawLeagueName) {
+    const norm = normalizeText(rawLeagueName);
+
+    // Exact name match first
+    const exactMatch = KTFF_LEAGUES.find(
+      (lg) => normalizeText(lg.name) === norm || normalizeText(lg.shortName) === norm
+    );
+    if (exactMatch) {
+      return {
+        leagueName: exactMatch.name,
+        leagueSlug: exactMatch.slug,
+      };
+    }
+
+    // Specific league pattern matching (most specific first so BTM / A2 / U17 never collide with 1. Lig / Süper Lig)
+    if (norm.includes('u17') || norm.includes('u-17') || norm.includes('elit')) {
+      return {
+        leagueName: 'Digiturk Kıbrıs U17 Elit Lig',
+        leagueSlug: 'u17-elit-lig-245',
+      };
+    }
+    if (norm.includes('btm') && (norm.includes('kirmizi') || norm.includes('red'))) {
+      return {
+        leagueName: 'BTM 1. Lig Kırmızı Grup',
+        leagueSlug: 'digiturk-kibris-btm-1lig-kirmizi-grup',
+      };
+    }
+    if (norm.includes('btm') && (norm.includes('beyaz') || norm.includes('white'))) {
+      return {
+        leagueName: 'BTM 1. Lig Beyaz Grup',
+        leagueSlug: 'digiturk-kibris-btm-1lig-beyaz-grup',
+      };
+    }
+    if (norm.includes('a2') && norm.includes('super')) {
+      return {
+        leagueName: 'AKSA A2 Süper Lig',
+        leagueSlug: 'aksa-a2-super-lig-165',
+      };
+    }
+    if (
+      norm.includes('a2') &&
+      (norm.includes('1. lig') || norm.includes('1.lig') || norm.includes('1 lig') || norm.includes('birinci'))
+    ) {
+      return {
+        leagueName: 'AKSA A2 1. Lig',
+        leagueSlug: 'aksa-a2-1lig-166',
+      };
+    }
+    if (norm.includes('super')) {
+      return {
+        leagueName: 'AKSA Süper Lig',
+        leagueSlug: 'aksa-super-lig-163',
+      };
+    }
+    if (
+      norm.includes('1. lig') ||
+      norm.includes('1.lig') ||
+      norm.includes('1 lig') ||
+      norm.includes('birinci')
+    ) {
+      return {
+        leagueName: 'AKSA 1. Lig',
+        leagueSlug: 'aksa-1lig-164',
+      };
+    }
+
+    const generatedSlug = norm.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ktff';
+    return {
+      leagueName: rawLeagueName,
+      leagueSlug: rawLeagueSlug || generatedSlug,
+    };
+  }
+
+  return {
+    leagueName: 'AKSA Süper Lig',
+    leagueSlug: rawLeagueSlug || 'aksa-super-lig-163',
+  };
+}
+
+function formatDateFromDateObj(date: Date): { dateLabel: string; time: string } {
+  const day = date.getDate();
+  const month = TR_MONTHS[date.getMonth()] || '';
+  const year = date.getFullYear();
+  const weekday = TR_WEEKDAYS[date.getDay()] || '';
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return {
+    dateLabel: `${day} ${month} ${year}, ${weekday}`,
+    time: `${hh}:${mm}`,
+  };
+}
+
+function parseDateAndTime(row: RawRow): {
+  dateLabel?: string;
+  time: string;
+  kickoffIso?: string;
+} {
+  const explicitDateLabel = readString(row, ['date_label', 'dateLabel', 'tarih_label']);
+  const explicitTime = readString(row, ['time', 'match_time', 'matchTime', 'kickoff_time', 'saat']);
+  const rawDateCandidate = readString(row, [
+    'kickoff_at',
+    'kickoffAt',
+    'start_time',
+    'startTime',
+    'starts_at',
+    'startsAt',
+    'match_datetime',
+    'matchDatetime',
+    'match_date',
+    'matchDate',
+    'date',
+    'tarih',
+  ]);
+
+  let dateLabel = explicitDateLabel;
+  let time = explicitTime || '';
+  let kickoffIso: string | undefined;
+
+  if (rawDateCandidate) {
+    // Handle pure date like "2026-11-21" + separate time like "14:00"
+    const isoDateOnlyMatch = rawDateCandidate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoDateOnlyMatch) {
+      const year = Number(isoDateOnlyMatch[1]);
+      const monthIdx = Number(isoDateOnlyMatch[2]) - 1;
+      const day = Number(isoDateOnlyMatch[3]);
+      const tm = time.match(/(\d{1,2}):(\d{2})/);
+      const hh = tm ? Number(tm[1]) : 14;
+      const mm = tm ? Number(tm[2]) : 0;
+      const d = new Date(year, monthIdx, day, hh, mm);
+      if (!Number.isNaN(d.getTime())) {
+        const formatted = formatDateFromDateObj(d);
+        if (!dateLabel) dateLabel = formatted.dateLabel;
+        if (!time) time = formatted.time;
+        kickoffIso = d.toISOString();
+      }
+    } else {
+      const parsed = new Date(rawDateCandidate);
+      if (!Number.isNaN(parsed.getTime())) {
+        const formatted = formatDateFromDateObj(parsed);
+        if (!dateLabel) dateLabel = formatted.dateLabel;
+        if (!time) time = formatted.time;
+        kickoffIso = parsed.toISOString();
+      } else if (!dateLabel) {
+        dateLabel = rawDateCandidate;
+      }
+    }
+  }
+
+  // Normalize "14:00:00" -> "14:00"
+  const hhmmMatch = time.match(/^(\d{1,2}):(\d{2})/);
+  if (hhmmMatch) {
+    time = `${hhmmMatch[1].padStart(2, '0')}:${hhmmMatch[2]}`;
+  }
+
+  return {
+    dateLabel,
+    time: time || '14:00',
+    kickoffIso,
+  };
+}
+
+function formatMinuteDisplay(rawMinute?: string): string | undefined {
+  if (!rawMinute) return undefined;
+  const trimmed = rawMinute.trim();
+  if (!trimmed) return undefined;
+  const norm = normalizeText(trimmed);
+  if (
+    norm === 'ht' ||
+    norm === 'iy' ||
+    norm === 'da' ||
+    norm === 'half_time' ||
+    norm === 'halftime' ||
+    norm === 'half-time' ||
+    norm.includes('devre arasi') ||
+    norm === 'devre'
+  ) {
+    return 'Devre Arası';
+  }
+  if (/^\d+(\+\d+)?$/.test(trimmed)) {
+    return `${trimmed}'`;
+  }
+  return trimmed;
+}
+
+function resolveMatchPhase(row: RawRow): {
+  isLive: boolean;
+  isPlayed: boolean;
+  isHalfTime: boolean;
+  minute?: string;
+  statusLabel: string;
+} {
+  const rawStatus = readString(row, [
+    'status',
+    'match_status',
+    'matchStatus',
+    'state',
+    'durum',
+  ]);
+  const rawPeriod = readString(row, [
+    'period',
+    'half',
+    'phase',
+    'devre',
+    'half_status',
+    'halfStatus',
+  ]);
+  const rawMinute = readString(row, [
+    'minute',
+    'live_minute',
+    'liveMinute',
+    'current_minute',
+    'currentMinute',
+    'match_minute',
+    'matchMinute',
+    'dakika',
+    'dk',
+  ]);
+
+  const flagLive = readBoolean(row, ['is_live', 'isLive', 'live', 'canli']);
+  const flagPlayed = readBoolean(row, [
+    'is_played',
+    'isPlayed',
+    'is_finished',
+    'isFinished',
+    'finished',
+    'completed',
+    'bitti',
+  ]);
+  const flagHalfTime = readBoolean(row, [
+    'is_halftime',
+    'is_half_time',
+    'isHalfTime',
+    'halftime',
+    'devre_arasi',
+  ]);
+
+  const statusNorm = normalizeText(rawStatus || '');
+  const periodNorm = normalizeText(rawPeriod || '');
+  const minuteNorm = normalizeText(rawMinute || '');
+  const combined = `${statusNorm} ${periodNorm} ${minuteNorm}`.trim();
+
+  const isHalfTime =
+    flagHalfTime === true ||
+    statusNorm === 'ht' ||
+    statusNorm === 'iy' ||
+    statusNorm === 'da' ||
+    statusNorm === 'halftime' ||
+    statusNorm === 'half_time' ||
+    statusNorm === 'half-time' ||
+    statusNorm === 'break' ||
+    statusNorm.includes('devre arasi') ||
+    periodNorm === 'ht' ||
+    periodNorm === 'iy' ||
+    periodNorm === 'halftime' ||
+    periodNorm === 'half_time' ||
+    periodNorm.includes('devre arasi') ||
+    minuteNorm === 'ht' ||
+    minuteNorm === 'iy' ||
+    minuteNorm.includes('devre arasi');
+
+  const isFinishedByStatus =
+    statusNorm === 'ft' ||
+    statusNorm === 'ms' ||
+    statusNorm === 'finished' ||
+    statusNorm === 'completed' ||
+    statusNorm === 'ended' ||
+    statusNorm === 'played' ||
+    statusNorm === 'full_time' ||
+    statusNorm === 'fulltime' ||
+    statusNorm === 'full-time' ||
+    statusNorm === 'aet' ||
+    statusNorm === 'pen' ||
+    statusNorm === 'bitti' ||
+    statusNorm === 'tamamlandi' ||
+    statusNorm.includes('mac sonucu') ||
+    periodNorm === 'ft' ||
+    periodNorm === 'ms' ||
+    periodNorm === 'finished';
+
+  const isLiveByStatus =
+    isHalfTime ||
+    statusNorm === 'live' ||
+    statusNorm === 'in_play' ||
+    statusNorm === 'inplay' ||
+    statusNorm === 'in_progress' ||
+    statusNorm === 'playing' ||
+    statusNorm === 'started' ||
+    statusNorm === 'active' ||
+    statusNorm === 'canli' ||
+    statusNorm === 'oynaniyor' ||
+    statusNorm === '1h' ||
+    statusNorm === '2h' ||
+    statusNorm === '1st_half' ||
+    statusNorm === '2nd_half' ||
+    statusNorm === 'first_half' ||
+    statusNorm === 'second_half' ||
+    statusNorm === 'extra_time' ||
+    statusNorm === 'et' ||
+    statusNorm === 'penalties' ||
+    statusNorm.includes('1. devre') ||
+    statusNorm.includes('2. devre') ||
+    statusNorm.includes('1. yari') ||
+    statusNorm.includes('2. yari') ||
+    periodNorm === '1h' ||
+    periodNorm === '2h' ||
+    periodNorm === 'first_half' ||
+    periodNorm === 'second_half' ||
+    periodNorm.includes('1. devre') ||
+    periodNorm.includes('2. devre');
+
+  const isScheduledByStatus =
+    statusNorm === 'scheduled' ||
+    statusNorm === 'upcoming' ||
+    statusNorm === 'not_started' ||
+    statusNorm === 'notstarted' ||
+    statusNorm === 'ns' ||
+    statusNorm === 'pending' ||
+    statusNorm === 'fixture' ||
+    statusNorm === 'tbd' ||
+    statusNorm === 'baslamadi' ||
+    statusNorm === 'bekliyor' ||
+    statusNorm === 'postponed' ||
+    statusNorm === 'ertelendi';
+
+  let isPlayed = false;
+  let isLive = false;
+
+  if (isHalfTime) {
+    isLive = true;
+    isPlayed = false;
+  } else if (flagPlayed === true || isFinishedByStatus) {
+    isPlayed = true;
+    isLive = false;
+  } else if (flagLive === true || isLiveByStatus) {
+    isLive = true;
+    isPlayed = false;
+  } else if (isScheduledByStatus) {
+    isLive = false;
+    isPlayed = false;
+  } else if (rawMinute && /^\d+/.test(rawMinute)) {
+    isLive = true;
+    isPlayed = false;
+  }
+
+  let formattedMinute = formatMinuteDisplay(rawMinute);
+  if (isHalfTime) {
+    formattedMinute = 'Devre Arası';
+  }
+
+  let statusLabel = 'Başlamadı';
+  if (isHalfTime) {
+    statusLabel = 'Devre Arası (İY)';
+  } else if (isPlayed) {
+    statusLabel =
+      statusNorm === 'aet'
+        ? 'Uzatma Sonucu'
+        : statusNorm === 'pen'
+          ? 'Penaltılarla Bitti'
+          : 'Maç Sonucu';
+  } else if (isLive) {
+    let periodLabel = '';
+    if (
+      combined.includes('1h') ||
+      combined.includes('first_half') ||
+      combined.includes('1st_half') ||
+      combined.includes('1. devre') ||
+      combined.includes('1. yari')
+    ) {
+      periodLabel = '1. Devre';
+    } else if (
+      combined.includes('2h') ||
+      combined.includes('second_half') ||
+      combined.includes('2nd_half') ||
+      combined.includes('2. devre') ||
+      combined.includes('2. yari')
+    ) {
+      periodLabel = '2. Devre';
+    } else if (combined.includes('extra') || combined.includes('uzatma') || statusNorm === 'et') {
+      periodLabel = 'Uzatma';
+    } else if (combined.includes('penalt')) {
+      periodLabel = 'Penaltılar';
+    }
+
+    if (periodLabel && formattedMinute) {
+      statusLabel = `${periodLabel} · ${formattedMinute}`;
+    } else if (formattedMinute) {
+      statusLabel = `CANLI · ${formattedMinute}`;
+    } else if (periodLabel) {
+      statusLabel = `CANLI · ${periodLabel}`;
+    } else {
+      statusLabel = 'CANLI';
+    }
+  } else if (statusNorm === 'postponed' || statusNorm === 'ertelendi') {
+    statusLabel = 'Ertelendi';
+  } else if (statusNorm === 'cancelled' || statusNorm === 'canceled' || statusNorm === 'iptal') {
+    statusLabel = 'İptal Edildi';
+  }
+
+  return {
+    isLive,
+    isPlayed,
+    isHalfTime,
+    minute: formattedMinute,
+    statusLabel,
+  };
+}
+
+function parseEventSide(
+  ev: RawRow,
+  homeTeam: string,
+  awayTeam: string
+): 'home' | 'away' | 'neutral' {
+  const rawSide = readString(ev, [
+    'side',
+    'team_side',
+    'teamSide',
+    'team',
+    'team_type',
+    'teamType',
+    'club',
+    'taraf',
+    'takim',
+  ]);
+  if (!rawSide) return 'neutral';
+  const norm = normalizeText(rawSide);
+  if (
+    norm === 'home' ||
+    norm === 'h' ||
+    norm === 'ev' ||
+    norm === 'ev_sahibi' ||
+    norm === 'ev sahibi' ||
+    norm === '1'
+  ) {
+    return 'home';
+  }
+  if (
+    norm === 'away' ||
+    norm === 'a' ||
+    norm === 'dep' ||
+    norm === 'deplasman' ||
+    norm === 'misafir' ||
+    norm === '2'
+  ) {
+    return 'away';
+  }
+  if (norm === 'neutral' || norm === 'center' || norm === 'match') {
+    return 'neutral';
+  }
+
+  const homeNorm = normalizeText(homeTeam);
+  const awayNorm = normalizeText(awayTeam);
+  if (homeNorm && (norm === homeNorm || homeNorm.includes(norm) || norm.includes(homeNorm))) {
+    return 'home';
+  }
+  if (awayNorm && (norm === awayNorm || awayNorm.includes(norm) || norm.includes(awayNorm))) {
+    return 'away';
+  }
+  return 'neutral';
+}
+
+function parseEventType(
+  rawType?: string
+): { type: KtffMatchTimelineEvent['type']; extraDetail?: string } {
+  const norm = normalizeText(rawType || '');
+  if (
+    norm === 'yellow-red-card' ||
+    norm === 'yellow_red_card' ||
+    norm === 'yellow_red' ||
+    norm === 'yellow-red' ||
+    norm === 'second_yellow' ||
+    norm === 'second-yellow' ||
+    norm === '2nd_yellow' ||
+    norm === 'sari_kirmizi' ||
+    norm.includes('ikinci sari') ||
+    norm.includes('2. sari') ||
+    norm.includes('sari-kirmizi') ||
+    norm.includes('sari kirmizi')
+  ) {
+    return { type: 'yellow-red-card', extraDetail: 'İkinci Sarıdan Kırmızı Kart' };
+  }
+  if (
+    norm === 'red-card' ||
+    norm === 'red_card' ||
+    norm === 'red' ||
+    norm === 'rc' ||
+    norm === 'kirmizi' ||
+    norm === 'kirmizi_kart' ||
+    norm.includes('kirmizi')
+  ) {
+    return { type: 'red-card', extraDetail: 'Kırmızı Kart' };
+  }
+  if (
+    norm === 'yellow-card' ||
+    norm === 'yellow_card' ||
+    norm === 'yellow' ||
+    norm === 'yc' ||
+    norm === 'sari' ||
+    norm === 'sari_kart' ||
+    norm.includes('sari')
+  ) {
+    return { type: 'yellow-card', extraDetail: 'Sarı Kart' };
+  }
+  if (
+    norm === 'own_goal' ||
+    norm === 'own-goal' ||
+    norm === 'og' ||
+    norm === 'kendi_kalesine' ||
+    norm.includes('kendi kalesine')
+  ) {
+    return { type: 'goal', extraDetail: 'Kendi Kalesine' };
+  }
+  if (norm === 'penalty' || norm === 'penalty_goal' || norm === 'pen' || norm.includes('penalti')) {
+    return { type: 'goal', extraDetail: 'Penaltı' };
+  }
+  if (norm === 'goal' || norm === 'gol' || norm.includes('gol') || norm.includes('goal')) {
+    return { type: 'goal' };
+  }
+  if (
+    norm === 'substitution' ||
+    norm === 'sub' ||
+    norm === 'degisiklik' ||
+    norm.includes('degisiklik') ||
+    norm.includes('sub')
+  ) {
+    return { type: 'substitution' };
+  }
+  return { type: 'status' };
+}
+
+function extractNumericMinute(minuteStr: string): number {
+  const m = minuteStr.match(/(\d+)(?:\+(\d+))?/);
+  if (!m) return 999;
+  const base = Number.parseInt(m[1], 10);
+  const extra = m[2] ? Number.parseInt(m[2], 10) : 0;
+  return base * 100 + extra;
+}
+
+function normalizeEventList(
+  rawEvents: unknown,
+  homeTeam: string,
+  awayTeam: string,
+  forcedType?: KtffMatchTimelineEvent['type']
+): KtffMatchTimelineEvent[] {
+  const parsed = parseJsonValue(rawEvents);
+  if (!Array.isArray(parsed)) return [];
+
+  const result: KtffMatchTimelineEvent[] = [];
+
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') continue;
+    const ev = item as RawRow;
+    const rawType = readString(ev, ['type', 'event_type', 'eventType', 'kind', 'action', 'olay']);
+    const typeInfo = forcedType ? { type: forcedType } : parseEventType(rawType);
+
+    const rawMin = readString(ev, ['minute', 'min', 'time', 'dk', 'dakika']);
+    const minute = formatMinuteDisplay(rawMin) || '';
+    const side = typeInfo.type === 'status' ? 'neutral' : parseEventSide(ev, homeTeam, awayTeam);
+
+    const player = readString(ev, [
+      'player',
+      'player_name',
+      'playerName',
+      'scorer',
+      'oyuncu',
+      'oyuncu_adi',
+      'name',
+    ]);
+    const playerIn = readString(ev, [
+      'player_in',
+      'playerIn',
+      'in_player',
+      'inPlayer',
+      'giren',
+      'giren_oyuncu',
+      'sub_in',
+    ]);
+    const playerOut = readString(ev, [
+      'player_out',
+      'playerOut',
+      'out_player',
+      'outPlayer',
+      'cikan',
+      'cikan_oyuncu',
+      'sub_out',
+    ]);
+    const assist = readString(ev, ['assist', 'assist_player', 'assistPlayer', 'asist']);
+    const rawDetail = readString(ev, [
+      'detail',
+      'description',
+      'note',
+      'label',
+      'text',
+      'reason',
+      'aciklama',
+    ]);
+    const scoreSnapshot = readString(ev, ['score_snapshot', 'scoreSnapshot', 'score', 'skor']);
+
+    let detail = rawDetail;
+    if (!detail && assist && typeInfo.type === 'goal') {
+      detail = `Asist: ${assist}`;
+    } else if (!detail && typeInfo.extraDetail) {
+      detail = typeInfo.extraDetail;
+    } else if (!detail && typeInfo.type === 'goal') {
+      detail = 'Gol';
+    } else if (!detail && typeInfo.type === 'substitution') {
+      detail = 'Oyuncu Değişikliği';
+    }
+
+    result.push({
+      minute,
+      side,
+      type: typeInfo.type,
+      player: player || (typeInfo.type === 'substitution' ? playerIn : undefined),
+      playerIn,
+      playerOut,
+      detail,
+      scoreSnapshot,
+    });
+  }
+
+  return result;
+}
+
+function finalizeEvents(events: KtffMatchTimelineEvent[]): KtffMatchTimelineEvent[] {
+  const sorted = [...events].sort(
+    (a, b) => extractNumericMinute(a.minute) - extractNumericMinute(b.minute)
+  );
+
+  let h = 0;
+  let a = 0;
+  return sorted.map((ev) => {
+    if (ev.type === 'goal') {
+      if (ev.side === 'home') h += 1;
+      else if (ev.side === 'away') a += 1;
+      return {
+        ...ev,
+        scoreSnapshot: ev.scoreSnapshot || `${h}-${a}`,
+      };
+    }
+    return ev;
+  });
+}
+
+function parseEventsFromRow(
+  row: RawRow,
+  homeTeam: string,
+  awayTeam: string
+): KtffMatchTimelineEvent[] {
+  const events: KtffMatchTimelineEvent[] = [];
+
+  const primaryField =
+    row.events ?? row.match_events ?? row.matchEvents ?? row.timeline ?? row.incidents ?? row.olaylar;
+  if (primaryField) {
+    events.push(...normalizeEventList(primaryField, homeTeam, awayTeam));
+  }
+
+  if (row.goals) {
+    events.push(...normalizeEventList(row.goals, homeTeam, awayTeam, 'goal'));
+  }
+  if (row.yellow_cards || row.yellowCards) {
+    events.push(
+      ...normalizeEventList(row.yellow_cards ?? row.yellowCards, homeTeam, awayTeam, 'yellow-card')
+    );
+  }
+  if (row.red_cards || row.redCards) {
+    events.push(
+      ...normalizeEventList(row.red_cards ?? row.redCards, homeTeam, awayTeam, 'red-card')
+    );
+  }
+  if (row.cards) {
+    events.push(...normalizeEventList(row.cards, homeTeam, awayTeam));
+  }
+  if (row.substitutions || row.subs || row.degisiklikler) {
+    events.push(
+      ...normalizeEventList(
+        row.substitutions ?? row.subs ?? row.degisiklikler,
+        homeTeam,
+        awayTeam,
+        'substitution'
+      )
+    );
+  }
+
+  return finalizeEvents(events);
+}
+
+function parseOfficials(row: RawRow): KtffMatchOfficial[] | undefined {
+  const raw = parseJsonValue(row.officials ?? row.referees ?? row.hakemler);
+  if (Array.isArray(raw)) {
+    const list: KtffMatchOfficial[] = [];
+    for (const item of raw) {
+      if (typeof item === 'string' && item.trim()) {
+        list.push({ role: 'Hakem', name: item.trim() });
+      } else if (item && typeof item === 'object') {
+        const obj = item as RawRow;
+        const name = readString(obj, ['name', 'full_name', 'ad']);
+        const role = readString(obj, ['role', 'title', 'gorev']) || 'Hakem';
+        if (name) list.push({ role, name });
+      }
+    }
+    return list.length > 0 ? list : undefined;
+  }
+
+  const singleRef = readString(row, ['referee', 'hakem', 'main_referee']);
+  if (singleRef) {
+    return [{ role: 'Hakem', name: singleRef }];
+  }
+  return undefined;
+}
+
+function parseLineupPlayers(rawList: unknown): KtffLineupPlayer[] {
+  const parsed = parseJsonValue(rawList);
+  if (!Array.isArray(parsed)) return [];
+  const players: KtffLineupPlayer[] = [];
+  for (const item of parsed) {
+    if (typeof item === 'string' && item.trim()) {
+      players.push({ number: '', name: item.trim(), badges: [] });
+    } else if (item && typeof item === 'object') {
+      const obj = item as RawRow;
+      const name = readString(obj, ['name', 'player', 'player_name', 'ad']);
+      const number = readString(obj, ['number', 'jersey', 'no', 'forma_no']) || '';
+      const rawBadges = parseJsonValue(obj.badges);
+      const badges = Array.isArray(rawBadges)
+        ? rawBadges.filter((b): b is string => typeof b === 'string')
+        : [];
+      if (name) {
+        players.push({ number, name, badges });
+      }
+    }
+  }
+  return players;
+}
+
+function parseLineups(
+  row: RawRow,
+  homeTeam: string,
+  awayTeam: string,
+  homeLogo?: string,
+  awayLogo?: string
+): { home: KtffTeamLineup; away: KtffTeamLineup } | undefined {
+  const raw = parseJsonValue(row.lineups ?? row.kadrolar);
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as RawRow;
+  const homeObj = (obj.home || obj.home_team || {}) as RawRow;
+  const awayObj = (obj.away || obj.away_team || {}) as RawRow;
+
+  const homeStarting = parseLineupPlayers(homeObj.starting ?? homeObj.xi ?? homeObj.ilk11);
+  const awayStarting = parseLineupPlayers(awayObj.starting ?? awayObj.xi ?? awayObj.ilk11);
+  if (homeStarting.length === 0 && awayStarting.length === 0) return undefined;
+
+  return {
+    home: {
+      teamName: homeTeam,
+      logoUrl: homeLogo,
+      starting: homeStarting,
+      substitutes: parseLineupPlayers(homeObj.substitutes ?? homeObj.subs ?? homeObj.yedekler),
+      staff: parseLineupPlayers(homeObj.staff ?? homeObj.teknik_heyet),
+    },
+    away: {
+      teamName: awayTeam,
+      logoUrl: awayLogo,
+      starting: awayStarting,
+      substitutes: parseLineupPlayers(awayObj.substitutes ?? awayObj.subs ?? awayObj.yedekler),
+      staff: parseLineupPlayers(awayObj.staff ?? awayObj.teknik_heyet),
+    },
+  };
+}
+
+export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
+  const id = readString(row, ['id', 'match_id', 'matchId', 'match_no', 'matchNo']);
+  if (!id) return null;
+
+  const homeTeam =
+    readString(row, [
+      'home_team',
+      'homeTeam',
+      'home_name',
+      'homeName',
+      'home',
+      'ev_sahibi',
+      'home_team_name',
+    ]) || 'Ev Sahibi';
+
+  const awayTeam =
+    readString(row, [
+      'away_team',
+      'awayTeam',
+      'away_name',
+      'awayName',
+      'away',
+      'deplasman',
+      'away_team_name',
+    ]) || 'Deplasman';
+
+  const homeLogo =
+    readString(row, ['home_logo', 'homeLogo', 'home_team_logo', 'homeTeamLogo']) ||
+    getKtffTeamLogo(homeTeam);
+  const awayLogo =
+    readString(row, ['away_logo', 'awayLogo', 'away_team_logo', 'awayTeamLogo']) ||
+    getKtffTeamLogo(awayTeam);
+
+  const rawLeagueName = readString(row, [
+    'league_name',
+    'leagueName',
+    'league',
+    'competition',
+    'lig',
+    'category',
+  ]);
+  const rawLeagueSlug = readString(row, ['league_slug', 'leagueSlug']);
+  const { leagueName, leagueSlug } = resolveLeagueInfo(rawLeagueName, rawLeagueSlug);
+
+  const phase = resolveMatchPhase(row);
+
+  let homeScore = readString(row, [
+    'home_score',
+    'homeScore',
+    'score_home',
+    'scoreHome',
+    'ev_skor',
+  ]);
+  let awayScore = readString(row, [
+    'away_score',
+    'awayScore',
+    'score_away',
+    'scoreAway',
+    'dep_skor',
+  ]);
+
+  const rawScoreText = readString(row, ['score_text', 'scoreText', 'score', 'skor']);
+  if ((homeScore === undefined || awayScore === undefined) && rawScoreText) {
+    const scoreParts = rawScoreText.match(/(\d+)\s*[-:]\s*(\d+)/);
+    if (scoreParts) {
+      homeScore = homeScore ?? scoreParts[1];
+      awayScore = awayScore ?? scoreParts[2];
+    }
+  }
+
+  const normalizedHomeScore =
+    homeScore !== undefined ? homeScore : phase.isLive || phase.isPlayed ? '0' : '';
+  const normalizedAwayScore =
+    awayScore !== undefined ? awayScore : phase.isLive || phase.isPlayed ? '0' : '';
+
+  const scoreText =
+    phase.isLive || phase.isPlayed
+      ? `${normalizedHomeScore} - ${normalizedAwayScore}`
+      : rawScoreText || 'vs';
+
+  const { dateLabel, time, kickoffIso } = parseDateAndTime(row);
+  const events = parseEventsFromRow(row, homeTeam, awayTeam);
+  const officials = parseOfficials(row);
+  const lineups = parseLineups(row, homeTeam, awayTeam, homeLogo, awayLogo);
+  const halfTimeScore = readString(row, [
+    'half_time_score',
+    'halfTimeScore',
+    'ht_score',
+    'htScore',
+    'iy_skor',
+  ]);
+  const stadium = readString(row, ['stadium', 'venue', 'saha', 'stadyum']);
+  const city = readString(row, ['city', 'sehir', 'region', 'bolge']);
+  const week = readNumber(row, ['week', 'round', 'matchday', 'hafta']);
+  const updatedAt = readString(row, ['updated_at', 'updatedAt']);
+
+  const rawHomeForm = parseJsonValue(row.home_form ?? row.homeForm);
+  const rawAwayForm = parseJsonValue(row.away_form ?? row.awayForm);
+
+  return {
+    id,
+    leagueName,
+    leagueSlug,
+    dateLabel,
+    time,
+    minute: phase.minute,
+    status: phase.statusLabel,
+    isHalfTime: phase.isHalfTime,
+    halfTimeScore,
+    homeTeam,
+    homeLogo,
+    awayTeam,
+    awayLogo,
+    homeScore: normalizedHomeScore,
+    awayScore: normalizedAwayScore,
+    scoreText,
+    isLive: phase.isLive,
+    isPlayed: phase.isPlayed,
+    matchUrl: readString(row, ['match_url', 'matchUrl']),
+    week,
+    stadium,
+    city,
+    events,
+    officials,
+    lineups,
+    homeForm: Array.isArray(rawHomeForm)
+      ? rawHomeForm.filter((x): x is string => typeof x === 'string')
+      : undefined,
+    awayForm: Array.isArray(rawAwayForm)
+      ? rawAwayForm.filter((x): x is string => typeof x === 'string')
+      : undefined,
+    kickoffIso,
+    updatedAt,
+  };
+}
+
+function getMatchSortTimestamp(m: KtffMatchItem): number {
+  if (m.kickoffIso) {
+    const ts = Date.parse(m.kickoffIso);
+    if (!Number.isNaN(ts)) return ts;
+  }
+  if (m.dateLabel) {
+    const clean = normalizeText(m.dateLabel);
+    const match = clean.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (match) {
+      const day = Number.parseInt(match[1], 10);
+      const month = TR_MONTH_LOOKUP[match[2]] ?? 0;
+      const year = Number.parseInt(match[3], 10);
+      const tm = m.time.match(/(\d{1,2}):(\d{2})/);
+      const hh = tm ? Number.parseInt(tm[1], 10) : 14;
+      const mm = tm ? Number.parseInt(tm[2], 10) : 0;
+      return new Date(year, month, day, hh, mm).getTime();
+    }
+  }
+  return 0;
+}
+
+export function buildKtffLivePayloadFromMatches(matches: KtffMatchItem[]): KtffLivePayload {
+  const liveMatches = matches
+    .filter((m) => m.isLive)
+    .sort((a, b) => getMatchSortTimestamp(a) - getMatchSortTimestamp(b));
+
+  const todayMatches = matches
+    .filter((m) => !m.isLive && !m.isPlayed)
+    .sort((a, b) => getMatchSortTimestamp(a) - getMatchSortTimestamp(b));
+
+  const recentResults = matches
+    .filter((m) => !m.isLive && m.isPlayed)
+    .sort((a, b) => getMatchSortTimestamp(b) - getMatchSortTimestamp(a));
+
+  const nowIso = new Date().toISOString();
+  return {
+    source: 'supabase',
+    publishedAt: nowIso,
+    liveMatches,
+    todayMatches,
+    recentResults,
+    fetchedAt: nowIso,
+  };
+}
+
+export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail {
+  const events: KtffMatchTimelineEvent[] = [...(match.events || [])];
+
+  // Add a half-time marker in timeline if match is currently at half-time and no explicit status marker exists
+  if (
+    match.isHalfTime &&
+    !events.some(
+      (ev) =>
+        ev.type === 'status' &&
+        normalizeText(ev.detail || '').includes('devre')
+    )
+  ) {
+    events.push({
+      minute: 'İY',
+      side: 'neutral',
+      type: 'status',
+      detail: match.halfTimeScore ? `Devre Arası (${match.halfTimeScore})` : 'Devre Arası',
+    });
+  }
+
+  return {
+    id: match.id,
+    matchNo: match.id,
+    leagueLabel: match.leagueName || 'AKSA Süper Lig',
+    dateTimeLabel: `${match.dateLabel || ''}${match.time ? ` · ${match.time}` : ''}`.trim(),
+    statusLabel:
+      match.status ||
+      (match.isHalfTime
+        ? 'Devre Arası (İY)'
+        : match.isLive
+          ? match.minute || 'CANLI'
+          : match.isPlayed
+            ? 'Maç Sonucu'
+            : 'Başlamadı'),
+    isLive: match.isLive,
+    isPlayed: match.isPlayed,
+    homeTeam: match.homeTeam,
+    homeLogo: match.homeLogo || getKtffTeamLogo(match.homeTeam),
+    awayTeam: match.awayTeam,
+    awayLogo: match.awayLogo || getKtffTeamLogo(match.awayTeam),
+    homeScore: match.homeScore || (match.isLive || match.isPlayed ? '0' : ''),
+    awayScore: match.awayScore || (match.isLive || match.isPlayed ? '0' : ''),
+    scoreText: match.scoreText,
+    homeForm: match.homeForm || [],
+    awayForm: match.awayForm || [],
+    events,
+    lineups: match.lineups || {
+      home: {
+        teamName: match.homeTeam,
+        logoUrl: match.homeLogo || getKtffTeamLogo(match.homeTeam),
+        starting: [],
+        substitutes: [],
+        staff: [],
+      },
+      away: {
+        teamName: match.awayTeam,
+        logoUrl: match.awayLogo || getKtffTeamLogo(match.awayTeam),
+        starting: [],
+        substitutes: [],
+        staff: [],
+      },
+    },
+    officials: match.officials || [],
+    venue: match.stadium
+      ? {
+          stadium: match.stadium,
+          city: match.city,
+        }
+      : undefined,
+    fetchedAt: match.updatedAt || new Date().toISOString(),
+  };
+}
+
+export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStandingRow[] {
+  const table = new Map<
+    string,
+    {
+      team: string;
+      logoUrl?: string;
+      played: number;
+      won: number;
+      drawn: number;
+      lost: number;
+      gf: number;
+      ga: number;
+      points: number;
+    }
+  >();
+
+  const ensureTeam = (name: string, logoUrl?: string) => {
+    const key = normalizeText(name);
+    let entry = table.get(key);
+    if (!entry) {
+      entry = {
+        team: name,
+        logoUrl: logoUrl || getKtffTeamLogo(name),
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        gf: 0,
+        ga: 0,
+        points: 0,
+      };
+      table.set(key, entry);
+    } else if (!entry.logoUrl && logoUrl) {
+      entry.logoUrl = logoUrl;
+    }
+    return entry;
+  };
+
+  for (const m of matches) {
+    const home = ensureTeam(m.homeTeam, m.homeLogo);
+    const away = ensureTeam(m.awayTeam, m.awayLogo);
+
+    if (!m.isPlayed && !m.isLive) continue;
+    const hs = Number.parseInt(m.homeScore, 10);
+    const as = Number.parseInt(m.awayScore, 10);
+    if (Number.isNaN(hs) || Number.isNaN(as)) continue;
+
+    home.played += 1;
+    away.played += 1;
+    home.gf += hs;
+    home.ga += as;
+    away.gf += as;
+    away.ga += hs;
+
+    if (hs > as) {
+      home.won += 1;
+      home.points += 3;
+      away.lost += 1;
+    } else if (hs < as) {
+      away.won += 1;
+      away.points += 3;
+      home.lost += 1;
+    } else {
+      home.drawn += 1;
+      home.points += 1;
+      away.drawn += 1;
+      away.points += 1;
+    }
+  }
+
+  return Array.from(table.values())
+    .sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      const gdDiff = b.gf - b.ga - (a.gf - a.ga);
+      if (gdDiff !== 0) return gdDiff;
+      if (b.gf !== a.gf) return b.gf - a.gf;
+      return a.team.localeCompare(b.team, 'tr');
+    })
+    .map((entry, idx) => {
+      const diff = entry.gf - entry.ga;
+      return {
+        rank: idx + 1,
+        team: entry.team,
+        logoUrl: entry.logoUrl,
+        played: entry.played,
+        won: entry.won,
+        drawn: entry.drawn,
+        lost: entry.lost,
+        gf: entry.gf,
+        ga: entry.ga,
+        gd: diff > 0 ? `+${diff}` : String(diff),
+        points: entry.points,
+      };
+    });
+}
+
+export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
+  try {
+    const { data, error } = await supabase.from('matches').select('*');
+    if (error) {
+      console.error('[Supabase matches] Okuma hatası:', error);
+      throw new Error(error.message || 'Supabase matches verisi okunamadı.');
+    }
+    if (!Array.isArray(data)) return [];
+
+    const mapped: KtffMatchItem[] = [];
+    for (const row of data) {
+      if (!row || typeof row !== 'object') continue;
+      const item = mapSupabaseRowToMatch(row as RawRow);
+      if (item) mapped.push(item);
+    }
+
+    return mapped;
+  } catch (err) {
+    console.error('[Supabase matches] Beklenmeyen okuma hatası:', err);
+    throw err;
+  }
+}
+
+export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffMatchItem | null> {
+  try {
+    const { data, error } = await supabase
+      .from('matches')
+      .select('*')
+      .eq('id', matchId)
+      .maybeSingle();
+
+    if (error) {
+      console.error(`[Supabase matches] Maç #${matchId} okuma hatası:`, error);
+      return null;
+    }
+    if (!data || typeof data !== 'object') {
+      return null;
+    }
+    return mapSupabaseRowToMatch(data as RawRow);
+  } catch (err) {
+    console.error(`[Supabase matches] Maç #${matchId} beklenmeyen hata:`, err);
+    return null;
+  }
+}
+
+export function applyRealtimeMatchChange(
+  current: KtffMatchItem[],
+  payload: RealtimePostgresChangesPayload<RawRow>
+): KtffMatchItem[] {
+  if (payload.eventType === 'DELETE') {
+    const oldRow = payload.old as RawRow | null;
+    const removedId = oldRow
+      ? readString(oldRow, ['id', 'match_id', 'matchId', 'match_no'])
+      : undefined;
+    if (!removedId) return current;
+    return current.filter((m) => m.id !== removedId);
+  }
+
+  const nextRow = payload.new as RawRow | null;
+  if (!nextRow) return current;
+  const mapped = mapSupabaseRowToMatch(nextRow);
+  if (!mapped) return current;
+
+  const idx = current.findIndex((m) => m.id === mapped.id);
+  if (idx >= 0) {
+    const copy = [...current];
+    copy[idx] = mapped;
+    return copy;
+  }
+  return [mapped, ...current];
+}
+
+export function subscribeToMatchesRealtime(
+  onChange: (payload: RealtimePostgresChangesPayload<RawRow>) => void
+): () => void {
+  const channel = supabase
+    .channel('matches')
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'matches',
+      },
+      (payload) => {
+        onChange(payload as RealtimePostgresChangesPayload<RawRow>);
+      }
+    )
+    .subscribe((status, err) => {
+      if (err) {
+        console.error('[Supabase realtime matches] Kanal hatası:', status, err);
+      }
+    });
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}

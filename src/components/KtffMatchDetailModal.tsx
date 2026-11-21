@@ -25,7 +25,10 @@ import type {
   KtffMatchTimelineEvent,
   KtffTeamLineup,
 } from '../types';
-import { getStaticKtffMatchDetail } from '../data/ktffStaticData';
+import {
+  buildMatchDetailFromMatch,
+  fetchMatchByIdFromSupabase,
+} from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 
 interface KtffMatchDetailModalProps {
@@ -53,20 +56,26 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
   const resolvedMatchId = React.useMemo(() => {
     if (!match) return '';
-    const fromUrl = match.matchUrl?.match(/\/maclar\/(\d+)/)?.[1];
-    if (fromUrl) return fromUrl;
-    const digits = String(match.id || '').replace(/[^0-9]/g, '');
-    return digits || match.id;
+    return String(match.id || '');
   }, [match]);
 
   const fetchMatchDetail = useCallback(
-    (id: string) => {
+    async (id: string) => {
       if (!id && !match) return;
       setLoading(true);
       setError('');
       try {
-        const data = getStaticKtffMatchDetail(id || match?.id || '', match);
-        setDetail(data);
+        const freshMatch = id ? await fetchMatchByIdFromSupabase(id) : null;
+        const target = freshMatch || match;
+        if (target) {
+          setDetail(buildMatchDetailFromMatch(target));
+        }
+      } catch (err) {
+        if (match) {
+          setDetail(buildMatchDetailFromMatch(match));
+        } else {
+          setError(err instanceof Error ? err.message : 'Maç detayları yüklenemedi.');
+        }
       } finally {
         setLoading(false);
       }
@@ -74,15 +83,26 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     [match]
   );
 
+  // Sync modal immediately whenever real-time match prop updates
   useEffect(() => {
     if (!match) {
       setDetail(null);
       setError('');
       return;
     }
-    setActiveTab(match.isPlayed || match.isLive ? 'events' : 'info');
-    fetchMatchDetail(resolvedMatchId);
-  }, [match, resolvedMatchId, fetchMatchDetail]);
+    setDetail(buildMatchDetailFromMatch(match));
+    setError('');
+  }, [match]);
+
+  // Set default tab only when opening a different match
+  useEffect(() => {
+    if (!match) return;
+    setActiveTab(
+      match.isPlayed || match.isLive || (match.events && match.events.length > 0)
+        ? 'events'
+        : 'info'
+    );
+  }, [match?.id]);
 
   useEffect(() => {
     if (!match) return;
@@ -101,11 +121,20 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   const awayLogo = detail?.awayLogo || match.awayLogo;
   const isLive = detail?.isLive ?? match.isLive;
   const isPlayed = detail?.isPlayed ?? match.isPlayed;
+  const isHalfTime = Boolean(match.isHalfTime);
   const scoreDisplay =
     isPlayed || isLive
       ? `${detail?.homeScore || match.homeScore || '0'} - ${detail?.awayScore || match.awayScore || '0'}`
       : match.time || 'vs';
-  const statusText = detail?.statusLabel || (isLive ? match.minute || 'CANLI' : isPlayed ? 'Maç Sonucu' : 'Başlamadı');
+  const statusText =
+    detail?.statusLabel ||
+    (isHalfTime
+      ? 'Devre Arası (İY)'
+      : isLive
+        ? match.minute || 'CANLI'
+        : isPlayed
+          ? 'Maç Sonucu'
+          : 'Başlamadı');
 
   return (
     <div
@@ -191,17 +220,25 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <div className="flex flex-col items-center shrink-0">
               <span
                 className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl font-mono text-lg sm:text-2xl font-bold tabular-nums whitespace-nowrap ${
-                  isLive
-                    ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
-                    : isPlayed
-                      ? 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/40'
-                      : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-800'
+                  isHalfTime
+                    ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
+                    : isLive
+                      ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
+                      : isPlayed
+                        ? 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/40'
+                        : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-800'
                 }`}
               >
                 {scoreDisplay}
               </span>
               <span className="mt-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
-                {isLive && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />}
+                {isLive && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                      isHalfTime ? 'bg-amber-500' : 'bg-rose-500'
+                    }`}
+                  />
+                )}
                 <span>{statusText}</span>
               </span>
               {detail?.venue?.stadium && (
@@ -330,11 +367,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 <div className="p-8 text-center">
                   <Calendar className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
                   <p className="text-sm font-semibold text-zinc-950 dark:text-white">
-                    {isPlayed ? 'Kayıtlı maç olayı bulunmuyor.' : 'Karşılaşma henüz başlamadı.'}
+                    {isLive
+                      ? 'Henüz kayıtlı gol veya kart olayı bulunmuyor.'
+                      : isPlayed
+                        ? 'Kayıtlı maç olayı bulunmuyor.'
+                        : 'Karşılaşma henüz başlamadı.'}
                   </p>
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                    Maç başladığında goller, kartlar ve oyuncu değişiklikleri burada canlı olarak
-                    gösterilecektir.
+                    Maç sırasında goller, sarı/kırmızı kartlar ve devre bilgileri gerçek zamanlı
+                    olarak burada gösterilecektir.
                   </p>
                 </div>
               </div>
@@ -500,9 +541,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-zinc-500">Anlık karşılaşma verileri</span>
           <div className="flex flex-wrap items-center gap-2">
-            {!isPlayed && !isLive && onToggleReminder && (
+            {!isPlayed && onToggleReminder && (
               <div className="inline-flex items-center gap-1.5">
-                {!hasReminder && (
+                {!hasReminder && !isLive && (
                   <select
                     aria-label="Bildirim zamanı"
                     value={minutesBefore}
@@ -529,7 +570,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                           isMatchWithinMinutesOfStarting(match, 30) ? 'animate-reminder-pulse' : ''
                         }`}
                       />
-                      <span>Hatırlatıcı Aktif (Kaldır)</span>
+                      <span>Bildirim Aktif (Kaldır)</span>
                     </>
                   ) : (
                     <>
@@ -538,7 +579,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                           isMatchWithinMinutesOfStarting(match, 30) ? 'animate-reminder-pulse' : ''
                         }`}
                       />
-                      <span>Hatırlatıcı Ekle</span>
+                      <span>{isLive ? 'Bildirim Al' : 'Hatırlatıcı Ekle'}</span>
                     </>
                   )}
                 </button>

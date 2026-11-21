@@ -1,6 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, Bell, BellRing, ChevronDown, ChevronUp, RefreshCw, Shield, Trophy } from 'lucide-react';
-import type { KtffLivePayload, KtffMatchItem } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Bell,
+  BellRing,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Shield,
+  Trophy,
+} from 'lucide-react';
+import type { KtffLeagueOption, KtffLivePayload, KtffMatchItem } from '../types';
+import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 
 interface HomeLiveScoresSectionProps {
@@ -28,9 +39,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   onSelectMatch,
   onOpenKtffPage,
 }) => {
-  const [leagueFilter, setLeagueFilter] = useState<'all' | 'aksa-super-lig-163' | 'aksa-1lig-164'>(
-    'all'
-  );
+  const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [onlyReminders, setOnlyReminders] = useState(false);
   const [showAllMatches, setShowAllMatches] = useState(false);
   const [mobileDensity, setMobileDensity] = useState<MobileCardDensity>(() => {
@@ -61,10 +70,33 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   const todayMatches = liveData?.todayMatches || [];
   const recentResults = liveData?.recentResults || [];
 
+  const allLeagueOptions = useMemo<KtffLeagueOption[]>(() => {
+    const map = new Map<string, KtffLeagueOption>();
+    for (const lg of KTFF_LEAGUES) {
+      map.set(lg.slug, lg);
+    }
+    for (const m of [...liveMatches, ...todayMatches, ...recentResults]) {
+      if (m.leagueSlug && !map.has(m.leagueSlug)) {
+        const name = m.leagueName || m.leagueSlug;
+        map.set(m.leagueSlug, { slug: m.leagueSlug, name, shortName: name });
+      }
+    }
+    return Array.from(map.values());
+  }, [liveMatches, todayMatches, recentResults]);
+
+  const matchCountByLeague = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of [...liveMatches, ...todayMatches, ...recentResults]) {
+      if (!m.leagueSlug) continue;
+      counts.set(m.leagueSlug, (counts.get(m.leagueSlug) || 0) + 1);
+    }
+    return counts;
+  }, [liveMatches, todayMatches, recentResults]);
+
   const filterMatches = (items: KtffMatchItem[]) =>
     items.filter((m) => {
       const matchesLeague =
-        leagueFilter === 'all' || !m.leagueSlug || m.leagueSlug === leagueFilter;
+        leagueFilter === 'all' || m.leagueSlug === leagueFilter;
       const matchesReminder = !onlyReminders || reminderIds.has(m.id);
       return matchesLeague && matchesReminder;
     });
@@ -105,42 +137,6 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]">
-              <button
-                type="button"
-                onClick={() => setLeagueFilter('all')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  leagueFilter === 'all'
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                }`}
-              >
-                Tümü
-              </button>
-              <button
-                type="button"
-                onClick={() => setLeagueFilter('aksa-super-lig-163')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  leagueFilter === 'aksa-super-lig-163'
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                }`}
-              >
-                AKSA Süper Lig
-              </button>
-              <button
-                type="button"
-                onClick={() => setLeagueFilter('aksa-1lig-164')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  leagueFilter === 'aksa-1lig-164'
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                }`}
-              >
-                AKSA 1. Lig
-              </button>
-            </div>
-
             <button
               type="button"
               aria-pressed={onlyReminders}
@@ -189,6 +185,52 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               <span>Puan Durumu &amp; Ligler</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+
+        {/* All KTFF & Supabase League Filter Strip */}
+        <div className="mt-4 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
+          <div className="inline-flex lg:flex lg:flex-wrap items-center gap-1.5 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] min-w-max lg:min-w-0 lg:w-full">
+            <button
+              type="button"
+              onClick={() => setLeagueFilter('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                leagueFilter === 'all'
+                  ? 'bg-red-600 text-white shadow-sm'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+              }`}
+            >
+              Tümü
+            </button>
+            {allLeagueOptions.map((lg) => {
+              const count = matchCountByLeague.get(lg.slug) || 0;
+              const active = leagueFilter === lg.slug;
+              return (
+                <button
+                  key={lg.slug}
+                  type="button"
+                  onClick={() => setLeagueFilter(lg.slug)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-red-600 text-white shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  <span>{lg.name}</span>
+                  {count > 0 && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -345,7 +387,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               </div>
             )}
 
-            {loading && visibleLive.length === 0 && combinedNonLive.length === 0 && (
+            {loading && visibleLive.length === 0 && combinedNonLive.length === 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {[1, 2, 3].map((n) => (
                   <div
@@ -354,7 +396,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                   />
                 ))}
               </div>
-            )}
+            ) : !loading && visibleLive.length === 0 && combinedNonLive.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] px-6 py-10 text-center max-w-xl mx-auto">
+                <p className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Şu an listelenecek maç bulunmuyor.
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  Veritabanına yeni karşılaşma eklendiğinde burada anlık olarak görünecektir.
+                </p>
+              </div>
+            ) : null}
           </div>
         )}
       </div>
@@ -469,16 +520,20 @@ const MatchCard: React.FC<{
                     ? 'px-2 py-0.5 text-[10px] md:px-2.5 md:text-[11px]'
                     : 'px-2.5 py-0.5 text-[11px]'
               } ${
-                match.isLive
-                  ? 'border-red-500/60 bg-red-600/15 dark:bg-red-600/25 text-red-600 dark:text-red-300'
-                  : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252E] text-red-600 dark:text-red-400'
+                match.isHalfTime
+                  ? 'border-amber-500/60 bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                  : match.isLive
+                    ? 'border-red-500/60 bg-red-600/15 dark:bg-red-600/25 text-red-600 dark:text-red-300'
+                    : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252E] text-red-600 dark:text-red-400'
               }`}
             >
-              {match.isLive
-                ? `CANLI · ${match.minute || 'Oynanıyor'}`
-                : match.isPlayed
-                  ? 'MS'
-                  : match.time}
+              {match.isHalfTime
+                ? 'DEVRE ARASI'
+                : match.isLive
+                  ? `CANLI · ${match.minute || 'Oynanıyor'}`
+                  : match.isPlayed
+                    ? 'MS'
+                    : match.time}
             </span>
 
             {mobileDensity === 'mini' && !match.isPlayed && (
@@ -586,6 +641,82 @@ const MatchCard: React.FC<{
             )}
           </div>
         </div>
+
+        {/* Compact Match Events Strip (Goals, Cards, Substitutions) */}
+        {(() => {
+          const events = (match.events || []).filter((e) => e.type !== 'status');
+          if (events.length === 0) return null;
+
+          const goals = events.filter((e) => e.type === 'goal');
+          const yellows = events.filter((e) => e.type === 'yellow-card');
+          const reds = events.filter(
+            (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
+          );
+          const subs = events.filter((e) => e.type === 'substitution');
+          const latestEvent = events[events.length - 1];
+
+          return (
+            <div
+              className={`mt-2.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 space-y-1.5 ${
+                mobileDensity === 'mini' ? 'hidden md:block' : 'block'
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold">
+                {goals.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
+                    <span>⚽</span>
+                    <span>{goals.length}</span>
+                  </span>
+                )}
+                {yellows.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300">
+                    <span className="w-2 h-2.5 rounded-[1px] bg-amber-400 inline-block" />
+                    <span>{yellows.length}</span>
+                  </span>
+                )}
+                {reds.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300">
+                    <span className="w-2 h-2.5 rounded-[1px] bg-rose-500 inline-block" />
+                    <span>{reds.length}</span>
+                  </span>
+                )}
+                {subs.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300">
+                    <ArrowLeftRight className="w-2.5 h-2.5" />
+                    <span>{subs.length}</span>
+                  </span>
+                )}
+              </div>
+
+              {latestEvent && (
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate flex items-center gap-1.5">
+                  <span className="font-mono font-bold text-zinc-800 dark:text-zinc-200 shrink-0">
+                    {latestEvent.minute || '·'}
+                  </span>
+                  <span className="shrink-0">
+                    {latestEvent.type === 'goal' ? (
+                      '⚽'
+                    ) : latestEvent.type === 'yellow-card' ? (
+                      <span className="w-2 h-2.5 rounded-[1px] bg-amber-400 inline-block align-middle" />
+                    ) : latestEvent.type === 'red-card' ||
+                      latestEvent.type === 'yellow-red-card' ? (
+                      <span className="w-2 h-2.5 rounded-[1px] bg-rose-500 inline-block align-middle" />
+                    ) : (
+                      <ArrowLeftRight className="w-3 h-3 text-sky-500 inline-block align-middle" />
+                    )}
+                  </span>
+                  <span className="truncate">
+                    {latestEvent.type === 'substitution'
+                      ? `${latestEvent.playerIn || 'Giren'}${
+                          latestEvent.playerOut ? ` ↔ ${latestEvent.playerOut}` : ''
+                        }`
+                      : latestEvent.player || latestEvent.detail || 'Maç olayı'}
+                  </span>
+                </p>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       <div
@@ -630,7 +761,7 @@ const MatchCard: React.FC<{
                 <Bell
                   className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
                 />
-                <span>Hatırlat</span>
+                <span>{match.isLive ? 'Bildirim Al' : 'Hatırlat'}</span>
               </>
             )}
           </button>
