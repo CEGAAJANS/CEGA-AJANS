@@ -162,13 +162,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   }, [liveMatches, todayMatches, recentResults]);
 
   const repeatCount =
-    baseItems.length > 0 ? Math.max(1, Math.ceil(6 / baseItems.length)) : 1;
+    baseItems.length > 0 ? Math.max(1, Math.ceil(8 / baseItems.length)) : 1;
   const halfItems = Array.from({ length: repeatCount }, (_, repIdx) =>
     baseItems.map((match) => ({ match, repIdx }))
   ).flat();
 
-  // Desktop ticker speed
-  const desktopDurationSeconds = Math.max(36, halfItems.length * 6);
+  // Desktop ticker speed (smooth continuous right-to-left marquee)
+  const desktopDurationSeconds = Math.max(28, halfItems.length * 5.5);
   const hasStartingSoonReminder =
     activeReminders.some((r) => isReminderWithinMinutesOfStarting(r, 30, nowTick)) ||
     baseItems.some(
@@ -184,9 +184,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
     const firstSet = mobileFirstSetRef.current;
     if (!viewport || !track || !firstSet || baseItems.length === 0) return;
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    mobileSetWidthRef.current = 0;
 
     const wrapOffset = (val: number, width: number) => {
       if (width <= 0) return 0;
@@ -315,7 +313,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
           applyTransform();
         } else {
           mobileVelocityRef.current = 0;
-          if (!prefersReducedMotion && now >= mobileResumeAtRef.current) {
+          if (now >= mobileResumeAtRef.current) {
             mobileOffsetRef.current += autoSpeedPxPerSec * dtSec;
             applyTransform();
           }

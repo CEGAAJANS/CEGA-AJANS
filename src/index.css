@@ -134,7 +134,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ticker-track,
   .animate-reminder-pulse {
     animation: none;
   }
