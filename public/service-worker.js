@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v9';
+const CACHE_NAME = 'cegaajans-pwa-v12';
 const CORE_ASSETS = [
   '/manifest.json',
   '/assets/aistudio/web_cega_logo_0a85af8a.jpg',

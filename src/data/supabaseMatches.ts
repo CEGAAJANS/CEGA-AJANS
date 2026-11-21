@@ -10,7 +10,7 @@ import type {
   KtffStandingRow,
   KtffTeamLineup,
 } from '../types';
-import { getKtffTeamLogo, KTFF_LEAGUES } from './ktffStaticData';
+import { findKtffTeamLogo, KTFF_LEAGUES } from './ktffStaticData';
 
 type RawRow = Record<string, unknown>;
 
@@ -27,6 +27,21 @@ const TR_MONTHS = [
   'Ekim',
   'Kasım',
   'Aralık',
+];
+
+const TR_SHORT_MONTHS = [
+  'Oca',
+  'Şub',
+  'Mar',
+  'Nis',
+  'May',
+  'Haz',
+  'Tem',
+  'Ağu',
+  'Eyl',
+  'Eki',
+  'Kas',
+  'Ara',
 ];
 
 const TR_WEEKDAYS = [
@@ -151,8 +166,23 @@ function resolveLeagueInfo(
       };
     }
 
-    // Specific league pattern matching (most specific first so BTM / A2 / U17 never collide with 1. Lig / Süper Lig)
-    if (norm.includes('u17') || norm.includes('u-17') || norm.includes('elit')) {
+    // Specific league pattern matching (most specific first so U17 Bölgesel / U17 Elit / BTM / A2 never collide)
+    if (
+      (norm.includes('u17') || norm.includes('u-17') || norm.includes('u 17')) &&
+      (norm.includes('bolgesel') || norm.includes('regional'))
+    ) {
+      return {
+        leagueName: 'Digiturk Kıbrıs U17 Bölgesel Lig',
+        leagueSlug: 'u17-bolgesel-lig-246',
+      };
+    }
+    if (norm.includes('bolgesel') && !norm.includes('btm')) {
+      return {
+        leagueName: 'Digiturk Kıbrıs U17 Bölgesel Lig',
+        leagueSlug: 'u17-bolgesel-lig-246',
+      };
+    }
+    if (norm.includes('u17') || norm.includes('u-17') || norm.includes('u 17') || norm.includes('elit')) {
       return {
         leagueName: 'Digiturk Kıbrıs U17 Elit Lig',
         leagueSlug: 'u17-elit-lig-245',
@@ -216,67 +246,171 @@ function resolveLeagueInfo(
   };
 }
 
-function formatDateFromDateObj(date: Date): { dateLabel: string; time: string } {
-  const day = date.getDate();
-  const month = TR_MONTHS[date.getMonth()] || '';
-  const year = date.getFullYear();
-  const weekday = TR_WEEKDAYS[date.getDay()] || '';
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
+const CYPRUS_TIMEZONE = 'Asia/Nicosia';
+
+function formatDateInCyprus(date: Date): {
+  dateLabel: string;
+  shortDate: string;
+  time: string;
+} {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: CYPRUS_TIMEZONE,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      weekday: 'short',
+      hour12: false,
+    }).formatToParts(date);
+
+    const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    const day = Number.parseInt(getPart('day'), 10);
+    const monthIdx = Number.parseInt(getPart('month'), 10) - 1;
+    const year = Number.parseInt(getPart('year'), 10);
+    let hourStr = getPart('hour').padStart(2, '0');
+    if (hourStr === '24') hourStr = '00';
+    const minStr = getPart('minute').padStart(2, '0');
+
+    const weekdayMap: Record<string, string> = {
+      Sun: 'Pazar',
+      Mon: 'Pazartesi',
+      Tue: 'Salı',
+      Wed: 'Çarşamba',
+      Thu: 'Perşembe',
+      Fri: 'Cuma',
+      Sat: 'Cumartesi',
+    };
+    const weekday = weekdayMap[getPart('weekday')] || TR_WEEKDAYS[date.getDay()] || '';
+    const monthName = TR_MONTHS[monthIdx] || '';
+    const shortMonthName = TR_SHORT_MONTHS[monthIdx] || monthName.slice(0, 3);
+
+    return {
+      dateLabel: `${day} ${monthName} ${year}${weekday ? `, ${weekday}` : ''}`,
+      shortDate: `${day} ${shortMonthName}`,
+      time: `${hourStr}:${minStr}`,
+    };
+  } catch {
+    // Fallback to UTC+2 (Cyprus standard time)
+    const shifted = new Date(date.getTime() + 2 * 60 * 60 * 1000);
+    const day = shifted.getUTCDate();
+    const monthIdx = shifted.getUTCMonth();
+    const year = shifted.getUTCFullYear();
+    const weekday = TR_WEEKDAYS[shifted.getUTCDay()] || '';
+    const hh = String(shifted.getUTCHours()).padStart(2, '0');
+    const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+    return {
+      dateLabel: `${day} ${TR_MONTHS[monthIdx] || ''} ${year}${weekday ? `, ${weekday}` : ''}`,
+      shortDate: `${day} ${TR_SHORT_MONTHS[monthIdx] || ''}`,
+      time: `${hh}:${mm}`,
+    };
+  }
+}
+
+function formatDateFromLocalParts(
+  year: number,
+  monthIdx: number,
+  day: number,
+  hh: number,
+  mm: number
+): { dateLabel: string; shortDate: string; time: string; iso: string } {
+  const d = new Date(Date.UTC(year, monthIdx, day, hh, mm));
+  const weekday = TR_WEEKDAYS[d.getUTCDay()] || '';
+  const hhStr = String(hh).padStart(2, '0');
+  const mmStr = String(mm).padStart(2, '0');
   return {
-    dateLabel: `${day} ${month} ${year}, ${weekday}`,
-    time: `${hh}:${mm}`,
+    dateLabel: `${day} ${TR_MONTHS[monthIdx] || ''} ${year}${weekday ? `, ${weekday}` : ''}`,
+    shortDate: `${day} ${TR_SHORT_MONTHS[monthIdx] || ''}`,
+    time: `${hhStr}:${mmStr}`,
+    iso: new Date(year, monthIdx, day, hh, mm).toISOString(),
   };
+}
+
+function isPlainTimeString(value?: string): boolean {
+  if (!value) return false;
+  return /^\d{1,2}:\d{2}(:\d{2})?$/.test(value.trim());
 }
 
 function parseDateAndTime(row: RawRow): {
   dateLabel?: string;
+  shortDate?: string;
   time: string;
   kickoffIso?: string;
 } {
   const explicitDateLabel = readString(row, ['date_label', 'dateLabel', 'tarih_label']);
-  const explicitTime = readString(row, ['time', 'match_time', 'matchTime', 'kickoff_time', 'saat']);
-  const rawDateCandidate = readString(row, [
-    'kickoff_at',
-    'kickoffAt',
-    'start_time',
-    'startTime',
-    'starts_at',
-    'startsAt',
-    'match_datetime',
-    'matchDatetime',
-    'match_date',
-    'matchDate',
-    'date',
-    'tarih',
-  ]);
+
+  // Separate plain "HH:MM" time values from full ISO/date strings (like match_time: "2026-11-22T12:00:00+00:00")
+  const timeFieldCandidates = [
+    readString(row, ['time', 'kickoff_time', 'saat']),
+    readString(row, ['match_time', 'matchTime']),
+  ].filter((v): v is string => Boolean(v));
+
+  let explicitPlainTime = timeFieldCandidates.find((v) => isPlainTimeString(v)) || '';
+  const isoFromTimeField = timeFieldCandidates.find((v) => !isPlainTimeString(v));
+
+  const rawDateCandidate =
+    readString(row, [
+      'kickoff_at',
+      'kickoffAt',
+      'start_time',
+      'startTime',
+      'starts_at',
+      'startsAt',
+      'match_datetime',
+      'matchDatetime',
+      'match_date',
+      'matchDate',
+      'date',
+      'tarih',
+    ]) || isoFromTimeField;
 
   let dateLabel = explicitDateLabel;
-  let time = explicitTime || '';
+  let shortDate: string | undefined;
+  let time = explicitPlainTime;
   let kickoffIso: string | undefined;
 
   if (rawDateCandidate) {
-    // Handle pure date like "2026-11-21" + separate time like "14:00"
-    const isoDateOnlyMatch = rawDateCandidate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    // Handle pure ISO date "2026-11-21" + optional separate time "14:00"
+    const isoDateOnlyMatch = rawDateCandidate.match(
+      /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2}))?$/
+    );
+    // Handle Turkish date "21.11.2026" or "21/11/2026" (+ optional "14:00")
+    const trDateMatch = rawDateCandidate.match(
+      /^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[\s,]+(\d{1,2}):(\d{2}))?$/
+    );
+
     if (isoDateOnlyMatch) {
       const year = Number(isoDateOnlyMatch[1]);
       const monthIdx = Number(isoDateOnlyMatch[2]) - 1;
       const day = Number(isoDateOnlyMatch[3]);
       const tm = time.match(/(\d{1,2}):(\d{2})/);
-      const hh = tm ? Number(tm[1]) : 14;
-      const mm = tm ? Number(tm[2]) : 0;
-      const d = new Date(year, monthIdx, day, hh, mm);
-      if (!Number.isNaN(d.getTime())) {
-        const formatted = formatDateFromDateObj(d);
-        if (!dateLabel) dateLabel = formatted.dateLabel;
-        if (!time) time = formatted.time;
-        kickoffIso = d.toISOString();
-      }
+      const hh = isoDateOnlyMatch[4] ? Number(isoDateOnlyMatch[4]) : tm ? Number(tm[1]) : 14;
+      const mm = isoDateOnlyMatch[5] ? Number(isoDateOnlyMatch[5]) : tm ? Number(tm[2]) : 0;
+      const formatted = formatDateFromLocalParts(year, monthIdx, day, hh, mm);
+      if (!dateLabel) dateLabel = formatted.dateLabel;
+      shortDate = formatted.shortDate;
+      if (!time) time = formatted.time;
+      kickoffIso = formatted.iso;
+    } else if (trDateMatch) {
+      const day = Number(trDateMatch[1]);
+      const monthIdx = Number(trDateMatch[2]) - 1;
+      const year = Number(trDateMatch[3]);
+      const tm = time.match(/(\d{1,2}):(\d{2})/);
+      const hh = trDateMatch[4] ? Number(trDateMatch[4]) : tm ? Number(tm[1]) : 14;
+      const mm = trDateMatch[5] ? Number(trDateMatch[5]) : tm ? Number(tm[2]) : 0;
+      const formatted = formatDateFromLocalParts(year, monthIdx, day, hh, mm);
+      if (!dateLabel) dateLabel = formatted.dateLabel;
+      shortDate = formatted.shortDate;
+      if (!time) time = formatted.time;
+      kickoffIso = formatted.iso;
     } else {
+      // Full ISO timestamp e.g. "2026-11-22T12:00:00+00:00" -> convert to Cyprus time (Asia/Nicosia)
       const parsed = new Date(rawDateCandidate);
       if (!Number.isNaN(parsed.getTime())) {
-        const formatted = formatDateFromDateObj(parsed);
+        const formatted = formatDateInCyprus(parsed);
         if (!dateLabel) dateLabel = formatted.dateLabel;
+        shortDate = formatted.shortDate;
         if (!time) time = formatted.time;
         kickoffIso = parsed.toISOString();
       } else if (!dateLabel) {
@@ -285,15 +419,36 @@ function parseDateAndTime(row: RawRow): {
     }
   }
 
+  // Derive shortDate (e.g. "22 Kas") from dateLabel if not yet set
+  if (!shortDate && dateLabel) {
+    const clean = normalizeText(dateLabel);
+    const m = clean.match(/(\d{1,2})\s+([a-z]+)/);
+    if (m && TR_MONTH_LOOKUP[m[2]] !== undefined) {
+      shortDate = `${Number.parseInt(m[1], 10)} ${TR_SHORT_MONTHS[TR_MONTH_LOOKUP[m[2]]]}`;
+    }
+  }
+
   // Normalize "14:00:00" -> "14:00"
   const hhmmMatch = time.match(/^(\d{1,2}):(\d{2})/);
   if (hhmmMatch) {
     time = `${hhmmMatch[1].padStart(2, '0')}:${hhmmMatch[2]}`;
+  } else if (time && !/^\d{2}:\d{2}$/.test(time)) {
+    // Safety net: never leak a raw ISO string into time
+    const parsedFallback = new Date(time);
+    if (!Number.isNaN(parsedFallback.getTime())) {
+      const formatted = formatDateInCyprus(parsedFallback);
+      time = formatted.time;
+      if (!shortDate) shortDate = formatted.shortDate;
+      if (!dateLabel) dateLabel = formatted.dateLabel;
+    } else {
+      time = '';
+    }
   }
 
   return {
     dateLabel,
-    time: time || '14:00',
+    shortDate,
+    time: time || '--:--',
     kickoffIso,
   };
 }
@@ -411,6 +566,9 @@ function resolveMatchPhase(row: RawRow): {
     statusNorm === 'pen' ||
     statusNorm === 'bitti' ||
     statusNorm === 'tamamlandi' ||
+    statusNorm === 'oynandi' ||
+    statusNorm.includes('sona erdi') ||
+    statusNorm.includes('mac bitti') ||
     statusNorm.includes('mac sonucu') ||
     periodNorm === 'ft' ||
     periodNorm === 'ms' ||
@@ -448,6 +606,7 @@ function resolveMatchPhase(row: RawRow): {
     periodNorm.includes('2. devre');
 
   const isScheduledByStatus =
+    statusNorm === 'programda' ||
     statusNorm === 'scheduled' ||
     statusNorm === 'upcoming' ||
     statusNorm === 'not_started' ||
@@ -486,9 +645,9 @@ function resolveMatchPhase(row: RawRow): {
     formattedMinute = 'Devre Arası';
   }
 
-  let statusLabel = 'Başlamadı';
+  let statusLabel = 'Programda';
   if (isHalfTime) {
-    statusLabel = 'Devre Arası (İY)';
+    statusLabel = 'Devre Arası';
   } else if (isPlayed) {
     statusLabel =
       statusNorm === 'aet'
@@ -523,16 +682,18 @@ function resolveMatchPhase(row: RawRow): {
     if (periodLabel && formattedMinute) {
       statusLabel = `${periodLabel} · ${formattedMinute}`;
     } else if (formattedMinute) {
-      statusLabel = `CANLI · ${formattedMinute}`;
+      statusLabel = `Canlı · ${formattedMinute}`;
     } else if (periodLabel) {
-      statusLabel = `CANLI · ${periodLabel}`;
+      statusLabel = `Canlı · ${periodLabel}`;
     } else {
-      statusLabel = 'CANLI';
+      statusLabel = 'Canlı';
     }
   } else if (statusNorm === 'postponed' || statusNorm === 'ertelendi') {
     statusLabel = 'Ertelendi';
   } else if (statusNorm === 'cancelled' || statusNorm === 'canceled' || statusNorm === 'iptal') {
     statusLabel = 'İptal Edildi';
+  } else if (statusNorm === 'baslamadi') {
+    statusLabel = 'Başlamadı';
   }
 
   return {
@@ -560,7 +721,22 @@ function parseEventSide(
     'taraf',
     'takim',
   ]);
-  if (!rawSide) return 'neutral';
+  if (!rawSide) {
+    // Infer side from player/detail string like "HÜSEYİN ARİFOĞLU / Yenicami AK"
+    const textCandidate = readString(ev, ['player', 'player_name', 'oyuncu', 'detail']) || '';
+    if (textCandidate) {
+      const textNorm = normalizeText(textCandidate);
+      const homeNorm = normalizeText(homeTeam);
+      const awayNorm = normalizeText(awayTeam);
+      if (homeNorm && homeNorm !== 'ev sahibi' && textNorm.includes(homeNorm)) {
+        return 'home';
+      }
+      if (awayNorm && awayNorm !== 'deplasman' && textNorm.includes(awayNorm)) {
+        return 'away';
+      }
+    }
+    return 'neutral';
+  }
   const norm = normalizeText(rawSide);
   if (
     norm === 'home' ||
@@ -745,13 +921,38 @@ function normalizeEventList(
       detail = 'Oyuncu Değişikliği';
     }
 
+    let cleanPlayer = player;
+    let cleanPlayerIn = playerIn;
+    let cleanPlayerOut = playerOut;
+
+    // Clean strings like "HÜSEYİN ARİFOĞLU / Yenicami AK" or "ORHAN KALAYCI / Dumlupınar TSKMERT GÜÇLÜCAN / Dumlupınar TSK"
+    if (cleanPlayer && cleanPlayer.includes(' / ')) {
+      const teamName = side === 'home' ? homeTeam : side === 'away' ? awayTeam : '';
+      if (typeInfo.type === 'substitution' && !cleanPlayerIn && !cleanPlayerOut && teamName) {
+        const escapedTeam = teamName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const parts = cleanPlayer
+          .split(new RegExp(`\\s*/\\s*${escapedTeam}`, 'i'))
+          .map((p) => p.trim())
+          .filter(Boolean);
+        if (parts.length >= 2) {
+          cleanPlayerOut = parts[0];
+          cleanPlayerIn = parts[1];
+          cleanPlayer = parts[1];
+        } else if (parts.length === 1) {
+          cleanPlayer = parts[0];
+        }
+      } else {
+        cleanPlayer = cleanPlayer.split(' / ')[0].trim();
+      }
+    }
+
     result.push({
       minute,
       side,
       type: typeInfo.type,
-      player: player || (typeInfo.type === 'substitution' ? playerIn : undefined),
-      playerIn,
-      playerOut,
+      player: cleanPlayer || (typeInfo.type === 'substitution' ? cleanPlayerIn : undefined),
+      playerIn: cleanPlayerIn,
+      playerOut: cleanPlayerOut,
       detail,
       scoreSnapshot,
     });
@@ -906,9 +1107,6 @@ function parseLineups(
 }
 
 export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
-  const id = readString(row, ['id', 'match_id', 'matchId', 'match_no', 'matchNo']);
-  if (!id) return null;
-
   const homeTeam =
     readString(row, [
       'home_team',
@@ -918,7 +1116,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
       'home',
       'ev_sahibi',
       'home_team_name',
-    ]) || 'Ev Sahibi';
+    ]) || '';
 
   const awayTeam =
     readString(row, [
@@ -929,14 +1127,31 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
       'away',
       'deplasman',
       'away_team_name',
-    ]) || 'Deplasman';
+    ]) || '';
 
-  const homeLogo =
-    readString(row, ['home_logo', 'homeLogo', 'home_team_logo', 'homeTeamLogo']) ||
-    getKtffTeamLogo(homeTeam);
-  const awayLogo =
-    readString(row, ['away_logo', 'awayLogo', 'away_team_logo', 'awayTeamLogo']) ||
-    getKtffTeamLogo(awayTeam);
+  const rawId = readString(row, ['id', 'match_id', 'matchId', 'match_no', 'matchNo']);
+  if (!rawId && !homeTeam && !awayTeam) return null;
+  const resolvedHomeTeam = homeTeam || 'Ev Sahibi';
+  const resolvedAwayTeam = awayTeam || 'Deplasman';
+  const id =
+    rawId ||
+    `${normalizeText(resolvedHomeTeam)}-${normalizeText(resolvedAwayTeam)}-${readString(row, ['match_date', 'date', 'kickoff_at']) || 'match'}`;
+
+  // Prioritize real home_logo / away_logo URLs from Supabase; otherwise use local real crest if available (or undefined -> Shield icon)
+  const rawHomeLogo = readString(row, [
+    'home_logo',
+    'homeLogo',
+    'home_team_logo',
+    'homeTeamLogo',
+  ]);
+  const rawAwayLogo = readString(row, [
+    'away_logo',
+    'awayLogo',
+    'away_team_logo',
+    'awayTeamLogo',
+  ]);
+  const homeLogo = rawHomeLogo || (homeTeam ? findKtffTeamLogo(homeTeam) : undefined);
+  const awayLogo = rawAwayLogo || (awayTeam ? findKtffTeamLogo(awayTeam) : undefined);
 
   const rawLeagueName = readString(row, [
     'league_name',
@@ -985,10 +1200,10 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
       ? `${normalizedHomeScore} - ${normalizedAwayScore}`
       : rawScoreText || 'vs';
 
-  const { dateLabel, time, kickoffIso } = parseDateAndTime(row);
-  const events = parseEventsFromRow(row, homeTeam, awayTeam);
+  const { dateLabel, shortDate, time, kickoffIso } = parseDateAndTime(row);
+  const events = parseEventsFromRow(row, resolvedHomeTeam, resolvedAwayTeam);
   const officials = parseOfficials(row);
-  const lineups = parseLineups(row, homeTeam, awayTeam, homeLogo, awayLogo);
+  const lineups = parseLineups(row, resolvedHomeTeam, resolvedAwayTeam, homeLogo, awayLogo);
   const halfTimeScore = readString(row, [
     'half_time_score',
     'halfTimeScore',
@@ -1009,14 +1224,15 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     leagueName,
     leagueSlug,
     dateLabel,
+    shortDate,
     time,
     minute: phase.minute,
     status: phase.statusLabel,
     isHalfTime: phase.isHalfTime,
     halfTimeScore,
-    homeTeam,
+    homeTeam: resolvedHomeTeam,
     homeLogo,
-    awayTeam,
+    awayTeam: resolvedAwayTeam,
     awayLogo,
     homeScore: normalizedHomeScore,
     awayScore: normalizedAwayScore,
@@ -1041,7 +1257,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
   };
 }
 
-function getMatchSortTimestamp(m: KtffMatchItem): number {
+export function getMatchSortTimestamp(m: KtffMatchItem): number {
   if (m.kickoffIso) {
     const ts = Date.parse(m.kickoffIso);
     if (!Number.isNaN(ts)) return ts;
@@ -1053,6 +1269,16 @@ function getMatchSortTimestamp(m: KtffMatchItem): number {
       const day = Number.parseInt(match[1], 10);
       const month = TR_MONTH_LOOKUP[match[2]] ?? 0;
       const year = Number.parseInt(match[3], 10);
+      const tm = m.time.match(/(\d{1,2}):(\d{2})/);
+      const hh = tm ? Number.parseInt(tm[1], 10) : 14;
+      const mm = tm ? Number.parseInt(tm[2], 10) : 0;
+      return new Date(year, month, day, hh, mm).getTime();
+    }
+    const dotMatch = m.dateLabel.match(/(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+    if (dotMatch) {
+      const day = Number.parseInt(dotMatch[1], 10);
+      const month = Number.parseInt(dotMatch[2], 10) - 1;
+      const year = Number.parseInt(dotMatch[3], 10);
       const tm = m.time.match(/(\d{1,2}):(\d{2})/);
       const hh = tm ? Number.parseInt(tm[1], 10) : 14;
       const mm = tm ? Number.parseInt(tm[2], 10) : 0;
@@ -1123,9 +1349,9 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
     isLive: match.isLive,
     isPlayed: match.isPlayed,
     homeTeam: match.homeTeam,
-    homeLogo: match.homeLogo || getKtffTeamLogo(match.homeTeam),
+    homeLogo: match.homeLogo,
     awayTeam: match.awayTeam,
-    awayLogo: match.awayLogo || getKtffTeamLogo(match.awayTeam),
+    awayLogo: match.awayLogo,
     homeScore: match.homeScore || (match.isLive || match.isPlayed ? '0' : ''),
     awayScore: match.awayScore || (match.isLive || match.isPlayed ? '0' : ''),
     scoreText: match.scoreText,
@@ -1135,14 +1361,14 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
     lineups: match.lineups || {
       home: {
         teamName: match.homeTeam,
-        logoUrl: match.homeLogo || getKtffTeamLogo(match.homeTeam),
+        logoUrl: match.homeLogo,
         starting: [],
         substitutes: [],
         staff: [],
       },
       away: {
         teamName: match.awayTeam,
-        logoUrl: match.awayLogo || getKtffTeamLogo(match.awayTeam),
+        logoUrl: match.awayLogo,
         starting: [],
         substitutes: [],
         staff: [],
@@ -1157,6 +1383,40 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
       : undefined,
     fetchedAt: match.updatedAt || new Date().toISOString(),
   };
+}
+
+function isMatchEligibleForStandings(m: KtffMatchItem): boolean {
+  const statusNorm = normalizeText(m.status || '');
+  // Explicitly exclude scheduled / unplayed ("Programda", "Başlamadı", etc.)
+  if (
+    statusNorm === 'programda' ||
+    statusNorm === 'baslamadi' ||
+    statusNorm === 'bekliyor' ||
+    statusNorm === 'ertelendi' ||
+    statusNorm === 'iptal edildi'
+  ) {
+    return false;
+  }
+
+  // Only count "Maç Sonucu", "Canlı", or "Devre Arası" matches
+  const eligiblePhase =
+    m.isPlayed ||
+    m.isLive ||
+    Boolean(m.isHalfTime) ||
+    statusNorm.includes('mac sonucu') ||
+    statusNorm.includes('canli') ||
+    statusNorm.includes('devre arasi');
+
+  if (!eligiblePhase) return false;
+
+  // Exclude rows with missing/placeholder team names
+  const homeNorm = normalizeText(m.homeTeam || '');
+  const awayNorm = normalizeText(m.awayTeam || '');
+  if (!homeNorm || !awayNorm || homeNorm === 'ev sahibi' || awayNorm === 'deplasman') {
+    return false;
+  }
+
+  return true;
 }
 
 export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStandingRow[] {
@@ -1181,7 +1441,7 @@ export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStand
     if (!entry) {
       entry = {
         team: name,
-        logoUrl: logoUrl || getKtffTeamLogo(name),
+        logoUrl: logoUrl || findKtffTeamLogo(name),
         played: 0,
         won: 0,
         drawn: 0,
@@ -1198,13 +1458,15 @@ export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStand
   };
 
   for (const m of matches) {
-    const home = ensureTeam(m.homeTeam, m.homeLogo);
-    const away = ensureTeam(m.awayTeam, m.awayLogo);
+    // Only include "Maç Sonucu", "Canlı", or "Devre Arası" matches — exclude "Programda"
+    if (!isMatchEligibleForStandings(m)) continue;
 
-    if (!m.isPlayed && !m.isLive) continue;
     const hs = Number.parseInt(m.homeScore, 10);
     const as = Number.parseInt(m.awayScore, 10);
     if (Number.isNaN(hs) || Number.isNaN(as)) continue;
+
+    const home = ensureTeam(m.homeTeam, m.homeLogo);
+    const away = ensureTeam(m.awayTeam, m.awayLogo);
 
     home.played += 1;
     away.played += 1;
@@ -1256,26 +1518,26 @@ export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStand
 }
 
 export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
-  try {
-    const { data, error } = await supabase.from('matches').select('*');
-    if (error) {
-      console.error('[Supabase matches] Okuma hatası:', error);
-      throw new Error(error.message || 'Supabase matches verisi okunamadı.');
+  const { data, error } = await supabase.from('matches').select('*');
+  if (error) {
+    console.warn('[Supabase matches] Okuma hatası:', error);
+    if (error.code === '42501') {
+      throw new Error(
+        'Supabase "matches" tablosu için anonim okuma izni (SELECT / RLS) gerekiyor. Supabase SQL Editor üzerinden "GRANT SELECT ON public.matches TO anon;" komutunu çalıştırın.'
+      );
     }
-    if (!Array.isArray(data)) return [];
-
-    const mapped: KtffMatchItem[] = [];
-    for (const row of data) {
-      if (!row || typeof row !== 'object') continue;
-      const item = mapSupabaseRowToMatch(row as RawRow);
-      if (item) mapped.push(item);
-    }
-
-    return mapped;
-  } catch (err) {
-    console.error('[Supabase matches] Beklenmeyen okuma hatası:', err);
-    throw err;
+    throw new Error(error.message || 'Supabase matches verisi okunamadı.');
   }
+  if (!Array.isArray(data)) return [];
+
+  const mapped: KtffMatchItem[] = [];
+  for (const row of data) {
+    if (!row || typeof row !== 'object') continue;
+    const item = mapSupabaseRowToMatch(row as RawRow);
+    if (item) mapped.push(item);
+  }
+
+  return mapped;
 }
 
 export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffMatchItem | null> {
@@ -1287,7 +1549,7 @@ export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffM
       .maybeSingle();
 
     if (error) {
-      console.error(`[Supabase matches] Maç #${matchId} okuma hatası:`, error);
+      console.warn(`[Supabase matches] Maç #${matchId} okuma hatası:`, error);
       return null;
     }
     if (!data || typeof data !== 'object') {
@@ -1295,7 +1557,7 @@ export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffM
     }
     return mapSupabaseRowToMatch(data as RawRow);
   } catch (err) {
-    console.error(`[Supabase matches] Maç #${matchId} beklenmeyen hata:`, err);
+    console.warn(`[Supabase matches] Maç #${matchId} beklenmeyen hata:`, err);
     return null;
   }
 }
@@ -1345,7 +1607,7 @@ export function subscribeToMatchesRealtime(
     )
     .subscribe((status, err) => {
       if (err) {
-        console.error('[Supabase realtime matches] Kanal hatası:', status, err);
+        console.warn('[Supabase realtime matches] Kanal durumu:', status, err);
       }
     });
 

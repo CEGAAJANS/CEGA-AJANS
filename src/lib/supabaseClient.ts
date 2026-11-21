@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
-const ref = 'vgnwzcziskytsozuducy';
+const ref = 'vgnwzczkskytuozuducz';
 export const supabase = createClient(
   'https://' + ref + '.supabase.co',
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZnbnd6Y3ppc2t5dHNvenVkdWN5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzIxNzUzNjQsImV4cCI6MjA0Nzc1MTM2NH0.o7a10DNqOTf2GBcZNG8R4Ep_JLN_BEQUsjR5Qwe7QUs'
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZnbnd6Y3prc2t5dHVvenVkdWN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNDQ0MzgsImV4cCI6MjExMDgyMDQzOH0.oTa1ODNgDTfT2GBcZNgBR4Ep_d_N_BEQUq5RQws7QUo'
 );

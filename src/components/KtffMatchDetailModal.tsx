@@ -30,6 +30,7 @@ import {
   fetchMatchByIdFromSupabase,
 } from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
+import { TeamLogo } from './TeamLogo';
 
 interface KtffMatchDetailModalProps {
   match: KtffMatchItem | null;
@@ -94,14 +95,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     setError('');
   }, [match]);
 
-  // Set default tab only when opening a different match
+  // Default to Maç Olayları tab so goals and cards (events array) are immediately visible on click
   useEffect(() => {
     if (!match) return;
-    setActiveTab(
-      match.isPlayed || match.isLive || (match.events && match.events.length > 0)
-        ? 'events'
-        : 'info'
-    );
+    setActiveTab('events');
   }, [match?.id]);
 
   useEffect(() => {
@@ -190,20 +187,13 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
             {/* Home Team */}
             <div className="flex flex-col items-center text-center gap-2 min-w-0">
-              {homeLogo ? (
-                <img
-                  src={homeLogo}
-                  alt={homeTeam}
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
-                />
-              ) : (
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center">
-                  <Shield className="w-6 h-6 text-zinc-500" />
-                </div>
-              )}
+              <TeamLogo
+                src={homeLogo}
+                alt={homeTeam}
+                imgClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
+                shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center"
+                shieldClassName="w-6 h-6 text-zinc-500"
+              />
               <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {homeTeam}
               </span>
@@ -218,19 +208,30 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
             {/* Score Center */}
             <div className="flex flex-col items-center shrink-0">
-              <span
-                className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl font-mono text-lg sm:text-2xl font-bold tabular-nums whitespace-nowrap ${
-                  isHalfTime
-                    ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
-                    : isLive
-                      ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
-                      : isPlayed
-                        ? 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/40'
-                        : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-800'
-                }`}
-              >
-                {scoreDisplay}
-              </span>
+              {isPlayed || isLive ? (
+                <span
+                  className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl font-mono text-lg sm:text-2xl font-bold tabular-nums whitespace-nowrap ${
+                    isHalfTime
+                      ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
+                      : isLive
+                        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
+                        : 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/40'
+                  }`}
+                >
+                  {scoreDisplay}
+                </span>
+              ) : (
+                <div className="px-4 sm:px-5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex flex-col items-center justify-center leading-none">
+                  <span className="font-mono text-lg sm:text-2xl font-bold tabular-nums text-zinc-900 dark:text-white whitespace-nowrap">
+                    {match.time || 'vs'}
+                  </span>
+                  {(match.shortDate || match.dateLabel) && (
+                    <span className="mt-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                      {match.shortDate || match.dateLabel?.split(',')[0].trim()}
+                    </span>
+                  )}
+                </div>
+              )}
               <span className="mt-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
                 {isLive && (
                   <span
@@ -251,20 +252,13 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
             {/* Away Team */}
             <div className="flex flex-col items-center text-center gap-2 min-w-0">
-              {awayLogo ? (
-                <img
-                  src={awayLogo}
-                  alt={awayTeam}
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
-                />
-              ) : (
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center">
-                  <Shield className="w-6 h-6 text-zinc-500" />
-                </div>
-              )}
+              <TeamLogo
+                src={awayLogo}
+                alt={awayTeam}
+                imgClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
+                shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center"
+                shieldClassName="w-6 h-6 text-zinc-500"
+              />
               <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {awayTeam}
               </span>

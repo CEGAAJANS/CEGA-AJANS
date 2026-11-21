@@ -4,15 +4,13 @@ import {
   ArrowRight,
   Bell,
   BellRing,
-  ChevronDown,
-  ChevronUp,
   RefreshCw,
-  Shield,
   Trophy,
 } from 'lucide-react';
 import type { KtffLeagueOption, KtffLivePayload, KtffMatchItem } from '../types';
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
+import { TeamLogo } from './TeamLogo';
 
 interface HomeLiveScoresSectionProps {
   liveData: KtffLivePayload | null;
@@ -41,7 +39,6 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
 }) => {
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [onlyReminders, setOnlyReminders] = useState(false);
-  const [showAllMatches, setShowAllMatches] = useState(false);
   const [mobileDensity, setMobileDensity] = useState<MobileCardDensity>(() => {
     try {
       const saved = localStorage.getItem(MOBILE_DENSITY_STORAGE_KEY);
@@ -105,13 +102,11 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   const filteredToday = filterMatches(todayMatches);
   const filteredResults = filterMatches(recentResults);
 
-  // Combine upcoming and recent results; show all when a specific league or reminder filter is selected or when expanded
+  const totalAllMatchesCount =
+    liveMatches.length + todayMatches.length + recentResults.length;
+
+  // Combine upcoming and completed matches without any date/week/count restriction
   const combinedNonLive = [...filteredToday, ...filteredResults];
-  const defaultLimit =
-    leagueFilter === 'all' && !onlyReminders ? 9 : combinedNonLive.length;
-  const displayedNonLive = showAllMatches
-    ? combinedNonLive
-    : combinedNonLive.slice(0, defaultLimit);
 
   const totalReminderCount = reminderIds.size;
   const hasAnyFilteredMatches = visibleLive.length > 0 || combinedNonLive.length > 0;
@@ -132,7 +127,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               <span>Canlı Skor Merkezi</span>
             </div>
             <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-              Canlı Skorlar ve Haftanın Sonuçları
+              Canlı Skorlar ve Tüm Lig Maçları
             </h2>
           </div>
 
@@ -194,13 +189,24 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
             <button
               type="button"
               onClick={() => setLeagueFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 leagueFilter === 'all'
                   ? 'bg-red-600 text-white shadow-sm'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              Tümü
+              <span>Tümü</span>
+              {totalAllMatchesCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
+                    leagueFilter === 'all'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                  }`}
+                >
+                  {totalAllMatchesCount}
+                </span>
+              )}
             </button>
             {allLeagueOptions.map((lg) => {
               const count = matchCountByLeague.get(lg.slug) || 0;
@@ -342,48 +348,28 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               </div>
             )}
 
-            {/* Today / Upcoming + Completed Results */}
-            <div
-              className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 md:gap-4 ${
-                mobileDensity === 'mini'
-                  ? 'gap-2'
-                  : mobileDensity === 'compact'
-                    ? 'gap-2.5'
-                    : 'gap-4'
-              }`}
-            >
-              {displayedNonLive.map((m) => (
-                <MatchCard
-                  key={`${m.isPlayed ? 'res' : 'up'}-${m.leagueSlug || 'lig'}-${m.id}`}
-                  match={m}
-                  mobileDensity={mobileDensity}
-                  hasReminder={reminderIds.has(m.id)}
-                  isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
-                  onToggleReminder={onToggleReminder}
-                  onSelectMatch={onSelectMatch}
-                />
-              ))}
-            </div>
-
-            {combinedNonLive.length > defaultLimit && (
-              <div className="pt-2 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setShowAllMatches((prev) => !prev)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-500/40 bg-red-500/10 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
-                >
-                  {showAllMatches ? (
-                    <>
-                      <span>Daha Az Karşılaşma Göster</span>
-                      <ChevronUp className="w-4 h-4" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Tüm Haftanın Maçlarını Göster ({combinedNonLive.length} Maç)</span>
-                      <ChevronDown className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+            {/* Today / Upcoming + Completed Results (All matches from Supabase without truncation) */}
+            {combinedNonLive.length > 0 && (
+              <div
+                className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 md:gap-4 ${
+                  mobileDensity === 'mini'
+                    ? 'gap-2'
+                    : mobileDensity === 'compact'
+                      ? 'gap-2.5'
+                      : 'gap-4'
+                }`}
+              >
+                {combinedNonLive.map((m) => (
+                  <MatchCard
+                    key={`${m.isPlayed ? 'res' : 'up'}-${m.leagueSlug || 'lig'}-${m.id}`}
+                    match={m}
+                    mobileDensity={mobileDensity}
+                    hasReminder={reminderIds.has(m.id)}
+                    isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
+                    onToggleReminder={onToggleReminder}
+                    onSelectMatch={onSelectMatch}
+                  />
+                ))}
               </div>
             )}
 
@@ -428,7 +414,9 @@ const MatchCard: React.FC<{
   onToggleReminder,
   onSelectMatch,
 }) => {
-  const shortDate = match.dateLabel ? match.dateLabel.split(',')[0].trim() : '';
+  const shortDate =
+    match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
+  const fullShortDate = match.dateLabel ? match.dateLabel.split(',')[0].trim() : shortDate;
 
   const cardPadding =
     mobileDensity === 'mini'
@@ -533,7 +521,7 @@ const MatchCard: React.FC<{
                   ? `CANLI · ${match.minute || 'Oynanıyor'}`
                   : match.isPlayed
                     ? 'MS'
-                    : match.time}
+                    : match.status || 'Programda'}
             </span>
 
             {mobileDensity === 'mini' && !match.isPlayed && (
@@ -582,36 +570,55 @@ const MatchCard: React.FC<{
                   : 'gap-2.5'
             }`}
           >
-            {match.homeLogo ? (
-              <img
-                src={match.homeLogo}
-                alt={match.homeTeam}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0`}
-              />
-            ) : (
-              <Shield className={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-500 shrink-0`} />
-            )}
+            <TeamLogo
+              src={match.homeLogo}
+              alt={match.homeTeam}
+              imgClassName={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0`}
+              shieldClassName={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-500 shrink-0`}
+            />
             <span className={`font-bold text-zinc-950 dark:text-white break-words ${teamNameSize}`}>
               {match.homeTeam}
             </span>
           </div>
 
-          <span
-            className={`font-mono font-extrabold tabular-nums whitespace-nowrap ${scoreBoxSize} ${
-              match.isLive
-                ? 'bg-red-600 text-white border border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
-                : match.isPlayed
-                  ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/45'
-                  : 'bg-zinc-100 dark:bg-[#23252F] text-zinc-950 dark:text-white border border-zinc-200 dark:border-zinc-600/80 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-            }`}
-          >
-            {match.isPlayed || match.isLive
-              ? `${match.homeScore} - ${match.awayScore}`
-              : match.time}
-          </span>
+          {match.isPlayed || match.isLive ? (
+            <span
+              className={`font-mono font-extrabold tabular-nums whitespace-nowrap ${scoreBoxSize} ${
+                match.isLive
+                  ? 'bg-red-600 text-white border border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
+                  : 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/45'
+              }`}
+            >
+              {`${match.homeScore} - ${match.awayScore}`}
+            </span>
+          ) : (
+            <div
+              className={`flex flex-col items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252F] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-center leading-none ${
+                mobileDensity === 'mini'
+                  ? 'px-2 py-1 md:px-3 md:py-1.5'
+                  : mobileDensity === 'compact'
+                    ? 'px-2.5 py-1 md:px-3.5 md:py-1.5'
+                    : 'px-3.5 py-1.5'
+              }`}
+            >
+              <span
+                className={`font-mono font-extrabold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap ${
+                  mobileDensity === 'mini'
+                    ? 'text-[11px] md:text-sm'
+                    : mobileDensity === 'compact'
+                      ? 'text-xs md:text-sm'
+                      : 'text-sm sm:text-base'
+                }`}
+              >
+                {match.time}
+              </span>
+              {shortDate && (
+                <span className="mt-0.5 text-[9.5px] sm:text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                  {shortDate}
+                </span>
+              )}
+            </div>
+          )}
 
           <div
             className={`flex items-center justify-end min-w-0 ${
@@ -627,18 +634,12 @@ const MatchCard: React.FC<{
             >
               {match.awayTeam}
             </span>
-            {match.awayLogo ? (
-              <img
-                src={match.awayLogo}
-                alt={match.awayTeam}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0`}
-              />
-            ) : (
-              <Shield className={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-500 shrink-0`} />
-            )}
+            <TeamLogo
+              src={match.awayLogo}
+              alt={match.awayTeam}
+              imgClassName={`${logoSize} rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0`}
+              shieldClassName={`${fallbackLogoSize} text-zinc-400 dark:text-zinc-500 shrink-0`}
+            />
           </div>
         </div>
 
@@ -729,7 +730,7 @@ const MatchCard: React.FC<{
         }`}
       >
         <span className="text-zinc-500 dark:text-zinc-300/80 truncate">
-          {shortDate ? `${shortDate} · ` : ''}Detaylar için dokunun
+          {fullShortDate ? `${fullShortDate} · ` : ''}Detaylar için dokunun
         </span>
         {!match.isPlayed ? (
           <button

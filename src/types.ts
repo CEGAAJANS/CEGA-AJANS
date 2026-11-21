@@ -145,6 +145,7 @@ export interface KtffMatchItem {
   leagueName?: string;
   leagueSlug?: string;
   dateLabel?: string;
+  shortDate?: string;
   time: string;
   minute?: string;
   status?: string;

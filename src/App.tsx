@@ -627,7 +627,6 @@ export default function App() {
       setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
     } catch (err) {
-      console.error('[Supabase matches] Canlı skor okuma hatası:', err);
       setKtffLiveError(
         err instanceof Error
           ? err.message

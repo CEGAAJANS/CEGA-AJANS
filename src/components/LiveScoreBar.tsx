@@ -4,7 +4,6 @@ import {
   BellRing,
   ChevronRight,
   RefreshCw,
-  Shield,
   Volume2,
   X,
 } from 'lucide-react';
@@ -13,6 +12,7 @@ import {
   isMatchWithinMinutesOfStarting,
   isReminderWithinMinutesOfStarting,
 } from '../utils/matchReminders';
+import { TeamLogo } from './TeamLogo';
 
 interface LiveScoreBarProps {
   liveData: KtffLivePayload | null;
@@ -644,13 +644,16 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                   >
                     {halfItems.map(({ match, repIdx }) => {
                       const hasReminder = reminders.some((r) => r.matchId === match.id);
+                      const shortDateLabel =
+                        match.shortDate ||
+                        (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
                       const statusText = match.isHalfTime
                         ? 'DEVRE ARASI'
                         : match.isLive
                           ? match.minute || 'CANLI'
                           : match.isPlayed
                             ? 'MS'
-                            : match.time || 'PROGRAM';
+                            : match.status || 'PROGRAMDA';
 
                       return (
                         <div
@@ -707,59 +710,54 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                             {/* Home Team */}
                             <div className="flex items-center gap-2 min-w-0">
-                              {match.homeLogo ? (
-                                <img
-                                  src={match.homeLogo}
-                                  alt={match.homeTeam}
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
-                                  className="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
-                                />
-                              ) : (
-                                <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
-                                  <Shield className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
-                                </div>
-                              )}
+                              <TeamLogo
+                                src={match.homeLogo}
+                                alt={match.homeTeam}
+                                imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
+                                shieldWrapperClassName="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"
+                              />
                               <span className="text-xs font-bold text-zinc-950 dark:text-white leading-snug line-clamp-2 text-left">
                                 {match.homeTeam}
                               </span>
                             </div>
 
-                            {/* Score / Time Box */}
-                            <span
-                              className={`px-3 py-1.5 rounded-xl font-mono text-base font-extrabold tabular-nums whitespace-nowrap border ${
-                                match.isLive
-                                  ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
-                                  : match.isPlayed
-                                    ? 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border-red-300 dark:border-red-500/40'
-                                    : 'bg-zinc-100 dark:bg-[#121216] text-zinc-950 dark:text-white border-zinc-200 dark:border-zinc-800'
-                              }`}
-                            >
-                              {match.isPlayed || match.isLive
-                                ? `${match.homeScore} - ${match.awayScore}`
-                                : match.time || 'vs'}
-                            </span>
+                            {/* Score / Time Badge */}
+                            {match.isPlayed || match.isLive ? (
+                              <span
+                                className={`px-3 py-1.5 rounded-xl font-mono text-base font-extrabold tabular-nums whitespace-nowrap border ${
+                                  match.isLive
+                                    ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
+                                    : 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border-red-300 dark:border-red-500/40'
+                                }`}
+                              >
+                                {`${match.homeScore} - ${match.awayScore}`}
+                              </span>
+                            ) : (
+                              <div className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] flex flex-col items-center justify-center leading-none">
+                                <span className="font-mono text-sm font-extrabold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap">
+                                  {match.time}
+                                </span>
+                                {shortDateLabel && (
+                                  <span className="mt-0.5 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                                    {shortDateLabel}
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
                             {/* Away Team */}
                             <div className="flex items-center justify-end gap-2 min-w-0">
                               <span className="text-xs font-bold text-zinc-950 dark:text-white leading-snug line-clamp-2 text-right">
                                 {match.awayTeam}
                               </span>
-                              {match.awayLogo ? (
-                                <img
-                                  src={match.awayLogo}
-                                  alt={match.awayTeam}
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
-                                  className="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
-                                />
-                              ) : (
-                                <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
-                                  <Shield className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
-                                </div>
-                              )}
+                              <TeamLogo
+                                src={match.awayLogo}
+                                alt={match.awayTeam}
+                                imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
+                                shieldWrapperClassName="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500"
+                              />
                             </div>
                           </div>
 
@@ -875,38 +873,43 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                         onClick={() => onSelectMatch(match)}
                         className="inline-flex items-center gap-2.5 py-1 text-zinc-800 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0 cursor-pointer group"
                       >
-                        <span
-                          className={`text-xs font-mono tabular-nums ${
-                            match.isHalfTime
-                              ? 'text-amber-600 dark:text-amber-400 font-bold'
+                        {match.isHalfTime || match.isLive || match.isPlayed ? (
+                          <span
+                            className={`text-xs font-mono tabular-nums ${
+                              match.isHalfTime
+                                ? 'text-amber-600 dark:text-amber-400 font-bold'
+                                : match.isLive
+                                  ? 'text-red-600 dark:text-red-400 font-bold'
+                                  : 'text-zinc-500 dark:text-zinc-400'
+                            }`}
+                          >
+                            {match.isHalfTime
+                              ? 'İY'
                               : match.isLive
-                                ? 'text-red-600 dark:text-red-400 font-bold'
-                                : 'text-zinc-500 dark:text-zinc-400'
-                          }`}
-                        >
-                          {match.isHalfTime
-                            ? 'İY'
-                            : match.isLive
-                              ? match.minute || 'CANLI'
-                              : match.isPlayed
-                                ? 'MS'
-                                : match.time}
-                        </span>
+                                ? match.minute || 'CANLI'
+                                : 'MS'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex flex-col items-center leading-tight px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800/90 border border-zinc-300/70 dark:border-zinc-700/80">
+                            <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-900 dark:text-white">
+                              {match.time}
+                            </span>
+                            {match.shortDate && (
+                              <span className="text-[9px] font-semibold text-zinc-500 dark:text-zinc-400">
+                                {match.shortDate}
+                              </span>
+                            )}
+                          </span>
+                        )}
 
                         {/* Home Team Logo + Name */}
                         <span className="inline-flex items-center gap-1.5">
-                          {match.homeLogo ? (
-                            <img
-                              src={match.homeLogo}
-                              alt={match.homeTeam}
-                              loading="lazy"
-                              decoding="async"
-                              referrerPolicy="no-referrer"
-                              className="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                            />
-                          ) : (
-                            <Shield className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
-                          )}
+                          <TeamLogo
+                            src={match.homeLogo}
+                            alt={match.homeTeam}
+                            imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                            shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
+                          />
                           <span className="font-semibold text-[13px] text-zinc-900 dark:text-zinc-100 group-hover:text-zinc-950 dark:group-hover:text-white">
                             {match.homeTeam}
                           </span>
@@ -932,18 +935,12 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                           <span className="font-semibold text-[13px] text-zinc-900 dark:text-zinc-100 group-hover:text-zinc-950 dark:group-hover:text-white">
                             {match.awayTeam}
                           </span>
-                          {match.awayLogo ? (
-                            <img
-                              src={match.awayLogo}
-                              alt={match.awayTeam}
-                              loading="lazy"
-                              decoding="async"
-                              referrerPolicy="no-referrer"
-                              className="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                            />
-                          ) : (
-                            <Shield className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
-                          )}
+                          <TeamLogo
+                            src={match.awayLogo}
+                            alt={match.awayTeam}
+                            imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                            shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
+                          />
                         </span>
 
                         <span className="text-zinc-300 dark:text-zinc-700 pl-2" aria-hidden="true">

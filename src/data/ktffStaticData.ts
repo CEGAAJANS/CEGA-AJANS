@@ -23,6 +23,11 @@ export const KTFF_LEAGUES: KtffLeagueOption[] = [
     shortName: 'BTM Beyaz',
   },
   { slug: 'u17-elit-lig-245', name: 'Digiturk Kıbrıs U17 Elit Lig', shortName: 'U17 Elit' },
+  {
+    slug: 'u17-bolgesel-lig-246',
+    name: 'Digiturk Kıbrıs U17 Bölgesel Lig',
+    shortName: 'U17 Bölgesel',
+  },
 ];
 
 export const ALBUM_LEAGUE_CATEGORIES: string[] = KTFF_LEAGUES.map((league) => league.name);
