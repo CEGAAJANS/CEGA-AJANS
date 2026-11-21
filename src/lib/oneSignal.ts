@@ -1,94 +1,282 @@
 import OneSignal from 'react-onesignal';
 
-export const ONESIGNAL_APP_ID =
-  (import.meta.env.VITE_ONESIGNAL_APP_ID as string | undefined)?.trim() ||
-  '9108ee79-51c5-4806-831e-60f495242655';
-
+export const ONESIGNAL_APP_ID = '9108ee79-51c5-4806-831e-60f495242655';
 export const ONESIGNAL_SAFARI_WEB_ID =
-  (import.meta.env.VITE_ONESIGNAL_SAFARI_WEB_ID as string | undefined)?.trim() ||
   'web.onesignal.auto.062df339-1bd4-46c8-a38c-e44e38d5b29c';
+export const ONESIGNAL_SERVICE_WORKER_PATH = 'OneSignalSDKWorker.js';
+
+interface OneSignalLike {
+  init?: (options: Record<string, unknown>) => Promise<void>;
+  Notifications?: {
+    permission?: boolean;
+    requestPermission?: () => Promise<void>;
+  };
+  User?: {
+    addTag?: (key: string, value: string) => void | Promise<void>;
+    removeTag?: (key: string) => void | Promise<void>;
+    PushSubscription?: {
+      optedIn?: boolean;
+      optIn?: () => Promise<void>;
+    };
+  };
+}
+
+declare global {
+  interface Window {
+    __cegaOneSignalReady?: boolean;
+  }
+}
 
 let initPromise: Promise<boolean> | null = null;
 let isInitialized = false;
 
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(fallback);
+      }
+    }, ms);
+
+    promise
+      .then((value) => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(value);
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(fallback);
+        }
+      });
+  });
+}
+
+function getActiveOneSignalSdk(): OneSignalLike | null {
+  if (typeof window === 'undefined') return null;
+  const winSdk = (window as unknown as { OneSignal?: OneSignalLike }).OneSignal;
+  if (winSdk && typeof winSdk === 'object') {
+    return winSdk;
+  }
+  return OneSignal as unknown as OneSignalLike;
+}
+
 export async function initOneSignal(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  if (isInitialized) return true;
+  if (isInitialized || window.__cegaOneSignalReady) {
+    isInitialized = true;
+    return true;
+  }
   if (initPromise) return initPromise;
 
-  initPromise = (async () => {
-    try {
-      await OneSignal.init({
-        appId: ONESIGNAL_APP_ID,
-        safari_web_id: ONESIGNAL_SAFARI_WEB_ID,
-        allowLocalhostAsSecureOrigin: true,
-        serviceWorkerPath: 'OneSignalSDKWorker.js',
-      });
-      isInitialized = true;
-      return true;
-    } catch (err) {
-      // OneSignal throws if already initialized (e.g. React StrictMode) or on unsupported origins
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.toLowerCase().includes('already initialized')) {
-        isInitialized = true;
-        return true;
+  initPromise = withTimeout(
+    (async () => {
+      // If index.html already queued OneSignalDeferred, wait briefly for it to complete
+      const deferredQueue = (
+        window as unknown as {
+          OneSignalDeferred?: Array<(os: OneSignalLike) => void | Promise<void>>;
+        }
+      ).OneSignalDeferred;
+
+      if (Array.isArray(deferredQueue)) {
+        const deferredReady = await withTimeout(
+          new Promise<boolean>((resolve) => {
+            try {
+              deferredQueue.push(async (os) => {
+                if (window.__cegaOneSignalReady) {
+                  resolve(true);
+                  return;
+                }
+                try {
+                  if (os.init) {
+                    await os.init({
+                      appId: ONESIGNAL_APP_ID,
+                      safari_web_id: ONESIGNAL_SAFARI_WEB_ID,
+                      serviceWorkerPath: ONESIGNAL_SERVICE_WORKER_PATH,
+                      allowLocalhostAsSecureOrigin: true,
+                    });
+                  }
+                  window.__cegaOneSignalReady = true;
+                  resolve(true);
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : String(err || '');
+                  if (msg.toLowerCase().includes('already initialized')) {
+                    window.__cegaOneSignalReady = true;
+                    resolve(true);
+                  } else {
+                    resolve(false);
+                  }
+                }
+              });
+            } catch {
+              resolve(false);
+            }
+          }),
+          2500,
+          false
+        );
+
+        if (deferredReady) {
+          isInitialized = true;
+          return true;
+        }
       }
-      console.warn('[OneSignal] Initialization skipped or failed:', err);
-      initPromise = null;
-      return false;
-    }
-  })();
+
+      // Fallback to react-onesignal init with exact fixed credentials
+      try {
+        await OneSignal.init({
+          appId: ONESIGNAL_APP_ID,
+          safari_web_id: ONESIGNAL_SAFARI_WEB_ID,
+          serviceWorkerPath: ONESIGNAL_SERVICE_WORKER_PATH,
+          allowLocalhostAsSecureOrigin: true,
+        });
+        isInitialized = true;
+        window.__cegaOneSignalReady = true;
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err || '');
+        if (msg.toLowerCase().includes('already initialized')) {
+          isInitialized = true;
+          window.__cegaOneSignalReady = true;
+          return true;
+        }
+        console.warn('[OneSignal] Başlatma atlandı veya SDK yüklenemedi:', err);
+        initPromise = null;
+        return false;
+      }
+    })(),
+    3500,
+    false
+  );
 
   return initPromise;
 }
 
-export async function subscribeToMatchPush(
-  matchId: string
-): Promise<{ ok: boolean; permissionGranted: boolean; tagKey: string }> {
-  const tagKey = `match_${matchId}`;
+/**
+ * Triggers native Notification.requestPermission() synchronously inside the user gesture
+ * AND requests OneSignal.Notifications.requestPermission() when available.
+ */
+export function requestNotificationPermissionNow(): Promise<{
+  permission: NotificationPermission | 'unsupported';
+  granted: boolean;
+}> {
   if (typeof window === 'undefined') {
-    return { ok: false, permissionGranted: false, tagKey };
+    return Promise.resolve({ permission: 'unsupported', granted: false });
   }
 
-  let permissionGranted = false;
+  // 1. Trigger native browser Notification.requestPermission() SYNCHRONOUSLY inside click gesture
+  let nativePromise: Promise<NotificationPermission | 'unsupported'>;
+  if (typeof Notification === 'undefined') {
+    nativePromise = Promise.resolve('unsupported');
+  } else if (Notification.permission === 'granted') {
+    nativePromise = Promise.resolve('granted');
+  } else if (Notification.permission === 'denied') {
+    nativePromise = Promise.resolve('denied');
+  } else {
+    try {
+      nativePromise = Promise.resolve(Notification.requestPermission()).catch(
+        () => Notification.permission
+      );
+    } catch {
+      nativePromise = Promise.resolve(Notification.permission);
+    }
+  }
+
+  // 2. Also request via OneSignal SDK without blocking or throwing if SDK is unavailable
+  return (async () => {
+    const nativeStatus = await withTimeout(nativePromise, 15_000, 'default' as NotificationPermission);
+    let granted = nativeStatus === 'granted';
+
+    try {
+      const ready = await initOneSignal();
+      const sdk = getActiveOneSignalSdk();
+      if (ready && sdk?.Notifications) {
+        if (!sdk.Notifications.permission && sdk.Notifications.requestPermission) {
+          await withTimeout(
+            Promise.resolve(sdk.Notifications.requestPermission()),
+            4000,
+            undefined
+          );
+        }
+        if (sdk.Notifications.permission) {
+          granted = true;
+        }
+        if (granted && sdk.User?.PushSubscription && !sdk.User.PushSubscription.optedIn) {
+          await withTimeout(
+            Promise.resolve(sdk.User.PushSubscription.optIn?.()),
+            2500,
+            undefined
+          );
+        }
+      }
+    } catch {
+      // OneSignal unavailable; browser notification permission already handled
+    }
+
+    const finalPermission: NotificationPermission | 'unsupported' =
+      granted
+        ? 'granted'
+        : typeof Notification !== 'undefined'
+          ? Notification.permission
+          : nativeStatus;
+
+    return { permission: finalPermission, granted };
+  })();
+}
+
+export async function subscribeToMatchPush(matchId: string): Promise<{
+  ok: boolean;
+  permissionGranted: boolean;
+  permission: NotificationPermission | 'unsupported';
+  oneSignalTagged: boolean;
+  tagKey: string;
+}> {
+  const tagKey = `match_${matchId}`;
+  if (typeof window === 'undefined') {
+    return {
+      ok: false,
+      permissionGranted: false,
+      permission: 'unsupported',
+      oneSignalTagged: false,
+      tagKey,
+    };
+  }
+
+  // Request browser + OneSignal notification permissions immediately inside the click gesture
+  const permResult = await requestNotificationPermissionNow();
+  let oneSignalTagged = false;
 
   try {
     const ready = await initOneSignal();
+    const sdk = getActiveOneSignalSdk();
 
-    if (ready) {
-      try {
-        if (!OneSignal.Notifications.permission) {
-          await OneSignal.Notifications.requestPermission();
-        }
-        permissionGranted = Boolean(OneSignal.Notifications.permission);
-      } catch {
-        // Fallback to native Notification API if OneSignal prompt is blocked
-        if (typeof Notification !== 'undefined') {
-          const result = await Notification.requestPermission();
-          permissionGranted = result === 'granted';
-        }
-      }
-
-      try {
-        if (permissionGranted && !OneSignal.User.PushSubscription.optedIn) {
-          await OneSignal.User.PushSubscription.optIn();
-        }
-      } catch {
-        // Ignore push opt-in errors on unsupported browsers
-      }
-
-      try {
-        OneSignal.User.addTag(tagKey, 'true');
-        return { ok: true, permissionGranted, tagKey };
-      } catch (tagErr) {
-        console.warn('[OneSignal] Failed to assign match tag:', tagErr);
+    if (ready && sdk?.User?.addTag) {
+      if (permResult.granted) {
+        await withTimeout(
+          Promise.resolve(sdk.User.addTag(tagKey, 'true')),
+          2500,
+          undefined
+        );
+        oneSignalTagged = true;
       }
     }
   } catch (err) {
-    console.warn('[OneSignal] Push subscription error:', err);
+    console.warn('[OneSignal] Maç etiketi eklenemedi:', err);
   }
 
-  return { ok: false, permissionGranted, tagKey };
+  return {
+    ok: permResult.granted || oneSignalTagged,
+    permissionGranted: permResult.granted,
+    permission: permResult.permission,
+    oneSignalTagged,
+    tagKey,
+  };
 }
 
 export async function unsubscribeFromMatchPush(matchId: string): Promise<void> {
@@ -97,9 +285,23 @@ export async function unsubscribeFromMatchPush(matchId: string): Promise<void> {
 
   try {
     const ready = await initOneSignal();
-    if (!ready) return;
-    OneSignal.User.removeTag(tagKey);
+    const sdk = getActiveOneSignalSdk();
+    if (!ready || !sdk?.User) return;
+
+    if (sdk.User.removeTag) {
+      await withTimeout(Promise.resolve(sdk.User.removeTag(tagKey)), 2500, undefined);
+    } else if (sdk.User.addTag) {
+      await withTimeout(Promise.resolve(sdk.User.addTag(tagKey, 'false')), 2500, undefined);
+    }
   } catch (err) {
-    console.warn('[OneSignal] Failed to remove match tag:', err);
+    // Fallback to setting tag to "false" if removeTag failed
+    try {
+      const sdk = getActiveOneSignalSdk();
+      if (sdk?.User?.addTag) {
+        await withTimeout(Promise.resolve(sdk.User.addTag(tagKey, 'false')), 2000, undefined);
+      }
+    } catch {
+      console.warn('[OneSignal] Maç etiketi kaldırılamadı:', err);
+    }
   }
 }

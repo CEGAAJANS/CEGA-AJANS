@@ -755,7 +755,7 @@ const MatchCard: React.FC<{
                 <BellRing
                   className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
                 />
-                <span>Bildirim Aktif</span>
+                <span>✓ Hatırlatıcı Açık</span>
               </>
             ) : (
               <>

@@ -13,6 +13,7 @@ import {
   isReminderWithinMinutesOfStarting,
 } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
+import { requestNotificationPermissionNow } from '../lib/oneSignal';
 
 interface LiveScoreBarProps {
   liveData: KtffLivePayload | null;
@@ -118,21 +119,23 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   );
 
   const handleToggleReminderMenu = () => {
-    setReminderMenuOpen((prev) => {
-      const next = !prev;
-      if (next && activeReminders.length > 0) {
-        const nextSeen = Array.from(
-          new Set([...seenReminderIds, ...activeReminders.map((r) => r.matchId)])
-        );
-        setSeenReminderIds(nextSeen);
-        try {
-          sessionStorage.setItem('cegaajans_seen_reminder_ids', JSON.stringify(nextSeen));
-        } catch {
-          // Ignore storage error
-        }
+    const next = !reminderMenuOpen;
+    if (next) {
+      // Trigger browser + OneSignal notification permission synchronously inside the click gesture
+      void requestNotificationPermissionNow();
+    }
+    setReminderMenuOpen(next);
+    if (next && activeReminders.length > 0) {
+      const nextSeen = Array.from(
+        new Set([...seenReminderIds, ...activeReminders.map((r) => r.matchId)])
+      );
+      setSeenReminderIds(nextSeen);
+      try {
+        sessionStorage.setItem('cegaajans_seen_reminder_ids', JSON.stringify(nextSeen));
+      } catch {
+        // Ignore storage error
       }
-      return next;
-    });
+    }
   };
 
   // Always combine liveMatches FIRST, then upcoming todayMatches, then newest recentResults so no match ever disappears when it starts live
@@ -462,14 +465,17 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onToggleReminder(m, 15)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleReminder(m, 15);
+                  }}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
-                      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40'
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                       : 'bg-red-600 text-white hover:bg-red-500'
                   }`}
                 >
-                  {active ? 'Takip Aktif ✓' : 'Bildirim Al'}
+                  {active ? '✓ Hatırlatıcı Açık' : 'Hatırlat'}
                 </button>
               </div>
             );
@@ -789,7 +795,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                                           : ''
                                       }`}
                                     />
-                                    <span>Bildirim Aktif</span>
+                                    <span>✓ Hatırlatıcı Açık</span>
                                   </>
                                 ) : (
                                   <>

@@ -550,11 +550,14 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => onToggleReminder(match, minutesBefore)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleReminder(match, minutesBefore);
+                  }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     hasReminder
-                      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/25 dark:hover:bg-emerald-500/30'
-                      : 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-accent border border-accent/60 hover:bg-accent hover:text-accent-fg'
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                      : 'bg-red-600 text-white hover:bg-red-500'
                   }`}
                 >
                   {hasReminder ? (
@@ -564,7 +567,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                           isMatchWithinMinutesOfStarting(match, 30) ? 'animate-reminder-pulse' : ''
                         }`}
                       />
-                      <span>Bildirim Aktif (Kaldır)</span>
+                      <span>✓ Hatırlatıcı Açık</span>
                     </>
                   ) : (
                     <>

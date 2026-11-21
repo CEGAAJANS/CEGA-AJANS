@@ -302,16 +302,18 @@ export default function App() {
     async (match: KtffMatchItem, minutesBefore = 15) => {
       const exists = matchReminders.some((r) => r.matchId === match.id);
       if (exists) {
-        setMatchReminders((prev) => prev.filter((r) => r.matchId !== match.id));
+        setMatchReminders((prev) => {
+          const next = prev.filter((r) => r.matchId !== match.id);
+          saveMatchReminders(next);
+          return next;
+        });
         void unsubscribeFromMatchPush(match.id);
-        showToast(`${match.homeTeam} - ${match.awayTeam} bildirimi kaldırıldı.`);
+        showToast(`${match.homeTeam} - ${match.awayTeam} hatırlatıcısı kapatıldı.`);
         return;
       }
 
+      // Immediately request browser Notification + OneSignal permission inside the click gesture
       const pushResult = await subscribeToMatchPush(match.id);
-      if (!pushResult.permissionGranted) {
-        await requestBrowserNotificationPermission();
-      }
       const kickoffAt = parseTurkishMatchDateTime(match.dateLabel, match.time);
       const nextReminder: MatchReminder = {
         matchId: match.id,
@@ -332,13 +334,32 @@ export default function App() {
         createdAt: new Date().toISOString(),
       };
 
-      setMatchReminders((prev) => [...prev, nextReminder]);
+      setMatchReminders((prev) => {
+        if (prev.some((r) => r.matchId === match.id)) return prev;
+        const next = [...prev, nextReminder];
+        saveMatchReminders(next);
+        return next;
+      });
+
+      if (pushResult.permissionGranted) {
+        showToast(
+          `✓ Hatırlatıcı açık: ${match.homeTeam} - ${match.awayTeam} için anlık bildirimler aktif edildi.`
+        );
+      } else if (pushResult.permission === 'denied') {
+        showToast(
+          `✓ Hatırlatıcı kaydedildi (tarayıcı bildirim izni kapalı; uygulama içi uyarılar aktif).`
+        );
+      } else {
+        showToast(
+          `✓ Hatırlatıcı açık: ${match.homeTeam} - ${match.awayTeam} takip listenize eklendi.`
+        );
+      }
 
       pushMatchAlert(
         {
           matchId: match.id,
           type: 'reminder',
-          title: match.isLive ? 'Canlı Maç Bildirimi Açıldı' : 'Maç Hatırlatıcısı Kuruldu',
+          title: match.isLive ? 'Canlı Maç Bildirimi Açıldı' : 'Maç Hatırlatıcısı Açıldı',
           body: `${match.homeTeam} - ${match.awayTeam} (${match.time}) için anlık gol, kart ve skor bildirimleri aktif edildi.`,
           homeTeam: match.homeTeam,
           awayTeam: match.awayTeam,

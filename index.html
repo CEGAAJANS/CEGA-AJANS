@@ -35,6 +35,26 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+    <script>
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      window.OneSignalDeferred.push(async function (OneSignal) {
+        try {
+          await OneSignal.init({
+            appId: '9108ee79-51c5-4806-831e-60f495242655',
+            safari_web_id: 'web.onesignal.auto.062df339-1bd4-46c8-a38c-e44e38d5b29c',
+            serviceWorkerPath: 'OneSignalSDKWorker.js',
+            allowLocalhostAsSecureOrigin: true,
+          });
+          window.__cegaOneSignalReady = true;
+        } catch (err) {
+          var msg = err && err.message ? String(err.message) : String(err || '');
+          if (msg.toLowerCase().indexOf('already initialized') !== -1) {
+            window.__cegaOneSignalReady = true;
+          }
+        }
+      });
+    </script>
   </head>
   <body class="bg-[#F4F4F5] dark:bg-[#050505] text-[#09090B] dark:text-[#F4F4F5] antialiased selection:bg-accent selection:text-accent-fg">
     <div id="root"></div>
