@@ -21,6 +21,8 @@ export interface PhotoExif {
 export interface PhotoItem {
   id: string;
   albumId: string;
+  seqNum?: number;
+  code?: string;
   photoNumber?: string;
   title: string;
   filename: string;
@@ -28,6 +30,7 @@ export interface PhotoItem {
   previewUrl: string;
   originalUrl: string;
   isSeedAsset?: boolean;
+  isSupabase?: boolean;
   width: number;
   height: number;
   fileSizeLabel: string;
@@ -48,8 +51,12 @@ export interface Album {
   coverUrl: string;
   homeTeam?: string;
   awayTeam?: string;
+  homeLogo?: string;
+  awayLogo?: string;
   homeScore?: string;
   awayScore?: string;
+  photoCount?: number;
+  pricePerPhoto?: number;
   bundlePrice: number;
   defaultPhotoPrice: number;
   visibility: 'public' | 'pin';
@@ -57,6 +64,7 @@ export interface Album {
   watermarkConfig: WatermarkConfig;
   shareCount: number;
   createdAt: string;
+  isSupabase?: boolean;
 }
 
 export type LicenseType = 'web' | 'commercial' | 'album_bundle';
@@ -117,6 +125,7 @@ export interface NewsArticle {
   shareCount: number;
   albumId?: string;
   isSeedAsset?: boolean;
+  isSupabase?: boolean;
 }
 
 export interface KtffLeagueOption {
@@ -165,6 +174,7 @@ export interface KtffMatchItem {
   stadium?: string;
   city?: string;
   events?: KtffMatchTimelineEvent[];
+  referees?: KtffMatchOfficial[];
   officials?: KtffMatchOfficial[];
   lineups?: {
     home: KtffTeamLineup;

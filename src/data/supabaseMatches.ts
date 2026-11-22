@@ -1024,21 +1024,152 @@ function parseEventsFromRow(
   return finalizeEvents(events);
 }
 
+const DEFAULT_OFFICIAL_ROLES = [
+  'Hakem',
+  '1. Yardımcı Hakem',
+  '2. Yardımcı Hakem',
+  '4. Hakem',
+  'Gözlemci',
+  'Saha Komiseri',
+];
+
+const OFFICIAL_KEY_LABELS: Record<string, string> = {
+  referee: 'Hakem',
+  main_referee: 'Hakem',
+  mainreferee: 'Hakem',
+  orta_hakem: 'Hakem',
+  hakem: 'Hakem',
+  assistant1: '1. Yardımcı Hakem',
+  assistant_1: '1. Yardımcı Hakem',
+  first_assistant: '1. Yardımcı Hakem',
+  yardimci1: '1. Yardımcı Hakem',
+  yardimci_1: '1. Yardımcı Hakem',
+  assistant2: '2. Yardımcı Hakem',
+  assistant_2: '2. Yardımcı Hakem',
+  second_assistant: '2. Yardımcı Hakem',
+  yardimci2: '2. Yardımcı Hakem',
+  yardimci_2: '2. Yardımcı Hakem',
+  fourth: '4. Hakem',
+  fourth_official: '4. Hakem',
+  fourthofficial: '4. Hakem',
+  fourth_referee: '4. Hakem',
+  dorduncu_hakem: '4. Hakem',
+  observer: 'Gözlemci',
+  gozlemci: 'Gözlemci',
+  delegate: 'Temsilci',
+  temsilci: 'Temsilci',
+  commissioner: 'Saha Komiseri',
+  saha_komiseri: 'Saha Komiseri',
+};
+
+function parseOfficialString(text: string, index: number): KtffMatchOfficial | null {
+  const cleaned = text.trim();
+  if (!cleaned) return null;
+
+  // Handle "Hakem: Ali Yılmaz" or "1. Yardımcı Hakem - Mehmet Kaya"
+  const colonMatch = cleaned.match(/^([^:–—-]{2,36})\s*[:–—-]\s*(.+)$/);
+  if (colonMatch) {
+    const candidateRole = colonMatch[1].trim();
+    const candidateName = colonMatch[2].trim();
+    const roleNorm = normalizeText(candidateRole);
+    if (
+      candidateName &&
+      (roleNorm.includes('hakem') ||
+        roleNorm.includes('yardimci') ||
+        roleNorm.includes('gozlemci') ||
+        roleNorm.includes('temsilci') ||
+        roleNorm.includes('komiser') ||
+        roleNorm.includes('referee') ||
+        roleNorm.includes('assistant') ||
+        roleNorm.includes('fourth') ||
+        roleNorm.includes('observer'))
+    ) {
+      return { role: candidateRole, name: candidateName };
+    }
+  }
+
+  // Handle "Ali Yılmaz (1. Yardımcı Hakem)"
+  const parenMatch = cleaned.match(/^(.+?)\s*\(([^()]{2,36})\)\s*$/);
+  if (parenMatch) {
+    return {
+      role: parenMatch[2].trim(),
+      name: parenMatch[1].trim(),
+    };
+  }
+
+  return {
+    role: DEFAULT_OFFICIAL_ROLES[index] || 'Görevli',
+    name: cleaned,
+  };
+}
+
 function parseOfficials(row: RawRow): KtffMatchOfficial[] | undefined {
-  const raw = parseJsonValue(row.officials ?? row.referees ?? row.hakemler);
+  const raw = parseJsonValue(row.referees ?? row.officials ?? row.hakemler);
+  const list: KtffMatchOfficial[] = [];
+
   if (Array.isArray(raw)) {
-    const list: KtffMatchOfficial[] = [];
-    for (const item of raw) {
-      if (typeof item === 'string' && item.trim()) {
-        list.push({ role: 'Hakem', name: item.trim() });
+    raw.forEach((item, idx) => {
+      if (typeof item === 'string') {
+        const parsed = parseOfficialString(item, idx);
+        if (parsed) list.push(parsed);
       } else if (item && typeof item === 'object') {
         const obj = item as RawRow;
-        const name = readString(obj, ['name', 'full_name', 'ad']);
-        const role = readString(obj, ['role', 'title', 'gorev']) || 'Hakem';
+        const name = readString(obj, [
+          'name',
+          'full_name',
+          'fullName',
+          'ad_soyad',
+          'adSoyad',
+          'ad',
+          'isim',
+          'hakem',
+          'referee',
+          'person',
+          'value',
+        ]);
+        const role =
+          readString(obj, ['role', 'title', 'gorev', 'gorevi', 'unvan', 'position', 'type', 'label']) ||
+          DEFAULT_OFFICIAL_ROLES[idx] ||
+          'Hakem';
         if (name) list.push({ role, name });
+      }
+    });
+    return list.length > 0 ? list : undefined;
+  }
+
+  if (raw && typeof raw === 'object') {
+    const obj = raw as RawRow;
+    let idx = 0;
+    for (const [key, val] of Object.entries(obj)) {
+      if (typeof val === 'string' && val.trim()) {
+        const normalizedKey = normalizeText(key).replace(/\s+/g, '_');
+        const label = OFFICIAL_KEY_LABELS[normalizedKey] || key.trim() || DEFAULT_OFFICIAL_ROLES[idx] || 'Görevli';
+        list.push({ role: label, name: val.trim() });
+        idx += 1;
+      } else if (Array.isArray(val)) {
+        for (const sub of val) {
+          if (typeof sub === 'string' && sub.trim()) {
+            const normalizedKey = normalizeText(key).replace(/\s+/g, '_');
+            const label = OFFICIAL_KEY_LABELS[normalizedKey] || key.trim() || 'Görevli';
+            list.push({ role: label, name: sub.trim() });
+            idx += 1;
+          }
+        }
       }
     }
     return list.length > 0 ? list : undefined;
+  }
+
+  if (typeof raw === 'string' && raw.trim()) {
+    const parts = raw
+      .split(/\r?\n|;|,/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    parts.forEach((part, idx) => {
+      const parsed = parseOfficialString(part, idx);
+      if (parsed) list.push(parsed);
+    });
+    if (list.length > 0) return list;
   }
 
   const singleRef = readString(row, ['referee', 'hakem', 'main_referee']);
@@ -1048,27 +1179,285 @@ function parseOfficials(row: RawRow): KtffMatchOfficial[] | undefined {
   return undefined;
 }
 
-function parseLineupPlayers(rawList: unknown): KtffLineupPlayer[] {
+function parseStadiumInfo(row: RawRow): { stadium?: string; city?: string } {
+  const rawVenue = parseJsonValue(row.stadium ?? row.venue ?? row.saha ?? row.stadyum);
+  let stadium: string | undefined;
+  let city = readString(row, ['city', 'sehir', 'region', 'bolge']);
+
+  if (typeof rawVenue === 'string' && rawVenue.trim()) {
+    stadium = rawVenue.trim();
+  } else if (rawVenue && typeof rawVenue === 'object' && !Array.isArray(rawVenue)) {
+    const obj = rawVenue as RawRow;
+    stadium = readString(obj, ['name', 'stadium', 'saha', 'stadyum', 'title', 'label']);
+    city = city || readString(obj, ['city', 'sehir', 'region', 'bolge']);
+  }
+
+  return { stadium, city };
+}
+
+type LineupBucket = 'starting' | 'sub' | 'staff';
+
+interface ParsedLineupEntry {
+  player: KtffLineupPlayer;
+  bucket: LineupBucket;
+}
+
+function parseSingleLineupEntry(
+  item: unknown,
+  defaultBucket: LineupBucket = 'starting'
+): ParsedLineupEntry | null {
+  if (typeof item === 'string') {
+    let text = item.trim();
+    if (!text) return null;
+
+    let bucket: LineupBucket = defaultBucket;
+    const badges: string[] = [];
+
+    if (/\(\s*(yedek|sub|bench)\s*\)/i.test(text)) {
+      bucket = 'sub';
+      text = text.replace(/\(\s*(yedek|sub|bench)\s*\)/gi, '').trim();
+    }
+    if (/\(\s*(kl|gk|kaleci)\s*\)/i.test(text)) {
+      badges.push('KL');
+      text = text.replace(/\(\s*(kl|gk|kaleci)\s*\)/gi, '').trim();
+    }
+    if (/\(\s*(k|c|kaptan|captain)\s*\)/i.test(text)) {
+      badges.push('Kaptan');
+      text = text.replace(/\(\s*(k|c|kaptan|captain)\s*\)/gi, '').trim();
+    }
+
+    let number = '';
+    const numMatch = text.match(/^#?(\d{1,3})\s*[.\-–—):]?\s+(.+)$/);
+    if (numMatch) {
+      number = numMatch[1];
+      text = numMatch[2].trim();
+    }
+
+    if (!text) return null;
+    return {
+      player: { number, name: text, badges },
+      bucket,
+    };
+  }
+
+  if (item && typeof item === 'object') {
+    const obj = item as RawRow;
+    const rawName = readString(obj, [
+      'name',
+      'player',
+      'player_name',
+      'playerName',
+      'full_name',
+      'fullName',
+      'ad_soyad',
+      'adSoyad',
+      'ad',
+      'oyuncu',
+      'oyuncu_adi',
+    ]);
+    if (!rawName) return null;
+
+    const number =
+      readString(obj, [
+        'number',
+        'jersey',
+        'jersey_number',
+        'jerseyNumber',
+        'shirt_number',
+        'shirtNumber',
+        'no',
+        'forma_no',
+        'formaNo',
+      ]) || '';
+
+    const rawBadges = parseJsonValue(obj.badges ?? obj.tags ?? obj.events);
+    const badges: string[] = Array.isArray(rawBadges)
+      ? rawBadges
+          .map((b) => (typeof b === 'string' ? b.trim() : ''))
+          .filter(Boolean)
+      : [];
+
+    const roleOrPos = readString(obj, ['position', 'pos', 'role', 'mevki', 'gorev']) || '';
+    const typeOrGroup =
+      readString(obj, ['type', 'group', 'category', 'status', 'lineup_type', 'kind']) || '';
+    const roleNorm = normalizeText(roleOrPos);
+    const groupNorm = normalizeText(typeOrGroup);
+
+    const isGk =
+      readBoolean(obj, ['is_gk', 'isGk', 'goalkeeper', 'kaleci']) ||
+      roleNorm === 'kl' ||
+      roleNorm === 'gk' ||
+      roleNorm.includes('kaleci') ||
+      roleNorm.includes('goalkeeper');
+    if (isGk && !badges.some((b) => /^kaleci$/i.test(b) || /^kl$/i.test(b))) {
+      badges.push('KL');
+    }
+
+    const isCaptain =
+      readBoolean(obj, ['is_captain', 'isCaptain', 'captain', 'kaptan']) ||
+      roleNorm === 'k' ||
+      roleNorm.includes('kaptan') ||
+      roleNorm.includes('captain');
+    if (isCaptain && !badges.some((b) => /^kaptan$/i.test(b))) {
+      badges.push('Kaptan');
+    }
+
+    if (
+      roleOrPos &&
+      !isGk &&
+      !isCaptain &&
+      !['starting', 'starter', 'sub', 'substitute', 'bench', 'yedek', 'ilk11', 'ilk 11'].includes(
+        roleNorm
+      ) &&
+      !badges.includes(roleOrPos)
+    ) {
+      badges.push(roleOrPos);
+    }
+
+    let bucket: LineupBucket = defaultBucket;
+    const isSubFlag = readBoolean(obj, [
+      'is_sub',
+      'isSub',
+      'substitute',
+      'is_substitute',
+      'isSubstitute',
+      'yedek',
+      'bench',
+    ]);
+    const isStarterFlag = readBoolean(obj, ['is_starter', 'isStarter', 'starting', 'starter', 'ilk11']);
+    const isStaffFlag = readBoolean(obj, ['is_staff', 'isStaff', 'staff', 'coach']);
+
+    if (
+      isStaffFlag === true ||
+      groupNorm.includes('staff') ||
+      groupNorm.includes('teknik') ||
+      groupNorm.includes('coach') ||
+      groupNorm.includes('manager') ||
+      roleNorm.includes('teknik direktor') ||
+      roleNorm.includes('antrenor') ||
+      roleNorm === 'td'
+    ) {
+      bucket = 'staff';
+    } else if (
+      isSubFlag === true ||
+      isStarterFlag === false ||
+      groupNorm.includes('sub') ||
+      groupNorm.includes('bench') ||
+      groupNorm.includes('yedek') ||
+      groupNorm.includes('reserve') ||
+      roleNorm === 'yedek' ||
+      roleNorm === 'sub'
+    ) {
+      bucket = 'sub';
+    } else if (isStarterFlag === true) {
+      bucket = 'starting';
+    }
+
+    return {
+      player: {
+        number: bucket === 'staff' && !number ? roleOrPos : number,
+        name: rawName,
+        badges,
+      },
+      bucket,
+    };
+  }
+
+  return null;
+}
+
+function parseLineupPlayers(
+  rawList: unknown,
+  defaultBucket: LineupBucket = 'starting'
+): KtffLineupPlayer[] {
   const parsed = parseJsonValue(rawList);
   if (!Array.isArray(parsed)) return [];
   const players: KtffLineupPlayer[] = [];
   for (const item of parsed) {
-    if (typeof item === 'string' && item.trim()) {
-      players.push({ number: '', name: item.trim(), badges: [] });
-    } else if (item && typeof item === 'object') {
-      const obj = item as RawRow;
-      const name = readString(obj, ['name', 'player', 'player_name', 'ad']);
-      const number = readString(obj, ['number', 'jersey', 'no', 'forma_no']) || '';
-      const rawBadges = parseJsonValue(obj.badges);
-      const badges = Array.isArray(rawBadges)
-        ? rawBadges.filter((b): b is string => typeof b === 'string')
-        : [];
-      if (name) {
-        players.push({ number, name, badges });
+    const entry = parseSingleLineupEntry(item, defaultBucket);
+    if (entry) players.push(entry.player);
+  }
+  return players;
+}
+
+function parseTeamLineupSide(
+  rawSide: unknown,
+  teamName: string,
+  logoUrl?: string
+): KtffTeamLineup {
+  const parsed = parseJsonValue(rawSide);
+  const starting: KtffLineupPlayer[] = [];
+  const substitutes: KtffLineupPlayer[] = [];
+  const staff: KtffLineupPlayer[] = [];
+
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      const entry = parseSingleLineupEntry(item, 'starting');
+      if (!entry) continue;
+      if (entry.bucket === 'staff') {
+        staff.push(entry.player);
+      } else if (entry.bucket === 'sub') {
+        substitutes.push(entry.player);
+      } else {
+        starting.push(entry.player);
+      }
+    }
+  } else if (parsed && typeof parsed === 'object') {
+    const sideObj = parsed as RawRow;
+    const rawStarting =
+      sideObj.starting ??
+      sideObj.starters ??
+      sideObj.xi ??
+      sideObj.ilk11 ??
+      sideObj.ilk_11 ??
+      sideObj.first11 ??
+      sideObj.first_eleven ??
+      sideObj.main;
+    const rawSubs =
+      sideObj.substitutes ??
+      sideObj.subs ??
+      sideObj.bench ??
+      sideObj.yedekler ??
+      sideObj.reserves;
+    const rawStaff =
+      sideObj.staff ??
+      sideObj.coaches ??
+      sideObj.coach ??
+      sideObj.teknik_heyet ??
+      sideObj.teknik_ekip;
+
+    starting.push(...parseLineupPlayers(rawStarting, 'starting'));
+    substitutes.push(...parseLineupPlayers(rawSubs, 'sub'));
+    staff.push(...parseLineupPlayers(rawStaff, 'staff'));
+
+    // Also support { players: [...] } / { squad: [...] } / { kadro: [...] }
+    const flatPlayers = parseJsonValue(sideObj.players ?? sideObj.squad ?? sideObj.kadro ?? sideObj.list);
+    if (starting.length === 0 && substitutes.length === 0 && Array.isArray(flatPlayers)) {
+      for (const item of flatPlayers) {
+        const entry = parseSingleLineupEntry(item, 'starting');
+        if (!entry) continue;
+        if (entry.bucket === 'staff') {
+          staff.push(entry.player);
+        } else if (entry.bucket === 'sub') {
+          substitutes.push(entry.player);
+        } else {
+          starting.push(entry.player);
+        }
       }
     }
   }
-  return players;
+
+  return {
+    teamName,
+    logoUrl,
+    starting,
+    substitutes,
+    staff,
+  };
+}
+
+function hasAnyLineupData(team: KtffTeamLineup): boolean {
+  return team.starting.length > 0 || team.substitutes.length > 0 || team.staff.length > 0;
 }
 
 function parseLineups(
@@ -1079,31 +1468,30 @@ function parseLineups(
   awayLogo?: string
 ): { home: KtffTeamLineup; away: KtffTeamLineup } | undefined {
   const raw = parseJsonValue(row.lineups ?? row.kadrolar);
-  if (!raw || typeof raw !== 'object') return undefined;
-  const obj = raw as RawRow;
-  const homeObj = (obj.home || obj.home_team || {}) as RawRow;
-  const awayObj = (obj.away || obj.away_team || {}) as RawRow;
+  let rawHome: unknown;
+  let rawAway: unknown;
 
-  const homeStarting = parseLineupPlayers(homeObj.starting ?? homeObj.xi ?? homeObj.ilk11);
-  const awayStarting = parseLineupPlayers(awayObj.starting ?? awayObj.xi ?? awayObj.ilk11);
-  if (homeStarting.length === 0 && awayStarting.length === 0) return undefined;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const obj = raw as RawRow;
+    rawHome = obj.home ?? obj.home_team ?? obj.homeTeam ?? obj.ev_sahibi ?? obj.ev;
+    rawAway = obj.away ?? obj.away_team ?? obj.awayTeam ?? obj.deplasman ?? obj.dep;
+  }
 
-  return {
-    home: {
-      teamName: homeTeam,
-      logoUrl: homeLogo,
-      starting: homeStarting,
-      substitutes: parseLineupPlayers(homeObj.substitutes ?? homeObj.subs ?? homeObj.yedekler),
-      staff: parseLineupPlayers(homeObj.staff ?? homeObj.teknik_heyet),
-    },
-    away: {
-      teamName: awayTeam,
-      logoUrl: awayLogo,
-      starting: awayStarting,
-      substitutes: parseLineupPlayers(awayObj.substitutes ?? awayObj.subs ?? awayObj.yedekler),
-      staff: parseLineupPlayers(awayObj.staff ?? awayObj.teknik_heyet),
-    },
-  };
+  if (rawHome === undefined) {
+    rawHome = row.home_lineup ?? row.homeLineup;
+  }
+  if (rawAway === undefined) {
+    rawAway = row.away_lineup ?? row.awayLineup;
+  }
+
+  const home = parseTeamLineupSide(rawHome, homeTeam, homeLogo);
+  const away = parseTeamLineupSide(rawAway, awayTeam, awayLogo);
+
+  if (!hasAnyLineupData(home) && !hasAnyLineupData(away)) {
+    return undefined;
+  }
+
+  return { home, away };
 }
 
 export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
@@ -1211,8 +1599,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     'htScore',
     'iy_skor',
   ]);
-  const stadium = readString(row, ['stadium', 'venue', 'saha', 'stadyum']);
-  const city = readString(row, ['city', 'sehir', 'region', 'bolge']);
+  const { stadium, city } = parseStadiumInfo(row);
   const week = readNumber(row, ['week', 'round', 'matchday', 'hafta']);
   const updatedAt = readString(row, ['updated_at', 'updatedAt']);
 
@@ -1244,6 +1631,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     stadium,
     city,
     events,
+    referees: officials,
     officials,
     lineups,
     homeForm: Array.isArray(rawHomeForm)
@@ -1332,6 +1720,43 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
     });
   }
 
+  const normalizedLineups = (() => {
+    const rawLineups = match.lineups as unknown;
+    if (rawLineups && typeof rawLineups === 'object') {
+      const obj = rawLineups as Record<string, unknown>;
+      const home = parseTeamLineupSide(obj.home, match.homeTeam, match.homeLogo);
+      const away = parseTeamLineupSide(obj.away, match.awayTeam, match.awayLogo);
+      return { home, away };
+    }
+    return {
+      home: {
+        teamName: match.homeTeam,
+        logoUrl: match.homeLogo,
+        starting: [],
+        substitutes: [],
+        staff: [],
+      },
+      away: {
+        teamName: match.awayTeam,
+        logoUrl: match.awayLogo,
+        starting: [],
+        substitutes: [],
+        staff: [],
+      },
+    };
+  })();
+
+  const normalizedOfficials =
+    parseOfficials({
+      referees: match.referees,
+      officials: match.officials,
+    } as RawRow) || [];
+
+  const normalizedVenue = parseStadiumInfo({
+    stadium: match.stadium,
+    city: match.city,
+  } as RawRow);
+
   return {
     id: match.id,
     matchNo: match.id,
@@ -1358,27 +1783,12 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
     homeForm: match.homeForm || [],
     awayForm: match.awayForm || [],
     events,
-    lineups: match.lineups || {
-      home: {
-        teamName: match.homeTeam,
-        logoUrl: match.homeLogo,
-        starting: [],
-        substitutes: [],
-        staff: [],
-      },
-      away: {
-        teamName: match.awayTeam,
-        logoUrl: match.awayLogo,
-        starting: [],
-        substitutes: [],
-        staff: [],
-      },
-    },
-    officials: match.officials || [],
-    venue: match.stadium
+    lineups: normalizedLineups,
+    officials: normalizedOfficials,
+    venue: normalizedVenue.stadium
       ? {
-          stadium: match.stadium,
-          city: match.city,
+          stadium: normalizedVenue.stadium,
+          city: normalizedVenue.city,
         }
       : undefined,
     fetchedAt: match.updatedAt || new Date().toISOString(),

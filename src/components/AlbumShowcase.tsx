@@ -1,12 +1,28 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Camera, ChevronRight, Eye, Home, Lock, Search, Share2, ShoppingBag, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Calendar,
+  Camera,
+  ChevronRight,
+  Eye,
+  Home,
+  Lock,
+  Search,
+  Share2,
+  ShoppingBag,
+  X,
+} from 'lucide-react';
 import type { Album, LicenseType, PhotoItem } from '../types';
 import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
+import { formatAlbumDateTr, searchPhotosAcrossSupabase } from '../data/supabaseCms';
 import { ProtectedPhoto } from './ProtectedPhoto';
+import { TeamLogo } from './TeamLogo';
 
 interface AlbumShowcaseProps {
   albums: Album[];
   photos: PhotoItem[];
+  loading?: boolean;
   isDedicatedPage?: boolean;
   onGoHome?: () => void;
   onOpenAlbumsPage?: () => void;
@@ -20,35 +36,12 @@ interface MatchedPhotoEntry {
   photo: PhotoItem;
   album: Album;
   numCode: string;
-  rank: number;
-}
-
-function getPhotoMatchRank(photo: PhotoItem, numCode: string, rawQuery: string): number | null {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return null;
-
-  const clean = q.replace(/^#/, '').trim();
-  const isDigits = /^\d+$/.test(clean);
-  const codeLower = numCode.toLowerCase();
-
-  if (clean && (codeLower === clean || (isDigits && Number(numCode) === Number(clean)))) {
-    return 0;
-  }
-  if (clean && codeLower.includes(clean)) {
-    return 1;
-  }
-  if (
-    photo.title.toLowerCase().includes(q) ||
-    photo.filename.toLowerCase().includes(q)
-  ) {
-    return 2;
-  }
-  return null;
 }
 
 export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   albums,
   photos,
+  loading = false,
   isDedicatedPage = false,
   onGoHome,
   onOpenAlbumsPage,
@@ -59,6 +52,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
   const [searchQuery, setSearchQuery] = useState('');
+  const [remoteMatchedPhotos, setRemoteMatchedPhotos] = useState<PhotoItem[]>([]);
+  const [searchingRemote, setSearchingRemote] = useState(false);
   const [showAllMatchedPhotos, setShowAllMatchedPhotos] = useState(false);
 
   const categories = useMemo(() => {
@@ -84,16 +79,22 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     return map;
   }, [albums]);
 
-  const { photoCountByAlbum, photoNumById } = useMemo(() => {
+  const photoCountByAlbum = useMemo(() => {
     const countMap = new Map<string, number>();
-    const numMap = new Map<string, string>();
-    for (const p of photos) {
-      const nextCount = (countMap.get(p.albumId) || 0) + 1;
-      countMap.set(p.albumId, nextCount);
-      numMap.set(p.id, p.photoNumber || String(nextCount).padStart(3, '0'));
+    for (const alb of albums) {
+      if (typeof alb.photoCount === 'number' && alb.photoCount > 0) {
+        countMap.set(alb.id, alb.photoCount);
+      }
     }
-    return { photoCountByAlbum: countMap, photoNumById: numMap };
-  }, [photos]);
+    for (const p of photos) {
+      const current = countMap.get(p.albumId) || 0;
+      const loaded = photos.filter((item) => item.albumId === p.albumId).length;
+      if (loaded > current) {
+        countMap.set(p.albumId, loaded);
+      }
+    }
+    return countMap;
+  }, [albums, photos]);
 
   const albumById = useMemo(() => {
     const map = new Map<string, Album>();
@@ -103,41 +104,81 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     return map;
   }, [albums]);
 
+  // Live Supabase photo search by code (#0425) or original_filename
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setRemoteMatchedPhotos([]);
+      setSearchingRemote(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchingRemote(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const found = await searchPhotosAcrossSupabase(q);
+        if (!cancelled) {
+          setRemoteMatchedPhotos(found);
+        }
+      } finally {
+        if (!cancelled) setSearchingRemote(false);
+      }
+    }, 240);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
   const matchesCategory = (album: Album) => {
     if (selectedCategory === 'Tümü') return true;
     return (album.category || '').trim().toLowerCase() === selectedCategory.trim().toLowerCase();
   };
-
-  const matchedPhotoAlbumIds = useMemo(() => {
-    const q = searchQuery.trim();
-    const ids = new Set<string>();
-    if (!q) return ids;
-    for (const photo of photos) {
-      const numCode = photoNumById.get(photo.id) || '';
-      if (getPhotoMatchRank(photo, numCode, q) !== null) {
-        ids.add(photo.albumId);
-      }
-    }
-    return ids;
-  }, [photos, photoNumById, searchQuery]);
 
   const matchedPhotos = useMemo(() => {
     const q = searchQuery.trim();
     if (!q) return [] as MatchedPhotoEntry[];
 
     const results: MatchedPhotoEntry[] = [];
-    for (const photo of photos) {
+    const seen = new Set<string>();
+    const clean = q.toLowerCase().replace(/^#+/, '').trim();
+
+    for (const photo of [...remoteMatchedPhotos, ...photos]) {
+      if (seen.has(photo.id)) continue;
       const album = albumById.get(photo.albumId);
       if (!album || !matchesCategory(album) || album.visibility === 'pin') continue;
-      const numCode = photoNumById.get(photo.id) || '';
-      const rank = getPhotoMatchRank(photo, numCode, q);
-      if (rank !== null) {
-        results.push({ photo, album, numCode, rank });
+
+      const rawCode = (photo.code || photo.photoNumber || '').replace(/^#+/, '');
+      const codeLower = rawCode.toLowerCase();
+      const fileLower = (photo.filename || '').toLowerCase();
+      const titleLower = (photo.title || '').toLowerCase();
+
+      const matched =
+        remoteMatchedPhotos.some((r) => r.id === photo.id) ||
+        codeLower.includes(clean) ||
+        (clean && /^\d+$/.test(clean) && /^\d+$/.test(rawCode) && Number(rawCode) === Number(clean)) ||
+        fileLower.includes(q.toLowerCase()) ||
+        titleLower.includes(q.toLowerCase());
+
+      if (matched) {
+        seen.add(photo.id);
+        results.push({
+          photo,
+          album,
+          numCode: rawCode || '0001',
+        });
       }
     }
 
-    return results.sort((a, b) => a.rank - b.rank);
-  }, [photos, albumById, photoNumById, searchQuery, selectedCategory]);
+    return results;
+  }, [remoteMatchedPhotos, photos, albumById, searchQuery, selectedCategory]);
+
+  const matchedPhotoAlbumIds = useMemo(
+    () => new Set(matchedPhotos.map((m) => m.album.id)),
+    [matchedPhotos]
+  );
 
   const filteredAlbums = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -147,7 +188,6 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         !q ||
         album.title.toLowerCase().includes(q) ||
         album.description.toLowerCase().includes(q) ||
-        album.location.toLowerCase().includes(q) ||
         album.category.toLowerCase().includes(q) ||
         (album.homeTeam || '').toLowerCase().includes(q) ||
         (album.awayTeam || '').toLowerCase().includes(q) ||
@@ -192,10 +232,10 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 sm:pb-8 border-b border-zinc-200 dark:border-zinc-800/80">
         <div>
           <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-            {isDedicatedPage ? 'Tüm Fotoğraf Albümleri' : 'Albümler'}
+            {isDedicatedPage ? 'Tüm Fotoğraf Albümleri' : 'Maç Albümleri'}
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
-            Albüm adı, takım veya fotoğraf numeratörü (<span className="font-mono font-semibold text-accent">#001</span>) ile arayın; bir albüme tıkladığınızda özel albüm sayfasında açılır.
+            Takım adı, lig veya global fotoğraf kodu (<span className="font-mono font-semibold text-accent">#0425</span>) ile arayın.
           </p>
         </div>
 
@@ -209,7 +249,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 setSearchQuery(e.target.value);
                 setShowAllMatchedPhotos(false);
               }}
-              placeholder="Albüm ve fotoğraf ara (#001)"
+              placeholder="Albüm, takım veya kod ara (#0425)"
               aria-label="Albüm ve fotoğraf ara"
               className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent transition-colors"
             />
@@ -234,14 +274,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               onClick={onOpenAlbumsPage}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-accent/60 bg-accent/10 text-xs font-bold text-zinc-900 dark:text-accent hover:bg-accent/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>Albümler Sayfasında Aç</span>
+              <span>Tüm Albümler</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-accent" />
             </button>
           )}
         </div>
       </div>
 
-      {/* League category segmented filter bar */}
+      {/* League category filter bar */}
       <div className="mt-5 sm:mt-6 flex flex-col gap-3">
         <div className="overflow-x-auto pb-1">
           <div className="inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#121214] border border-zinc-200 dark:border-zinc-800 shadow-xs dark:shadow-none min-w-max">
@@ -279,16 +319,22 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
         {isSearching && (
           <div className="text-xs text-zinc-600 dark:text-zinc-400">
-            <span className="font-mono font-bold text-accent">{matchedPhotos.length}</span> fotoğraf ·{' '}
-            <span className="font-mono font-bold text-zinc-950 dark:text-white">
-              {filteredAlbums.length}
-            </span>{' '}
-            albüm bulundu
+            {searchingRemote ? (
+              <span>Aranıyor...</span>
+            ) : (
+              <>
+                <span className="font-mono font-bold text-accent">{matchedPhotos.length}</span> fotoğraf ·{' '}
+                <span className="font-mono font-bold text-zinc-950 dark:text-white">
+                  {filteredAlbums.length}
+                </span>{' '}
+                albüm bulundu
+              </>
+            )}
           </div>
         )}
       </div>
 
-      {/* Matched Photos by Numerator / Filename */}
+      {/* Matched Photos by Global Code / Filename */}
       {isSearching && matchedPhotos.length > 0 && (
         <div className="mt-8">
           <div className="flex items-center justify-between gap-3 mb-4">
@@ -331,7 +377,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         src={photo.thumbnailUrl || photo.previewUrl}
                         alt={`${album.title} · Fotoğraf ${numLabel}`}
                         watermarkConfig={album.watermarkConfig}
-                        isPreWatermarked={!photo.isSeedAsset}
+                        isPreWatermarked={Boolean(photo.isSupabase || !photo.isSeedAsset)}
                         maxEdge={600}
                         sizes="(max-width: 440px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         loading="lazy"
@@ -339,7 +385,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         className="w-full h-full"
                         imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
                       />
-                      <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md bg-black/85 backdrop-blur-sm border border-accent/50 font-display text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none shadow-sm">
+                      <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md bg-black/85 backdrop-blur-sm border border-accent/50 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none shadow-sm">
                         {numLabel}
                       </div>
                     </div>
@@ -353,12 +399,9 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         >
                           {album.title}
                         </button>
-                        {(album.homeTeam || album.awayTeam) && (
-                          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                            {album.homeTeam || ''} {album.homeScore || '-'}-{album.awayScore || '-'}{' '}
-                            {album.awayTeam || ''}
-                          </p>
-                        )}
+                        <p className="mt-0.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
+                          {photo.filename}
+                        </p>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-zinc-200 dark:border-zinc-800/80">
@@ -389,18 +432,36 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         </div>
       )}
 
-      {/* Album grid */}
-      {filteredAlbums.length === 0 ? (
+      {/* Modern Dark-Theme Match Album Grid */}
+      {loading ? (
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] overflow-hidden animate-pulse"
+            >
+              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-900" />
+              <div className="p-5 space-y-3">
+                <div className="h-12 rounded-xl bg-zinc-200 dark:bg-zinc-900" />
+                <div className="h-4 w-2/3 rounded bg-zinc-200 dark:bg-zinc-900" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredAlbums.length === 0 ? (
         <div className="mt-10 p-12 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-center">
+          <Camera className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
           <p className="text-base font-semibold text-zinc-950 dark:text-white">
             {isSearching
               ? 'Eşleşen albüm veya fotoğraf bulunamadı'
-              : `${selectedCategory} kategorisinde henüz albüm yok`}
+              : selectedCategory === 'Tümü'
+                ? 'Henüz yayınlanmış maç albümü bulunmuyor'
+                : `${selectedCategory} kategorisinde henüz albüm yok`}
           </p>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
             {isSearching
               ? 'Arama terimini temizleyerek veya başka bir lig seçerek mevcut albümleri görüntüleyebilirsiniz.'
-              : 'Bu lig için çekilen maç fotoğraflarını stüdyo panelinden ekleyebilirsiniz.'}
+              : 'Yönetim panelinden (/admin) yeni maç albümü yüklendiğinde burada anında listelenecektir.'}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             {isSearching && (
@@ -432,108 +493,140 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredAlbums.map((album) => {
-              const count = photoCountByAlbum.get(album.id) || 0;
+              const count = photoCountByAlbum.get(album.id) ?? album.photoCount ?? 0;
               const firstPhoto = photos.find((p) => p.albumId === album.id);
-              const coverSrc = firstPhoto ? firstPhoto.thumbnailUrl || firstPhoto.previewUrl : album.coverUrl;
-              const isPreWatermarked = firstPhoto ? !firstPhoto.isSeedAsset : false;
+              const coverSrc = album.coverUrl || firstPhoto?.thumbnailUrl || firstPhoto?.previewUrl || '';
+              const isPreWatermarked = Boolean(album.isSupabase || (firstPhoto && !firstPhoto.isSeedAsset));
+              const resolvedHomeLogo = album.homeLogo || findKtffTeamLogo(album.homeTeam);
+              const resolvedAwayLogo = album.awayLogo || findKtffTeamLogo(album.awayTeam);
+              const hasTeams = Boolean(album.homeTeam || album.awayTeam);
+              const scoreLabel =
+                album.homeScore !== undefined && album.awayScore !== undefined
+                  ? `${album.homeScore} - ${album.awayScore}`
+                  : 'vs';
 
               return (
                 <article
                   key={album.id}
-                  className="group rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden flex flex-col transition-colors hover:border-zinc-300 dark:hover:border-zinc-700 shadow-xs dark:shadow-none"
+                  className="group rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#111114] overflow-hidden flex flex-col transition-all duration-200 hover:border-accent/60 shadow-xs dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
                 >
+                  {/* Top: Cover photo with top-right photo count badge */}
                   <div
                     onClick={() => onSelectAlbum(album)}
-                    className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
+                    className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
                   >
-                    <ProtectedPhoto
-                      src={coverSrc}
-                      alt={album.title}
-                      watermarkConfig={album.watermarkConfig}
-                      isPreWatermarked={isPreWatermarked}
-                      maxEdge={600}
-                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      loading="lazy"
-                      className="w-full h-full"
-                      imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                    {coverSrc ? (
+                      <ProtectedPhoto
+                        src={coverSrc}
+                        alt={album.title}
+                        watermarkConfig={album.watermarkConfig}
+                        isPreWatermarked={isPreWatermarked}
+                        maxEdge={700}
+                        sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        loading="lazy"
+                        className="w-full h-full"
+                        imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-zinc-500">
+                        <Camera className="w-8 h-8 text-accent/70 mb-1.5" />
+                        <span className="text-xs font-medium">{album.title}</span>
+                      </div>
+                    )}
+
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent z-10"
                     />
 
-                    {/* Top bar: PIN lock (left) & photo count (top-right) */}
-                    <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
+                    {/* Top bar: PIN lock (left) & "746 Fotoğraf" badge (top-right) */}
+                    <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none z-20">
                       <div>
                         {album.visibility === 'pin' && (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/80 backdrop-blur-sm border border-zinc-700 text-xs font-medium text-accent">
+                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-zinc-700 text-xs font-medium text-accent">
                             <Lock className="w-3.5 h-3.5" />
-                            <span>Şifreli Albüm</span>
+                            <span>Şifreli</span>
                           </div>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/85 backdrop-blur-sm border border-zinc-700/80 text-xs font-semibold text-white">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow-md">
                         <Camera className="w-3.5 h-3.5 text-accent" />
-                        <span className="tabular-nums">{count} Fotoğraf</span>
-                      </div>
-                    </div>
-
-                    {/* Bottom scoreboard reserved area: Home Team | Score | Away Team */}
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-8 pb-2.5 px-3 pointer-events-none">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-lg border border-zinc-700/70 bg-black/75 backdrop-blur-sm px-2.5 py-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {findKtffTeamLogo(album.homeTeam) && (
-                            <img
-                              src={findKtffTeamLogo(album.homeTeam)}
-                              alt={album.homeTeam || ''}
-                              loading="lazy"
-                              decoding="async"
-                              className="w-4 h-4 rounded-full object-contain bg-white p-0.5 shrink-0"
-                            />
-                          )}
-                          <span
-                            className={`text-xs font-bold uppercase tracking-wide truncate ${
-                              album.homeTeam ? 'text-white' : 'text-zinc-400'
-                            }`}
-                          >
-                            {album.homeTeam || 'Takım 1'}
-                          </span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded bg-accent/15 border border-accent/45 font-mono text-xs font-bold text-accent tabular-nums whitespace-nowrap">
-                          {album.homeScore || '-'}-{album.awayScore || '-'}
-                        </span>
-                        <div className="flex items-center justify-end gap-1.5 min-w-0">
-                          <span
-                            className={`text-xs font-bold uppercase tracking-wide truncate text-right ${
-                              album.awayTeam ? 'text-white' : 'text-zinc-400'
-                            }`}
-                          >
-                            {album.awayTeam || 'Takım 2'}
-                          </span>
-                          {findKtffTeamLogo(album.awayTeam) && (
-                            <img
-                              src={findKtffTeamLogo(album.awayTeam)}
-                              alt={album.awayTeam || ''}
-                              loading="lazy"
-                              decoding="async"
-                              className="w-4 h-4 rounded-full object-contain bg-white p-0.5 shrink-0"
-                            />
-                          )}
-                        </div>
+                        <span className="font-mono tabular-nums">{count} Fotoğraf</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-5 flex-1 flex flex-col justify-between">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                      <span className="text-accent font-semibold">{album.category || 'AKSA Süper Lig'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{count} Fotoğraf</span>
+                  {/* Middle: Centered round team crests & score box + bottom league & date */}
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div
+                      onClick={() => onSelectAlbum(album)}
+                      className="cursor-pointer space-y-3.5"
+                    >
+                      {hasTeams ? (
+                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090C] px-3 py-3.5">
+                          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5">
+                            {/* Home team */}
+                            <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
+                              <TeamLogo
+                                src={resolvedHomeLogo}
+                                alt={album.homeTeam || 'Ev Sahibi'}
+                                imgClassName="w-11 h-11 rounded-full object-contain bg-white p-1 ring-2 ring-zinc-200 dark:ring-zinc-800 shadow-sm shrink-0"
+                                shieldWrapperClassName="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-900 ring-2 ring-zinc-300 dark:ring-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-5 h-5 text-zinc-500 dark:text-zinc-400"
+                              />
+                              <span className="text-[11px] sm:text-xs font-bold text-zinc-900 dark:text-white leading-tight line-clamp-2">
+                                {album.homeTeam || 'Ev Sahibi'}
+                              </span>
+                            </div>
+
+                            {/* Center score box */}
+                            <div className="px-3.5 py-2 rounded-xl bg-zinc-950 dark:bg-[#16161C] border border-accent/50 shadow-inner">
+                              <span className="font-mono text-base sm:text-lg font-extrabold text-accent tabular-nums whitespace-nowrap tracking-tight">
+                                {scoreLabel}
+                              </span>
+                            </div>
+
+                            {/* Away team */}
+                            <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
+                              <TeamLogo
+                                src={resolvedAwayLogo}
+                                alt={album.awayTeam || 'Deplasman'}
+                                imgClassName="w-11 h-11 rounded-full object-contain bg-white p-1 ring-2 ring-zinc-200 dark:ring-zinc-800 shadow-sm shrink-0"
+                                shieldWrapperClassName="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-900 ring-2 ring-zinc-300 dark:ring-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-5 h-5 text-zinc-500 dark:text-zinc-400"
+                              />
+                              <span className="text-[11px] sm:text-xs font-bold text-zinc-900 dark:text-white leading-tight line-clamp-2">
+                                {album.awayTeam || 'Deplasman'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white group-hover:text-accent transition-colors line-clamp-2">
+                          {album.title}
+                        </h3>
+                      )}
+
+                      {/* League name & match date */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-accent truncate">
+                          {album.category || 'AKSA Süper Lig'}
+                        </span>
+                        {album.shootDate && (
+                          <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium shrink-0">
+                            <Calendar className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
+                            <span>{formatAlbumDateTr(album.shootDate)}</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between gap-4">
+                    <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => onShareAlbum(album)}
                         aria-label={`${album.title} albümünü paylaş`}
-                        title="Albüm bağlantısını paylaş"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-accent hover:border-accent transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-accent hover:border-accent transition-colors cursor-pointer"
                       >
                         <Share2 className="w-3.5 h-3.5" />
                         <span>Paylaş</span>

@@ -173,7 +173,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       alt={item.title}
                       isPreWatermarked={
                         item.thumbnailUrl.startsWith('/uploads/') ||
-                        item.thumbnailUrl.startsWith('data:')
+                        item.thumbnailUrl.startsWith('data:') ||
+                        item.thumbnailUrl.startsWith('https://') ||
+                        item.thumbnailUrl.startsWith('http://')
                       }
                       maxEdge={160}
                       sizes="56px"

@@ -2,9 +2,10 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowUp, BellRing, Eye, EyeOff, Lock, ShieldAlert, Volume2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowUp, BellRing, ShieldAlert, Volume2, X } from 'lucide-react';
 import { AdBanner } from './components/AdBanner';
+import { AdminPanel } from './components/AdminPanel';
 import { AlbumDetailView } from './components/AlbumDetailView';
 import { AlbumShowcase } from './components/AlbumShowcase';
 import { CartDrawer } from './components/CartDrawer';
@@ -26,7 +27,6 @@ import { NewsSection } from './components/NewsSection';
 import { NewsStripBar } from './components/NewsStripBar';
 import { ShareAlbumModal } from './components/ShareAlbumModal';
 import { ShareNewsModal } from './components/ShareNewsModal';
-import { StudioDashboard } from './components/StudioDashboard';
 import type {
   Album,
   CartItem,
@@ -43,9 +43,12 @@ import {
   incrementAlbumShareLocal,
   incrementNewsShareLocal,
   loadStudioState,
-  verifyAdminPassword,
-  verifyAdminToken,
 } from './data/studioStore';
+import {
+  fetchAlbumsFromSupabase,
+  fetchNewsFromSupabase,
+  fetchPhotosByAlbumFromSupabase,
+} from './data/supabaseCms';
 import {
   applyRealtimeMatchChange,
   buildKtffLivePayloadFromMatches,
@@ -61,33 +64,27 @@ import {
   loadMatchReminders,
   parseTurkishMatchDateTime,
   playMatchAlertSound,
-  requestBrowserNotificationPermission,
   saveMatchReminders,
   sendBrowserMatchNotification,
 } from './utils/matchReminders';
 
 export default function App() {
   const [state, setState] = useState<StudioState>(() => loadStudioState());
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [cmsAlbums, setCmsAlbums] = useState<Album[]>([]);
+  const [cmsNews, setCmsNews] = useState<NewsArticle[]>([]);
+  const [cmsLoading, setCmsLoading] = useState<boolean>(true);
+  const [photosByAlbum, setPhotosByAlbum] = useState<Record<string, PhotoItem[]>>({});
+  const [loadingAlbumPhotos, setLoadingAlbumPhotos] = useState<boolean>(false);
 
-  const isStudioEditorMode = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const host = window.location.hostname;
+  const [activeView, setActiveView] = useState<ActiveSection>(() => {
+    if (typeof window === 'undefined') return 'storefront';
+    const path = window.location.pathname.replace(/\/+$/, '');
     const params = new URLSearchParams(window.location.search);
-    if (host.startsWith('ais-pre-')) {
-      return params.get('admin') === '1';
+    if (path === '/admin' || params.get('admin') === '1') {
+      return 'studio';
     }
-    return (
-      host.startsWith('ais-dev-') ||
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      params.get('admin') === '1'
-    );
-  }, []);
-
-  const [activeView, setActiveView] = useState<ActiveSection>('storefront');
-  const [studioTab, setStudioTab] = useState<'upload' | 'albums' | 'news' | 'watermark' | 'ads' | 'contact' | 'orders'>('upload');
+    return 'storefront';
+  });
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
   const [selectedNewsSlug, setSelectedNewsSlug] = useState<string | null>(null);
   const [ktffLeagueSlug, setKtffLeagueSlug] = useState<string>('aksa-super-lig-163');
@@ -102,19 +99,6 @@ export default function App() {
     () => (supabaseMatchesLoaded ? buildKtffLivePayloadFromMatches(supabaseMatches) : null),
     [supabaseMatches, supabaseMatchesLoaded]
   );
-
-  // Admin password session state
-  const [adminToken, setAdminToken] = useState<string>(() => {
-    try {
-      return sessionStorage.getItem('cegaajans_admin_token') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [adminPasswordInput, setAdminPasswordInput] = useState('');
-  const [showAdminPassword, setShowAdminPassword] = useState(false);
-  const [adminAuthError, setAdminAuthError] = useState('');
-  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
 
   const [lightboxPhoto, setLightboxPhoto] = useState<PhotoItem | null>(null);
   const [shareAlbum, setShareAlbum] = useState<Album | null>(null);
@@ -161,18 +145,6 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [cartItems]);
-
-  useEffect(() => {
-    if (!adminToken) return;
-    if (!verifyAdminToken(adminToken)) {
-      setAdminToken('');
-      try {
-        sessionStorage.removeItem('cegaajans_admin_token');
-      } catch {
-        // Ignore storage errors
-      }
-    }
-  }, [adminToken]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -591,49 +563,27 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [matchReminders, ktffLive, pushMatchAlert]);
 
-  const handleAdminLogin = (e: FormEvent) => {
-    e.preventDefault();
-    if (!adminPasswordInput.trim()) return;
-    setAdminAuthLoading(true);
-    setAdminAuthError('');
+  // Live Supabase CMS (albums & news) loader
+  const refreshSupabaseCms = useCallback(async () => {
+    setCmsLoading(true);
     try {
-      const result = verifyAdminPassword(adminPasswordInput);
-      if (!result.ok || !result.token) {
-        setAdminAuthError(result.error || 'Hatalı yönetici şifresi.');
-        return;
-      }
-      setAdminToken(result.token);
-      setAdminPasswordInput('');
-      try {
-        sessionStorage.setItem('cegaajans_admin_token', result.token);
-      } catch {
-        // Ignore storage errors
-      }
-      showToast('Admin paneli kilidi açıldı.');
+      const [fetchedAlbums, fetchedNews] = await Promise.all([
+        fetchAlbumsFromSupabase(),
+        fetchNewsFromSupabase(),
+      ]);
+      setCmsAlbums(fetchedAlbums);
+      setCmsNews(fetchedNews);
+      setPhotosByAlbum({});
+    } catch (err) {
+      console.error('[Supabase CMS] Veri yükleme hatası:', err);
     } finally {
-      setAdminAuthLoading(false);
+      setCmsLoading(false);
     }
-  };
-
-  const handleAdminLogout = () => {
-    setAdminToken('');
-    try {
-      sessionStorage.removeItem('cegaajans_admin_token');
-    } catch {
-      // Ignore storage errors
-    }
-    showToast('Admin paneli kilitlendi.');
-  };
-
-  const handleSessionExpired = useCallback(() => {
-    setAdminToken('');
-    try {
-      sessionStorage.removeItem('cegaajans_admin_token');
-    } catch {
-      // Ignore storage errors
-    }
-    setAdminAuthError('Oturum süresi doldu. Lütfen yönetici şifresini yeniden girin.');
   }, []);
+
+  useEffect(() => {
+    void refreshSupabaseCms();
+  }, [refreshSupabaseCms]);
 
   // Initialize OneSignal Web Push SDK on page load
   useEffect(() => {
@@ -679,19 +629,21 @@ export default function App() {
   }, [selectedKtffMatch, supabaseMatches]);
 
   const syncRouteFromUrl = useCallback((albumsList: Album[]) => {
+    const path = window.location.pathname.replace(/\/+$/, '');
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('album');
     const newsSlug = params.get('haber');
     const page = params.get('sayfa');
 
-    if (params.get('admin') === '1') {
-      setStudioTab('upload');
+    if (path === '/admin' || params.get('admin') === '1') {
+      setSelectedAlbumId(null);
+      setSelectedNewsSlug(null);
       setActiveView('studio');
       return;
     }
 
     if (slug) {
-      const matched = albumsList.find((a) => a.slug === slug);
+      const matched = albumsList.find((a) => a.slug === slug || a.id === slug);
       if (matched) {
         setSelectedAlbumId(matched.id);
         setSelectedNewsSlug(null);
@@ -723,46 +675,85 @@ export default function App() {
     }
   }, []);
 
-  const fetchState = useCallback(async () => {
-    try {
-      const data = loadStudioState();
-      setState(data);
-      setLoadError('');
-      syncRouteFromUrl(data.albums);
-    } finally {
-      setLoading(false);
-    }
-  }, [syncRouteFromUrl]);
-
   useEffect(() => {
     const handlePopState = () => {
-      syncRouteFromUrl(state.albums);
+      syncRouteFromUrl(cmsAlbums);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [state.albums, syncRouteFromUrl]);
+  }, [cmsAlbums, syncRouteFromUrl]);
 
   useEffect(() => {
-    syncRouteFromUrl(state.albums);
-  }, [syncRouteFromUrl]);
+    syncRouteFromUrl(cmsAlbums);
+  }, [cmsAlbums, syncRouteFromUrl]);
 
   const selectedAlbum = useMemo(
-    () => state.albums.find((a) => a.id === selectedAlbumId) || null,
-    [state.albums, selectedAlbumId]
+    () => cmsAlbums.find((a) => a.id === selectedAlbumId) || null,
+    [cmsAlbums, selectedAlbumId]
   );
 
+  // Lazy-load photos from Supabase when an album is opened
+  useEffect(() => {
+    if (!selectedAlbumId) return;
+    if (photosByAlbum[selectedAlbumId]) return;
+
+    let cancelled = false;
+    setLoadingAlbumPhotos(true);
+    fetchPhotosByAlbumFromSupabase(selectedAlbumId, selectedAlbum?.pricePerPhoto || 100)
+      .then((fetched) => {
+        if (!cancelled) {
+          setPhotosByAlbum((prev) => ({ ...prev, [selectedAlbumId]: fetched }));
+        }
+      })
+      .catch((err) => {
+        console.error('[Supabase photos] Albüm fotoğrafları yüklenemedi:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAlbumPhotos(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAlbumId, selectedAlbum?.pricePerPhoto, photosByAlbum]);
+
   const selectedAlbumPhotos = useMemo(
-    () => state.photos.filter((p) => p.albumId === selectedAlbumId),
-    [state.photos, selectedAlbumId]
+    () => (selectedAlbumId ? photosByAlbum[selectedAlbumId] || [] : []),
+    [photosByAlbum, selectedAlbumId]
   );
+
+  const allLoadedPhotos = useMemo(
+    () => Object.values(photosByAlbum).flat(),
+    [photosByAlbum]
+  );
+
+  const totalSupabasePhotoCount = useMemo(
+    () => cmsAlbums.reduce((sum, alb) => sum + (alb.photoCount || 0), 0),
+    [cmsAlbums]
+  );
+
+  const handleOpenAdminPanel = () => {
+    setSelectedAlbumId(null);
+    setSelectedNewsSlug(null);
+    setActiveView('studio');
+    window.history.pushState({ view: 'studio' }, '', '/admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleNavigateView = (view: ActiveSection, anchor?: string) => {
     setActiveView(view);
+    if (view === 'studio') {
+      setSelectedAlbumId(null);
+      setSelectedNewsSlug(null);
+      window.history.pushState({ view: 'studio' }, '', '/admin');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (view === 'storefront') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
-      window.history.pushState({ view: 'storefront' }, '', window.location.pathname);
+      window.history.pushState({ view: 'storefront' }, '', '/');
       if (anchor && anchor !== 'top') {
         setTimeout(() => {
           document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
@@ -773,17 +764,17 @@ export default function App() {
     } else if (view === 'albums') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
-      window.history.pushState({ view: 'albums' }, '', '?sayfa=albumler');
+      window.history.pushState({ view: 'albums' }, '', '/?sayfa=albumler');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (view === 'ktff') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
-      window.history.pushState({ view: 'ktff' }, '', '?sayfa=ligler');
+      window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (view === 'news') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
-      window.history.pushState({ view: 'news' }, '', '?sayfa=haberler');
+      window.history.pushState({ view: 'news' }, '', '/?sayfa=haberler');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -795,7 +786,7 @@ export default function App() {
     setSelectedAlbumId(null);
     setSelectedNewsSlug(null);
     setActiveView('ktff');
-    window.history.pushState({ view: 'ktff' }, '', '?sayfa=ligler');
+    window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -804,10 +795,10 @@ export default function App() {
     setActiveView('news');
     if (article) {
       setSelectedNewsSlug(article.slug);
-      window.history.pushState({ view: 'news', slug: article.slug }, '', `?haber=${encodeURIComponent(article.slug)}`);
+      window.history.pushState({ view: 'news', slug: article.slug }, '', `/?haber=${encodeURIComponent(article.slug)}`);
     } else {
       setSelectedNewsSlug(null);
-      window.history.pushState({ view: 'news' }, '', '?sayfa=haberler');
+      window.history.pushState({ view: 'news' }, '', '/?sayfa=haberler');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -819,7 +810,7 @@ export default function App() {
     window.history.pushState(
       { view: 'albums', albumSlug: album.slug },
       '',
-      `?sayfa=albumler&album=${encodeURIComponent(album.slug)}`
+      `/?sayfa=albumler&album=${encodeURIComponent(album.slug)}`
     );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -827,16 +818,26 @@ export default function App() {
   const handleBackToAlbums = () => {
     setSelectedAlbumId(null);
     setActiveView('albums');
-    window.history.pushState({ view: 'albums' }, '', '?sayfa=albumler');
+    window.history.pushState({ view: 'albums' }, '', '/?sayfa=albumler');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const formatCartPhotoTitle = (photo: PhotoItem): string => {
+    if (photo.code) {
+      return `Fotoğraf ${photo.code.startsWith('#') ? photo.code : `#${photo.code}`}`;
+    }
+    if (photo.photoNumber) {
+      return `Fotoğraf #${photo.photoNumber}`;
+    }
+    return 'Fotoğraf';
+  };
+
   const handleAddPhotoToCart = (photo: PhotoItem, licenseType: LicenseType) => {
-    const album = state.albums.find((a) => a.id === photo.albumId);
+    const album = cmsAlbums.find((a) => a.id === photo.albumId);
     const price = licenseType === 'commercial' ? photo.commercialPrice : photo.price;
     const label =
       licenseType === 'commercial' ? 'Ticari Baskı & Reklam Lisansı' : 'Web & Sosyal Medya Lisansı';
-    const displayTitle = photo.photoNumber ? `Fotoğraf #${photo.photoNumber}` : 'Fotoğraf';
+    const displayTitle = formatCartPhotoTitle(photo);
 
     setCartItems((prev) => {
       const filtered = prev.filter((i) => !(i.type === 'photo' && i.photoId === photo.id));
@@ -847,8 +848,8 @@ export default function App() {
           type: 'photo',
           photoId: photo.id,
           albumId: photo.albumId,
-          title: displayTitle,
-          subtitle: `${album?.title || 'Albüm'} · ${label}`,
+          title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
+          subtitle: `${photo.filename || ''} · ${label}`,
           thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
           licenseType,
           price,
@@ -862,16 +863,16 @@ export default function App() {
     setCartItems((prev) => {
       const next = [...prev];
       for (const photo of photos) {
-        const album = state.albums.find((a) => a.id === photo.albumId);
+        const album = cmsAlbums.find((a) => a.id === photo.albumId);
         const idx = next.findIndex((i) => i.type === 'photo' && i.photoId === photo.id);
-        const displayTitle = photo.photoNumber ? `Fotoğraf #${photo.photoNumber}` : 'Fotoğraf';
+        const displayTitle = formatCartPhotoTitle(photo);
         const item: CartItem = {
           id: `cart-ph-${photo.id}`,
           type: 'photo',
           photoId: photo.id,
           albumId: photo.albumId,
-          title: displayTitle,
-          subtitle: `${album?.title || 'Albüm'} · Web & Sosyal Medya Lisansı`,
+          title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
+          subtitle: `${photo.filename || ''} · Web & Sosyal Medya Lisansı`,
           thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
           licenseType,
           price: photo.price,
@@ -888,8 +889,9 @@ export default function App() {
   };
 
   const handleAddAlbumBundleToCart = (album: Album) => {
-    const albumPhotos = state.photos.filter((p) => p.albumId === album.id);
-    const thumb = albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || album.coverUrl;
+    const albumPhotos = photosByAlbum[album.id] || [];
+    const totalCount = album.photoCount || albumPhotos.length;
+    const thumb = album.coverUrl || albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || '';
     setCartItems((prev) => {
       const filtered = prev.filter((i) => i.albumId !== album.id);
       return [
@@ -899,7 +901,7 @@ export default function App() {
           type: 'album',
           albumId: album.id,
           title: `${album.title} (Tüm Albüm Paketi)`,
-          subtitle: `${albumPhotos.length} adet filigransız orijinal kare`,
+          subtitle: `${totalCount} adet filigransız orijinal kare`,
           thumbnailUrl: thumb,
           licenseType: 'album_bundle',
           price: album.bundlePrice,
@@ -911,6 +913,7 @@ export default function App() {
 
   const handleTrackAlbumShare = (albumId: string) => {
     const shareCount = incrementAlbumShareLocal(albumId);
+    setCmsAlbums((prev) => prev.map((a) => (a.id === albumId ? { ...a, shareCount } : a)));
     setState((prev) => ({
       ...prev,
       albums: prev.albums.map((a) => (a.id === albumId ? { ...a, shareCount } : a)),
@@ -919,6 +922,7 @@ export default function App() {
 
   const handleTrackNewsShare = (articleId: string) => {
     const shareCount = incrementNewsShareLocal(articleId);
+    setCmsNews((prev) => prev.map((n) => (n.id === articleId ? { ...n, shareCount } : n)));
     setState((prev) => ({
       ...prev,
       news: prev.news.map((n) => (n.id === articleId ? { ...n, shareCount } : n)),
@@ -926,15 +930,14 @@ export default function App() {
   };
 
   const lightboxAlbum = lightboxPhoto
-    ? state.albums.find((a) => a.id === lightboxPhoto.albumId)
+    ? cmsAlbums.find((a) => a.id === lightboxPhoto.albumId)
     : undefined;
 
   const lightboxPool = selectedAlbum
     ? selectedAlbumPhotos
-    : state.photos.filter((p) => {
-        const alb = state.albums.find((a) => a.id === p.albumId);
-        return !alb || alb.visibility !== 'pin';
-      });
+    : lightboxPhoto
+      ? [lightboxPhoto, ...allLoadedPhotos.filter((p) => p.id !== lightboxPhoto.id)]
+      : allLoadedPhotos;
 
   return (
     <div className="min-h-screen w-full max-w-full flex flex-col bg-[#F4F4F5] dark:bg-[#050505] text-[#09090B] dark:text-[#F4F4F5] overflow-x-clip select-none">
@@ -961,131 +964,23 @@ export default function App() {
 
       {activeView !== 'studio' && (
         <NewsStripBar
-          news={state.news || []}
+          news={cmsNews}
           onReadArticle={handleOpenNewsArticle}
           onOpenAllNews={() => handleNavigateView('news')}
         />
       )}
 
       <main className="flex-1 w-full min-w-0 overflow-x-clip">
-        {loading ? (
-          <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 space-y-6">
-            <div className="h-10 w-64 rounded-xl bg-zinc-200 dark:bg-zinc-900 animate-pulse" />
-            <div className="h-80 w-full rounded-2xl bg-zinc-200 dark:bg-zinc-900 animate-pulse" />
-          </div>
-        ) : loadError ? (
-          <div className="max-w-xl mx-auto px-6 py-24 text-center">
-            <p className="text-lg font-bold text-zinc-950 dark:text-white">Veriler yüklenemedi</p>
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{loadError}</p>
-            <button
-              type="button"
-              onClick={fetchState}
-              className="mt-6 px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Tekrar Dene
-            </button>
-          </div>
-        ) : isStudioEditorMode && activeView === 'studio' ? (
-          adminToken ? (
-            <StudioDashboard
-              albums={state.albums}
-              photos={state.photos}
-              orders={state.orders}
-              news={state.news || []}
-              globalWatermark={state.globalWatermark}
-              contactSettings={state.contactSettings}
-              adSlots={state.adSlots}
-              adminToken={adminToken}
-              initialTab={studioTab}
-              onStateRefresh={fetchState}
-              onOpenAlbum={handleSelectAlbum}
-              onShareAlbum={(album) => setShareAlbum(album)}
-              onShareNews={(article) => setShareNewsArticle(article)}
-              onLogout={handleAdminLogout}
-              onSessionExpired={handleSessionExpired}
-            />
-          ) : (
-            <section className="max-w-md mx-auto px-6 py-20 lg:py-28">
-              <form
-                onSubmit={handleAdminLogin}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-7 space-y-5 shadow-2xl"
-              >
-                <div className="flex flex-col items-center text-center">
-                  <div className="inline-flex items-center rounded-xl bg-transparent p-0 mb-4">
-                    <img
-                      src="/assets/cegaajans-logo.png"
-                      alt="CegaAjans Photography"
-                      loading="lazy"
-                      decoding="async"
-                      className="h-14 sm:h-18 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
-                    />
-                  </div>
-                  <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
-                    <Lock className="w-5 h-5" />
-                  </div>
-                  <h1 className="mt-4 font-display text-2xl font-bold text-zinc-950 dark:text-white">
-                    Admin Paneli Girişi
-                  </h1>
-                  <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    Fotoğraf yükleme, albüm düzenleme ve reklam yönetimi için yönetici şifresini
-                    girin.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Yönetici Şifresi
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showAdminPassword ? 'text' : 'password'}
-                      autoFocus
-                      required
-                      value={adminPasswordInput}
-                      onChange={(e) => setAdminPasswordInput(e.target.value)}
-                      placeholder="Şifrenizi girin"
-                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#050505] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-accent"
-                    />
-                    <button
-                      type="button"
-                      aria-label={showAdminPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                      onClick={() => setShowAdminPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-                    >
-                      {showAdminPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {adminAuthError && (
-                  <p className="text-xs font-medium text-rose-500 dark:text-rose-400">
-                    {adminAuthError}
-                  </p>
-                )}
-
-                <div className="space-y-2.5 pt-1">
-                  <button
-                    type="submit"
-                    disabled={adminAuthLoading}
-                    className="w-full py-3 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    {adminAuthLoading ? 'Doğrulanıyor...' : 'Admin Paneline Giriş Yap'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleNavigateView('storefront', 'top')}
-                    className="w-full py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    Vitrine Geri Dön
-                  </button>
-                </div>
-              </form>
-            </section>
-          )
+        {activeView === 'studio' ? (
+          <AdminPanel
+            albums={cmsAlbums}
+            news={cmsNews}
+            supabaseMatches={supabaseMatches}
+            onRefreshCms={refreshSupabaseCms}
+            onOpenAlbum={handleSelectAlbum}
+            onBackHome={() => handleNavigateView('storefront', 'top')}
+            onNotify={showToast}
+          />
         ) : activeView === 'ktff' ? (
           <KtffCenterPage
             initialLeagueSlug={ktffLeagueSlug}
@@ -1099,8 +994,8 @@ export default function App() {
           />
         ) : activeView === 'news' ? (
           <NewsPage
-            news={state.news || []}
-            albums={state.albums}
+            news={cmsNews}
+            albums={cmsAlbums}
             selectedSlug={selectedNewsSlug}
             onSelectArticle={handleOpenNewsArticle}
             onShareArticle={(article) => setShareNewsArticle(article)}
@@ -1111,7 +1006,8 @@ export default function App() {
           <AlbumDetailView
             album={selectedAlbum}
             photos={selectedAlbumPhotos}
-            allAlbums={state.albums}
+            loadingPhotos={loadingAlbumPhotos}
+            allAlbums={cmsAlbums}
             onBack={handleBackToAlbums}
             onGoHome={() => handleNavigateView('storefront', 'top')}
             onSelectOtherAlbum={handleSelectAlbum}
@@ -1123,8 +1019,9 @@ export default function App() {
           />
         ) : activeView === 'albums' ? (
           <AlbumShowcase
-            albums={state.albums}
-            photos={state.photos}
+            albums={cmsAlbums}
+            photos={allLoadedPhotos}
+            loading={cmsLoading}
             isDedicatedPage
             onGoHome={() => handleNavigateView('storefront', 'top')}
             onSelectAlbum={handleSelectAlbum}
@@ -1157,10 +1054,10 @@ export default function App() {
                 )}
 
                 <HeroSection
-                  albums={state.albums}
-                  photos={state.photos}
-                  albumCount={state.albums.length}
-                  photoCount={state.photos.length}
+                  albums={cmsAlbums}
+                  photos={allLoadedPhotos}
+                  albumCount={cmsAlbums.length}
+                  photoCount={totalSupabasePhotoCount}
                   watermarkConfig={state.globalWatermark}
                   onExploreAlbums={() => handleNavigateView('albums')}
                   onSelectAlbum={handleSelectAlbum}
@@ -1186,8 +1083,9 @@ export default function App() {
                 )}
 
                 <AlbumShowcase
-                  albums={state.albums}
-                  photos={state.photos}
+                  albums={cmsAlbums}
+                  photos={allLoadedPhotos}
+                  loading={cmsLoading}
                   onOpenAlbumsPage={() => handleNavigateView('albums')}
                   onSelectAlbum={handleSelectAlbum}
                   onShareAlbum={(album) => setShareAlbum(album)}
@@ -1197,7 +1095,7 @@ export default function App() {
 
                 {/* Ana Sayfa Paylaşılabilir Spor Haberleri */}
                 <NewsSection
-                  news={state.news || []}
+                  news={cmsNews}
                   onReadArticle={handleOpenNewsArticle}
                   onShareArticle={(article) => setShareNewsArticle(article)}
                   onOpenAllNews={() => handleNavigateView('news')}
@@ -1296,10 +1194,19 @@ export default function App() {
             <p className="text-zinc-800 dark:text-zinc-300 font-medium">
               © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
             </p>
-            <p>
-              Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
-              işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p>
+                Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
+                işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenAdminPanel}
+                className="text-[11px] text-zinc-400/70 dark:text-zinc-600 hover:text-accent transition-colors cursor-pointer shrink-0"
+              >
+                Yönetim
+              </button>
+            </div>
           </div>
         </div>
       </footer>
@@ -1317,7 +1224,7 @@ export default function App() {
       <ShareAlbumModal
         album={shareAlbum}
         photoCount={
-          shareAlbum ? state.photos.filter((p) => p.albumId === shareAlbum.id).length : 0
+          shareAlbum ? shareAlbum.photoCount || (photosByAlbum[shareAlbum.id]?.length ?? 0) : 0
         }
         onClose={() => setShareAlbum(null)}
         onShared={handleTrackAlbumShare}

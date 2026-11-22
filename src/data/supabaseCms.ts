@@ -1,0 +1,556 @@
+import { supabase } from '../lib/supabaseClient';
+import { deleteR2Keys, extractR2KeyFromUrl } from '../lib/r2Client';
+import { INITIAL_WATERMARK } from './studioStore';
+import type { Album, NewsArticle, PhotoItem } from '../types';
+
+export interface SupabaseAlbumRow {
+  id: string;
+  title: string;
+  league: string | null;
+  match_date: string | null;
+  home_team: string | null;
+  away_team: string | null;
+  home_logo: string | null;
+  away_logo: string | null;
+  home_score: number | null;
+  away_score: number | null;
+  cover_url: string | null;
+  photo_count: number | null;
+  price_per_photo: number | null;
+  created_at: string;
+}
+
+export interface SupabasePhotoRow {
+  id: string;
+  album_id: string;
+  seq_num: number;
+  code: string;
+  original_filename: string | null;
+  url: string;
+  sort_order: number | null;
+  created_at: string;
+}
+
+export interface SupabaseNewsRow {
+  id: string;
+  title: string;
+  category: string | null;
+  summary: string | null;
+  content: string | null;
+  cover_url: string | null;
+  published_at: string | null;
+}
+
+export const NEWS_CATEGORIES = ['Maç Raporu', 'Transfer', 'Duyuru', 'Özel Haber'] as const;
+
+export function sanitizeImageUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function slugifyTr(input: string): string {
+  const map: Record<string, string> = {
+    ç: 'c',
+    ğ: 'g',
+    ı: 'i',
+    İ: 'i',
+    ö: 'o',
+    ş: 's',
+    ü: 'u',
+    Ç: 'c',
+    Ğ: 'g',
+    Ö: 'o',
+    Ş: 's',
+    Ü: 'u',
+  };
+  return input
+    .split('')
+    .map((ch) => map[ch] ?? ch)
+    .join('')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
+export function formatPhotoCode(seqNum: number): string {
+  const safe = Math.max(1, Math.floor(seqNum));
+  return `#${String(safe).padStart(4, '0')}`;
+}
+
+export function formatAlbumDateTr(rawDate: string | null | undefined): string {
+  if (!rawDate) return '';
+  const trimmed = rawDate.trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const dt = new Date(trimmed.length === 10 ? `${trimmed}T12:00:00Z` : trimmed);
+    if (!Number.isNaN(dt.getTime())) {
+      return new Intl.DateTimeFormat('tr-TR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(dt);
+    }
+  }
+  return trimmed;
+}
+
+export function mapAlbumRowToAlbum(row: SupabaseAlbumRow): Album {
+  const title = (row.title || '').trim() ||
+    [row.home_team, row.away_team].filter(Boolean).join(' - ') ||
+    'Maç Albümü';
+  const baseSlug = slugifyTr(title) || 'album';
+  const shortId = row.id.slice(0, 6);
+  const pricePerPhoto = typeof row.price_per_photo === 'number' && row.price_per_photo > 0
+    ? row.price_per_photo
+    : 100;
+
+  return {
+    id: row.id,
+    slug: `${baseSlug}-${shortId}`,
+    title,
+    category: (row.league || '').trim() || 'AKSA Süper Lig',
+    description: `${row.league || 'KTFF'} · ${formatAlbumDateTr(row.match_date)} karşılaşmasından CegaAjans Photography objektifine yansıyan kareler.`,
+    shootDate: row.match_date || '',
+    location: 'Kıbrıs',
+    coverUrl: sanitizeImageUrl(row.cover_url),
+    homeTeam: row.home_team?.trim() || undefined,
+    awayTeam: row.away_team?.trim() || undefined,
+    homeLogo: sanitizeImageUrl(row.home_logo) || undefined,
+    awayLogo: sanitizeImageUrl(row.away_logo) || undefined,
+    homeScore: row.home_score !== null && row.home_score !== undefined ? String(row.home_score) : undefined,
+    awayScore: row.away_score !== null && row.away_score !== undefined ? String(row.away_score) : undefined,
+    photoCount: typeof row.photo_count === 'number' ? row.photo_count : 0,
+    pricePerPhoto,
+    bundlePrice: Math.max(1000, pricePerPhoto * 10),
+    defaultPhotoPrice: pricePerPhoto,
+    visibility: 'public',
+    watermarkConfig: { ...INITIAL_WATERMARK },
+    shareCount: 0,
+    createdAt: row.created_at || new Date().toISOString(),
+    isSupabase: true,
+  };
+}
+
+export function mapPhotoRowToPhotoItem(row: SupabasePhotoRow, defaultPrice = 100): PhotoItem {
+  const cleanUrl = sanitizeImageUrl(row.url);
+  const cleanCode = (row.code || formatPhotoCode(row.seq_num)).trim();
+  const numericCode = cleanCode.replace(/^#+/, '');
+  const filename = (row.original_filename || `${numericCode}.jpg`).trim();
+
+  return {
+    id: row.id,
+    albumId: row.album_id,
+    seqNum: row.seq_num,
+    code: cleanCode.startsWith('#') ? cleanCode : `#${cleanCode}`,
+    photoNumber: numericCode,
+    title: filename.replace(/\.[^.]+$/, ''),
+    filename,
+    thumbnailUrl: cleanUrl,
+    previewUrl: cleanUrl,
+    originalUrl: cleanUrl,
+    isSeedAsset: false,
+    isSupabase: true,
+    width: 1400,
+    height: 933,
+    fileSizeLabel: 'HD JPEG',
+    exif: {
+      camera: 'CegaAjans Pro',
+      lens: 'Telephoto',
+      iso: 'Auto',
+      aperture: 'f/2.8',
+      shutter: '1/1600s',
+    },
+    price: defaultPrice,
+    commercialPrice: Math.round(defaultPrice * 2.5),
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+export function mapNewsRowToArticle(row: SupabaseNewsRow): NewsArticle {
+  const title = (row.title || '').trim() || 'CegaAjans Haber';
+  const baseSlug = slugifyTr(title) || 'haber';
+  const shortId = row.id.slice(0, 6);
+
+  return {
+    id: row.id,
+    slug: `${baseSlug}-${shortId}`,
+    title,
+    category: (row.category || '').trim() || 'Maç Raporu',
+    summary: (row.summary || '').trim(),
+    content: (row.content || '').trim(),
+    coverUrl: sanitizeImageUrl(row.cover_url),
+    author: 'Cemil Garip & Tandoğan Garip',
+    publishedAt: row.published_at || new Date().toISOString(),
+    shareCount: 0,
+    isSeedAsset: false,
+    isSupabase: true,
+  };
+}
+
+// ============================================================================
+// ALBUMS CRUD
+// ============================================================================
+
+export async function fetchAlbumsFromSupabase(): Promise<Album[]> {
+  const { data, error } = await supabase
+    .from('albums')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('[Supabase albums] Okuma hatası:', error);
+    throw new Error(`Albümler yüklenemedi: ${error.message}`);
+  }
+
+  return ((data || []) as SupabaseAlbumRow[]).map(mapAlbumRowToAlbum);
+}
+
+export interface AlbumMutationPayload {
+  title: string;
+  league: string;
+  matchDate: string;
+  homeTeam: string;
+  awayTeam: string;
+  homeLogo: string;
+  awayLogo: string;
+  homeScore: string;
+  awayScore: string;
+  coverUrl?: string;
+  photoCount?: number;
+  pricePerPhoto?: number;
+}
+
+function parseNullableScore(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export async function createAlbumInSupabase(payload: AlbumMutationPayload): Promise<Album> {
+  const { data, error } = await supabase
+    .from('albums')
+    .insert({
+      title: payload.title.trim(),
+      league: payload.league.trim() || 'AKSA Süper Lig',
+      match_date: payload.matchDate.trim() || new Date().toISOString().slice(0, 10),
+      home_team: payload.homeTeam.trim(),
+      away_team: payload.awayTeam.trim(),
+      home_logo: sanitizeImageUrl(payload.homeLogo),
+      away_logo: sanitizeImageUrl(payload.awayLogo),
+      home_score: parseNullableScore(payload.homeScore),
+      away_score: parseNullableScore(payload.awayScore),
+      cover_url: sanitizeImageUrl(payload.coverUrl),
+      photo_count: payload.photoCount ?? 0,
+      price_per_photo: payload.pricePerPhoto ?? 100,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    console.error('[Supabase albums] Oluşturma hatası:', error);
+    throw new Error(`Albüm oluşturulamadı: ${error?.message || 'Bilinmeyen hata'}`);
+  }
+
+  return mapAlbumRowToAlbum(data as SupabaseAlbumRow);
+}
+
+export async function updateAlbumInSupabase(
+  albumId: string,
+  patch: Partial<AlbumMutationPayload>
+): Promise<Album> {
+  const updateBody: Record<string, unknown> = {};
+  if (patch.title !== undefined) updateBody.title = patch.title.trim();
+  if (patch.league !== undefined) updateBody.league = patch.league.trim();
+  if (patch.matchDate !== undefined) updateBody.match_date = patch.matchDate.trim();
+  if (patch.homeTeam !== undefined) updateBody.home_team = patch.homeTeam.trim();
+  if (patch.awayTeam !== undefined) updateBody.away_team = patch.awayTeam.trim();
+  if (patch.homeLogo !== undefined) updateBody.home_logo = sanitizeImageUrl(patch.homeLogo);
+  if (patch.awayLogo !== undefined) updateBody.away_logo = sanitizeImageUrl(patch.awayLogo);
+  if (patch.homeScore !== undefined) updateBody.home_score = parseNullableScore(patch.homeScore);
+  if (patch.awayScore !== undefined) updateBody.away_score = parseNullableScore(patch.awayScore);
+  if (patch.coverUrl !== undefined) updateBody.cover_url = sanitizeImageUrl(patch.coverUrl);
+  if (patch.photoCount !== undefined) updateBody.photo_count = patch.photoCount;
+  if (patch.pricePerPhoto !== undefined) updateBody.price_per_photo = patch.pricePerPhoto;
+
+  const { data, error } = await supabase
+    .from('albums')
+    .update(updateBody)
+    .eq('id', albumId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    console.error('[Supabase albums] Güncelleme hatası:', error);
+    throw new Error(`Albüm güncellenemedi: ${error?.message || 'Bilinmeyen hata'}`);
+  }
+
+  return mapAlbumRowToAlbum(data as SupabaseAlbumRow);
+}
+
+export async function deleteAlbumFromSupabase(albumId: string): Promise<{
+  r2Deleted: number;
+  r2Failed: number;
+}> {
+  // 1. Collect all photo URLs + album cover URL to remove from Cloudflare R2
+  const photos = await fetchPhotosByAlbumFromSupabase(albumId);
+  const { data: albumRow } = await supabase
+    .from('albums')
+    .select('cover_url')
+    .eq('id', albumId)
+    .maybeSingle();
+
+  const r2Keys: string[] = [];
+  for (const ph of photos) {
+    const key = extractR2KeyFromUrl(ph.previewUrl);
+    if (key) r2Keys.push(key);
+  }
+  const coverKey = extractR2KeyFromUrl((albumRow as { cover_url?: string } | null)?.cover_url);
+  if (coverKey) r2Keys.push(coverKey);
+
+  // 2. Attempt R2 deletion (best-effort; never block DB deletion if R2 reports missing object)
+  const r2Result = await deleteR2Keys(r2Keys, 5);
+
+  // 3. Delete photos rows then album row in Supabase
+  const { error: photosErr } = await supabase.from('photos').delete().eq('album_id', albumId);
+  if (photosErr) {
+    console.error('[Supabase photos] Toplu silme hatası:', photosErr);
+    throw new Error(`Albüm fotoğrafları silinemedi: ${photosErr.message}`);
+  }
+
+  const { error: albumErr } = await supabase.from('albums').delete().eq('id', albumId);
+  if (albumErr) {
+    console.error('[Supabase albums] Silme hatası:', albumErr);
+    throw new Error(`Albüm silinemedi: ${albumErr.message}`);
+  }
+
+  return { r2Deleted: r2Result.deleted, r2Failed: r2Result.failed };
+}
+
+// ============================================================================
+// PHOTOS CRUD + CONTINUOUS GLOBAL SEQUENCE
+// ============================================================================
+
+export async function getNextPhotoSeqNum(): Promise<number> {
+  const { data, error } = await supabase
+    .from('photos')
+    .select('seq_num')
+    .order('seq_num', { ascending: false })
+    .limit(1);
+
+  if (error) {
+    console.error('[Supabase photos] Maksimum seq_num okuma hatası:', error);
+    throw new Error(`Sıra numarası alınamadı: ${error.message}`);
+  }
+
+  const maxSeq =
+    Array.isArray(data) && data.length > 0 && typeof data[0].seq_num === 'number'
+      ? data[0].seq_num
+      : 0;
+
+  return maxSeq + 1;
+}
+
+export async function fetchPhotosByAlbumFromSupabase(
+  albumId: string,
+  defaultPrice = 100
+): Promise<PhotoItem[]> {
+  const allRows: SupabasePhotoRow[] = [];
+  const pageSize = 1000;
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('photos')
+      .select('*')
+      .eq('album_id', albumId)
+      .order('seq_num', { ascending: true })
+      .range(from, from + pageSize - 1);
+
+    if (error) {
+      console.error('[Supabase photos] Albüm fotoğrafları okuma hatası:', error);
+      throw new Error(`Fotoğraflar yüklenemedi: ${error.message}`);
+    }
+
+    const batch = (data || []) as SupabasePhotoRow[];
+    allRows.push(...batch);
+    if (batch.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return allRows.map((row) => mapPhotoRowToPhotoItem(row, defaultPrice));
+}
+
+export async function searchPhotosAcrossSupabase(query: string): Promise<PhotoItem[]> {
+  const cleaned = query.trim();
+  if (!cleaned) return [];
+
+  const withoutHash = cleaned.replace(/^#+/, '').trim();
+  const isPureNumber = /^\d+$/.test(withoutHash);
+
+  let builder = supabase.from('photos').select('*').order('seq_num', { ascending: true }).limit(60);
+
+  if (isPureNumber) {
+    const seqNum = Number.parseInt(withoutHash, 10);
+    const padded = formatPhotoCode(seqNum);
+    builder = builder.or(
+      `seq_num.eq.${seqNum},code.ilike.%${withoutHash}%,code.eq.${padded},original_filename.ilike.%${withoutHash}%`
+    );
+  } else {
+    const safeTerm = cleaned.replace(/[,()]/g, '');
+    builder = builder.or(`code.ilike.%${safeTerm}%,original_filename.ilike.%${safeTerm}%`);
+  }
+
+  const { data, error } = await builder;
+  if (error) {
+    console.error('[Supabase photos] Arama hatası:', error);
+    return [];
+  }
+
+  return ((data || []) as SupabasePhotoRow[]).map((row) => mapPhotoRowToPhotoItem(row));
+}
+
+export interface NewPhotoInsertRow {
+  album_id: string;
+  seq_num: number;
+  code: string;
+  original_filename: string;
+  url: string;
+  sort_order: number;
+}
+
+export async function insertPhotosBatchInSupabase(rows: NewPhotoInsertRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  const chunkSize = 100;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    const { error } = await supabase.from('photos').insert(chunk);
+    if (error) {
+      console.error('[Supabase photos] Toplu kayıt hatası:', error);
+      throw new Error(`Fotoğraf kaydı başarısız: ${error.message}`);
+    }
+  }
+}
+
+export async function deletePhotoFromSupabase(
+  photoId: string,
+  albumId: string,
+  photoUrl?: string
+): Promise<void> {
+  const r2Key = extractR2KeyFromUrl(photoUrl);
+  if (r2Key) {
+    await deleteR2Keys([r2Key], 1);
+  }
+
+  const { error } = await supabase.from('photos').delete().eq('id', photoId);
+  if (error) {
+    throw new Error(`Fotoğraf silinemedi: ${error.message}`);
+  }
+
+  const { count } = await supabase
+    .from('photos')
+    .select('id', { count: 'exact', head: true })
+    .eq('album_id', albumId);
+
+  if (typeof count === 'number') {
+    await supabase.from('albums').update({ photo_count: count }).eq('id', albumId);
+  }
+}
+
+// ============================================================================
+// NEWS CRUD
+// ============================================================================
+
+export async function fetchNewsFromSupabase(): Promise<NewsArticle[]> {
+  const { data, error } = await supabase
+    .from('news')
+    .select('*')
+    .order('published_at', { ascending: false });
+
+  if (error) {
+    console.error('[Supabase news] Okuma hatası:', error);
+    throw new Error(`Haberler yüklenemedi: ${error.message}`);
+  }
+
+  return ((data || []) as SupabaseNewsRow[]).map(mapNewsRowToArticle);
+}
+
+export interface NewsMutationPayload {
+  title: string;
+  category: string;
+  summary: string;
+  content: string;
+  coverUrl: string;
+}
+
+export async function createNewsInSupabase(payload: NewsMutationPayload): Promise<NewsArticle> {
+  const { data, error } = await supabase
+    .from('news')
+    .insert({
+      title: payload.title.trim(),
+      category: payload.category.trim() || 'Maç Raporu',
+      summary: payload.summary.trim(),
+      content: payload.content.trim(),
+      cover_url: sanitizeImageUrl(payload.coverUrl),
+      published_at: new Date().toISOString(),
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    console.error('[Supabase news] Oluşturma hatası:', error);
+    throw new Error(`Haber kaydedilemedi: ${error?.message || 'Bilinmeyen hata'}`);
+  }
+
+  return mapNewsRowToArticle(data as SupabaseNewsRow);
+}
+
+export async function updateNewsInSupabase(
+  newsId: string,
+  payload: NewsMutationPayload
+): Promise<NewsArticle> {
+  const { data, error } = await supabase
+    .from('news')
+    .update({
+      title: payload.title.trim(),
+      category: payload.category.trim() || 'Maç Raporu',
+      summary: payload.summary.trim(),
+      content: payload.content.trim(),
+      cover_url: sanitizeImageUrl(payload.coverUrl),
+    })
+    .eq('id', newsId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    console.error('[Supabase news] Güncelleme hatası:', error);
+    throw new Error(`Haber güncellenemedi: ${error?.message || 'Bilinmeyen hata'}`);
+  }
+
+  return mapNewsRowToArticle(data as SupabaseNewsRow);
+}
+
+export async function deleteNewsFromSupabase(newsId: string, coverUrl?: string): Promise<void> {
+  const key = extractR2KeyFromUrl(coverUrl);
+  if (key) {
+    await deleteR2Keys([key], 1);
+  }
+
+  const { error } = await supabase.from('news').delete().eq('id', newsId);
+  if (error) {
+    console.error('[Supabase news] Silme hatası:', error);
+    throw new Error(`Haber silinemedi: ${error.message}`);
+  }
+}

@@ -643,3 +643,247 @@ export async function renderWatermarkedPreviewFromUrl(
   );
   return result.src;
 }
+
+function drawRoundedPill(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, h / 2, w / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error('Fotoğraf JPEG formatına dönüştürülemedi.'));
+        }
+      },
+      'image/jpeg',
+      quality
+    );
+  });
+}
+
+/**
+ * Memory-safe Canvas preprocessing for bulk R2 match album uploads (500-800 photos):
+ * 1) Scales width down to max 1400px (maintaining aspect ratio)
+ * 2) Renders a horizontal+vertical tiled watermark across the entire surface at 28% opacity
+ *    using CegaAjans Photography logo (falling back to "CEGAAJANS PHOTOGRAPHY" text if unavailable)
+ * 3) Renders continuous global sequence code (#0001, #0002...) inside a dark translucent pill badge at bottom-center
+ * 4) Exports JPEG at 0.84 quality and releases canvas/bitmap memory immediately
+ */
+export async function processMatchPhotoForR2(
+  file: File,
+  codeLabel: string,
+  maxWidth = 1400,
+  jpegQuality = 0.84
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const logoSource = await ensureWatermarkLogoLoaded();
+
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImg: HTMLImageElement | null = null;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+    } else {
+      fallbackImg = await loadImageFromFile(file);
+    }
+  } catch {
+    fallbackImg = await loadImageFromFile(file);
+  }
+
+  const natW = bitmap ? bitmap.width : fallbackImg ? fallbackImg.naturalWidth || fallbackImg.width : 0;
+  const natH = bitmap ? bitmap.height : fallbackImg ? fallbackImg.naturalHeight || fallbackImg.height : 0;
+
+  if (!natW || !natH) {
+    bitmap?.close();
+    throw new Error(`Geçersiz görsel dosyası: ${file.name}`);
+  }
+
+  const scale = natW > maxWidth ? maxWidth / natW : 1;
+  const targetW = Math.max(1, Math.round(natW * scale));
+  const targetH = Math.max(1, Math.round(natH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap?.close();
+    throw new Error('Canvas 2D bağlamı oluşturulamadı.');
+  }
+
+  try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
+    }
+
+    // Release decoded source bitmap early to keep RAM flat during 500-800 photo uploads
+    bitmap?.close();
+    bitmap = null;
+    fallbackImg = null;
+
+    // 2) Full-surface horizontal + vertical tiled watermark at 28% opacity
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    const baseUnit = Math.max(targetW, targetH);
+
+    if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
+      const tileW = Math.max(130, Math.round(baseUnit * 0.175));
+      const tileH = Math.max(40, Math.round((tileW * logoSource.height) / logoSource.width));
+      const stepX = Math.round(tileW * 1.38);
+      const stepY = Math.round(tileH * 2.15);
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      ctx.shadowBlur = 2;
+
+      let row = 0;
+      for (let y = Math.round(tileH * 0.65); y < targetH + tileH; y += stepY) {
+        const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
+        for (let x = -offsetX; x < targetW + tileW; x += stepX) {
+          ctx.drawImage(logoSource.element, x, y - tileH / 2, tileW, tileH);
+        }
+        row += 1;
+      }
+    } else {
+      const fontSize = Math.max(16, Math.round(baseUnit * 0.024));
+      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = Math.max(1.5, fontSize * 0.08);
+
+      const brandText = 'CEGAAJANS PHOTOGRAPHY';
+      const measured = ctx.measureText(brandText).width;
+      const stepX = Math.round(measured + fontSize * 3.2);
+      const stepY = Math.round(fontSize * 4.8);
+
+      let row = 0;
+      for (let y = Math.round(stepY * 0.45); y < targetH + stepY; y += stepY) {
+        const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
+        for (let x = offsetX; x < targetW + stepX; x += stepX) {
+          ctx.strokeText(brandText, x, y);
+          ctx.fillText(brandText, x, y);
+        }
+        row += 1;
+      }
+    }
+    ctx.restore();
+
+    // 3) Bottom-center dark translucent pill badge with continuous global sequence code (#0001)
+    if (codeLabel) {
+      ctx.save();
+      const pillFontSize = Math.max(18, Math.round(Math.min(targetW, targetH) * 0.032));
+      ctx.font = `800 ${pillFontSize}px "JetBrains Mono", "Plus Jakarta Sans", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const textWidth = ctx.measureText(codeLabel).width;
+      const padX = Math.round(pillFontSize * 0.85);
+      const padY = Math.round(pillFontSize * 0.42);
+      const pillW = Math.round(textWidth + padX * 2);
+      const pillH = Math.round(pillFontSize + padY * 2);
+      const bottomMargin = Math.max(16, Math.round(targetH * 0.026));
+      const pillX = Math.round((targetW - pillW) / 2);
+      const pillY = Math.round(targetH - pillH - bottomMargin);
+
+      drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, pillFontSize * 0.06);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(codeLabel, targetW / 2, pillY + pillH / 2 + 1);
+      ctx.restore();
+    }
+
+    const blob = await canvasToJpegBlob(canvas, jpegQuality);
+    return { blob, width: targetW, height: targetH };
+  } finally {
+    bitmap?.close();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+export async function processNewsCoverForR2(
+  file: File,
+  maxWidth = 1600,
+  jpegQuality = 0.86
+): Promise<{ blob: Blob; width: number; height: number }> {
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImg: HTMLImageElement | null = null;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+    } else {
+      fallbackImg = await loadImageFromFile(file);
+    }
+  } catch {
+    fallbackImg = await loadImageFromFile(file);
+  }
+
+  const natW = bitmap ? bitmap.width : fallbackImg ? fallbackImg.naturalWidth || fallbackImg.width : 0;
+  const natH = bitmap ? bitmap.height : fallbackImg ? fallbackImg.naturalHeight || fallbackImg.height : 0;
+  if (!natW || !natH) {
+    bitmap?.close();
+    throw new Error('Kapak fotoğrafı okunamadı.');
+  }
+
+  const scale = natW > maxWidth ? maxWidth / natW : 1;
+  const targetW = Math.max(1, Math.round(natW * scale));
+  const targetH = Math.max(1, Math.round(natH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap?.close();
+    throw new Error('Canvas 2D bağlamı oluşturulamadı.');
+  }
+
+  try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
+    }
+    const blob = await canvasToJpegBlob(canvas, jpegQuality);
+    return { blob, width: targetW, height: targetH };
+  } finally {
+    bitmap?.close();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+

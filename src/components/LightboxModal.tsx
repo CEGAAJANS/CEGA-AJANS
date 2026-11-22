@@ -35,7 +35,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   const safeIdx = currentIdx >= 0 ? currentIdx : 0;
 
   const getNumLabel = useCallback((item: PhotoItem, idx: number) => {
-    const code = item.photoNumber || String(Math.max(1, idx + 1)).padStart(3, '0');
+    if (item.code) return item.code.startsWith('#') ? item.code : `#${item.code}`;
+    const code = item.photoNumber || String(Math.max(1, idx + 1)).padStart(4, '0');
     return `#${code}`;
   }, []);
 

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
+  Calendar,
   Camera,
   CheckSquare,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Grid2X2,
   Grid3X3,
   Home,
+  Loader2,
   Lock,
   Search,
   Share2,
@@ -20,11 +22,14 @@ import {
 import type { Album, LicenseType, PhotoItem } from '../types';
 import { verifyAlbumPinLocal } from '../data/studioStore';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
+import { formatAlbumDateTr } from '../data/supabaseCms';
 import { ProtectedPhoto } from './ProtectedPhoto';
+import { TeamLogo } from './TeamLogo';
 
 interface AlbumDetailViewProps {
   album: Album;
   photos: PhotoItem[];
+  loadingPhotos?: boolean;
   allAlbums?: Album[];
   onBack: () => void;
   onGoHome?: () => void;
@@ -36,9 +41,12 @@ interface AlbumDetailViewProps {
   onAddAlbumBundleToCart: (album: Album) => void;
 }
 
+const PHOTOS_PER_PAGE = 60;
+
 export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
   album,
   photos,
+  loadingPhotos = false,
   allAlbums = [],
   onBack,
   onGoHome,
@@ -58,12 +66,22 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [photoQuery, setPhotoQuery] = useState('');
   const [compactGrid, setCompactGrid] = useState(true);
+  const [visibleLimit, setVisibleLimit] = useState(PHOTOS_PER_PAGE);
 
-  const photoNumById = useMemo(() => {
+  useEffect(() => {
+    setVisibleLimit(PHOTOS_PER_PAGE);
+    setSelectedIds([]);
+    setSelectMode(false);
+    setPhotoQuery('');
+  }, [album.id]);
+
+  const photoCodeById = useMemo(() => {
     const map = new Map<string, string>();
     photos.forEach((p, idx) => {
-      const code = p.photoNumber || String(idx + 1).padStart(3, '0');
-      map.set(p.id, code);
+      const raw = p.code
+        ? p.code.replace(/^#+/, '')
+        : p.photoNumber || String(p.seqNum || idx + 1).padStart(4, '0');
+      map.set(p.id, raw);
     });
     return map;
   }, [photos]);
@@ -75,18 +93,24 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
     const numeric = /^\d+$/.test(cleaned) ? String(Number.parseInt(cleaned, 10)) : '';
 
     return photos.filter((p) => {
-      const code = (photoNumById.get(p.id) || '001').toLocaleLowerCase('tr-TR');
+      const code = (photoCodeById.get(p.id) || '0001').toLocaleLowerCase('tr-TR');
       const codeNum = /^\d+$/.test(code) ? String(Number.parseInt(code, 10)) : '';
       const filename = (p.filename || '').toLocaleLowerCase('tr-TR');
       const title = (p.title || '').toLocaleLowerCase('tr-TR');
       return (
         code.includes(cleaned) ||
         (numeric !== '' && codeNum === numeric) ||
+        filename.includes(raw) ||
         filename.includes(cleaned) ||
         title.includes(cleaned)
       );
     });
-  }, [photos, photoQuery, photoNumById]);
+  }, [photos, photoQuery, photoCodeById]);
+
+  const visiblePhotos = useMemo(
+    () => filteredPhotos.slice(0, visibleLimit),
+    [filteredPhotos, visibleLimit]
+  );
 
   const otherAlbums = useMemo(
     () => allAlbums.filter((a) => a.id !== album.id).slice(0, 4),
@@ -188,9 +212,13 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
     );
   }
 
+  const resolvedHomeLogo = album.homeLogo || findKtffTeamLogo(album.homeTeam);
+  const resolvedAwayLogo = album.awayLogo || findKtffTeamLogo(album.awayTeam);
+  const totalPhotoCount = photos.length > 0 ? photos.length : album.photoCount || 0;
+
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
-      {/* Dedicated 2nd-Page Breadcrumb Navigation Bar */}
+      {/* Breadcrumb Navigation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800/80">
         <nav
           aria-label="Sayfa konumu"
@@ -235,56 +263,56 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
         <div className="max-w-2xl min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <span className="text-accent font-semibold">{album.category}</span>
+            {album.shootDate && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>{formatAlbumDateTr(album.shootDate)}</span>
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
-            <span>{album.shootDate}</span>
-            <span aria-hidden="true">·</span>
-            <span>{album.location}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums font-semibold text-zinc-950 dark:text-white">
-              {photos.length} Kare
+            <span className="font-mono tabular-nums font-semibold text-zinc-950 dark:text-white">
+              {totalPhotoCount} Fotoğraf
             </span>
           </div>
+
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance break-words">
             {album.title}
           </h1>
+
           {(album.homeTeam || album.awayTeam) && (
-            <div className="mt-3 inline-flex max-w-full flex-wrap items-center gap-2 sm:gap-3 px-3 sm:px-4 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]">
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                {findKtffTeamLogo(album.homeTeam) && (
-                  <img
-                    src={findKtffTeamLogo(album.homeTeam)}
-                    alt={album.homeTeam || ''}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                  />
-                )}
+            <div className="mt-3 inline-flex max-w-full flex-wrap items-center gap-2.5 sm:gap-3.5 px-3.5 sm:px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]">
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <TeamLogo
+                  src={resolvedHomeLogo}
+                  alt={album.homeTeam || 'Ev Sahibi'}
+                  imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                  shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                />
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-wide text-zinc-950 dark:text-white truncate max-w-[130px] sm:max-w-none">
                   {album.homeTeam || 'Takım 1'}
                 </span>
               </span>
-              <span className="px-2.5 py-0.5 rounded bg-accent/15 border border-accent/45 font-mono text-xs sm:text-sm font-bold text-accent tabular-nums">
-                {album.homeScore || '-'}-{album.awayScore || '-'}
+              <span className="px-3 py-1 rounded-lg bg-accent/15 border border-accent/45 font-mono text-xs sm:text-sm font-extrabold text-accent tabular-nums">
+                {album.homeScore ?? '-'} - {album.awayScore ?? '-'}
               </span>
-              <span className="inline-flex items-center gap-1.5 min-w-0">
+              <span className="inline-flex items-center gap-2 min-w-0">
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-wide text-zinc-950 dark:text-white truncate max-w-[130px] sm:max-w-none">
                   {album.awayTeam || 'Takım 2'}
                 </span>
-                {findKtffTeamLogo(album.awayTeam) && (
-                  <img
-                    src={findKtffTeamLogo(album.awayTeam)}
-                    alt={album.awayTeam || ''}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                  />
-                )}
+                <TeamLogo
+                  src={resolvedAwayLogo}
+                  alt={album.awayTeam || 'Deplasman'}
+                  imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                  shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                />
               </span>
             </div>
           )}
-          <p className="mt-2.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            {album.description}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
@@ -324,17 +352,20 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
         </div>
       </div>
 
-      {/* Photo numerator filter & Grid Size Toggle bar */}
+      {/* Photo Code / Filename Search & Grid Toggle */}
       {photos.length > 0 && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full sm:w-80">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={photoQuery}
-              onChange={(e) => setPhotoQuery(e.target.value)}
-              placeholder="Fotoğraf no ara (#001, 005)"
-              aria-label="Albüm içinde fotoğraf no ara"
+              onChange={(e) => {
+                setPhotoQuery(e.target.value);
+                setVisibleLimit(PHOTOS_PER_PAGE);
+              }}
+              placeholder="Kod (#0425) veya dosya adı ara..."
+              aria-label="Albüm içinde fotoğraf kodu veya dosya adı ara"
               className="w-full pl-10 pr-9 py-2 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent transition-colors"
             />
             {photoQuery.trim().length > 0 && (
@@ -418,23 +449,38 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
         </div>
       )}
 
-      {/* Photo grid (smaller, compact & fast-loading thumbnails) */}
-      {photos.length === 0 ? (
+      {/* Loading / Empty / Photo Grid */}
+      {loadingPhotos ? (
+        <div className="mt-8 space-y-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-zinc-600 dark:text-zinc-400 py-4">
+            <Loader2 className="w-4 h-4 text-accent animate-spin" />
+            <span>Albüm fotoğrafları yükleniyor...</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div
+                key={i}
+                className="aspect-[4/3] rounded-xl bg-zinc-200 dark:bg-zinc-900 animate-pulse"
+              />
+            ))}
+          </div>
+        </div>
+      ) : photos.length === 0 ? (
         <div className="mt-8 p-10 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-center">
           <p className="text-base font-semibold text-zinc-950 dark:text-white">
             Bu albümde henüz fotoğraf yok
           </p>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Yeni kareler eklendiğinde bu alanda filigranlı önizleme olarak görüntülenecektir.
+            Yönetim panelinden fotoğraf eklendiğinde bu alanda filigranlı ve numaralı olarak görüntülenecektir.
           </p>
         </div>
       ) : filteredPhotos.length === 0 ? (
         <div className="mt-8 p-10 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-center">
           <p className="text-sm font-semibold text-zinc-950 dark:text-white">
-            &ldquo;{photoQuery}&rdquo; numaralı fotoğraf bulunamadı
+            &ldquo;{photoQuery}&rdquo; ile eşleşen fotoğraf bulunamadı
           </p>
           <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-            Örnek olarak 001 veya #005 şeklinde arama yapabilirsiniz.
+            Örnek olarak #0425, 0425 veya orijinal dosya adı (IMG_4021) ile arama yapabilirsiniz.
           </p>
           <button
             type="button"
@@ -445,94 +491,112 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
           </button>
         </div>
       ) : (
-        <div
-          className={`mt-5 grid ${
-            compactGrid
-              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3'
-              : 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4'
-          }`}
-        >
-          {filteredPhotos.map((photo) => {
-            const isSelected = selectedIds.includes(photo.id);
-            const numCode = photoNumById.get(photo.id) || '001';
-            const numLabel = `#${numCode}`;
-            return (
-              <article
-                key={photo.id}
-                className={`group rounded-xl border overflow-hidden bg-white dark:bg-[#121214] transition-colors shadow-xs dark:shadow-none ${
-                  isSelected
-                    ? 'border-accent'
-                    : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                }`}
-              >
-                <div
-                  onClick={() => {
-                    if (selectMode) {
-                      toggleSelectId(photo.id);
-                    } else {
-                      onInspectPhoto(photo);
-                    }
-                  }}
-                  className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
+        <>
+          <div
+            className={`mt-5 grid ${
+              compactGrid
+                ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3'
+                : 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4'
+            }`}
+          >
+            {visiblePhotos.map((photo) => {
+              const isSelected = selectedIds.includes(photo.id);
+              const numCode = photoCodeById.get(photo.id) || '0001';
+              const numLabel = `#${numCode}`;
+              return (
+                <article
+                  key={photo.id}
+                  className={`group rounded-xl border overflow-hidden bg-white dark:bg-[#121214] transition-colors shadow-xs dark:shadow-none ${
+                    isSelected
+                      ? 'border-accent'
+                      : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                  }`}
                 >
-                  <ProtectedPhoto
-                    src={photo.thumbnailUrl || photo.previewUrl}
-                    alt={`Fotoğraf ${numLabel}`}
-                    watermarkConfig={album.watermarkConfig}
-                    isPreWatermarked={!photo.isSeedAsset}
-                    maxEdge={compactGrid ? 480 : 600}
-                    sizes={
-                      compactGrid
-                        ? '(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1280px) 25vw, 17vw'
-                        : '(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw'
-                    }
-                    loading="lazy"
-                    numeratorLabel={numLabel}
-                    className="w-full h-full"
-                    imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
+                  <div
+                    onClick={() => {
+                      if (selectMode) {
+                        toggleSelectId(photo.id);
+                      } else {
+                        onInspectPhoto(photo);
+                      }
+                    }}
+                    className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
+                  >
+                    <ProtectedPhoto
+                      src={photo.thumbnailUrl || photo.previewUrl}
+                      alt={`Fotoğraf ${numLabel}`}
+                      watermarkConfig={album.watermarkConfig}
+                      isPreWatermarked={Boolean(photo.isSupabase || !photo.isSeedAsset)}
+                      maxEdge={compactGrid ? 480 : 600}
+                      sizes={
+                        compactGrid
+                          ? '(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1280px) 25vw, 17vw'
+                          : '(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw'
+                      }
+                      loading="lazy"
+                      numeratorLabel={numLabel}
+                      className="w-full h-full"
+                      imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
 
-                  <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/85 backdrop-blur-sm border border-white/15 font-display text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20 shadow-sm">
-                    {numLabel}
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/85 backdrop-blur-sm border border-white/15 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20 shadow-sm">
+                      {numLabel}
+                    </div>
+
+                    {selectMode && (
+                      <div className="absolute top-2 right-2 p-1 rounded-lg bg-black/80 text-accent z-20">
+                        {isSelected ? (
+                          <CheckSquare className="w-3.5 h-3.5" />
+                        ) : (
+                          <Square className="w-3.5 h-3.5 text-zinc-400" />
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {selectMode && (
-                    <div className="absolute top-2 right-2 p-1 rounded-lg bg-black/80 text-accent z-20">
-                      {isSelected ? (
-                        <CheckSquare className="w-3.5 h-3.5" />
-                      ) : (
-                        <Square className="w-3.5 h-3.5 text-zinc-400" />
-                      )}
-                    </div>
-                  )}
-                </div>
+                  <div className="p-2 sm:p-2.5 flex items-center justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onInspectPhoto(photo)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>Önizle</span>
+                    </button>
 
-                <div className="p-2 sm:p-2.5 flex items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onInspectPhoto(photo)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-                  >
-                    <Eye className="w-3 h-3" />
-                    <span>Önizle</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onAddPhotoToCart(photo, 'web')}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-accent text-accent-fg text-[11px] font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3 h-3" />
+                      <span>Sepete</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onAddPhotoToCart(photo, 'web')}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-accent text-accent-fg text-[11px] font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <ShoppingBag className="w-3 h-3" />
-                    <span>Sepete</span>
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+          {filteredPhotos.length > visibleLimit && (
+            <div className="mt-8 flex flex-col items-center gap-2">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                {visiblePhotos.length} / {filteredPhotos.length} fotoğraf gösteriliyor
+              </p>
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((prev) => prev + PHOTOS_PER_PAGE)}
+                className="px-6 py-2.5 rounded-xl border border-accent/60 bg-accent/10 text-xs sm:text-sm font-bold text-accent hover:bg-accent/20 transition-colors cursor-pointer"
+              >
+                Daha Fazla Fotoğraf Göster (+
+                {Math.min(PHOTOS_PER_PAGE, filteredPhotos.length - visibleLimit)})
+              </button>
+            </div>
+          )}
+        </>
       )}
 
-      {/* Other Albums Quick Switcher at Bottom of 2nd Page */}
+      {/* Other Albums Quick Switcher */}
       {otherAlbums.length > 0 && onSelectOtherAlbum && (
         <div className="mt-12 pt-8 border-t border-zinc-200 dark:border-zinc-800/80">
           <div className="flex items-center justify-between gap-3 mb-4">
@@ -560,7 +624,8 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
               >
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-accent truncate">
-                    {other.category} · {other.shootDate}
+                    {other.category}
+                    {other.shootDate ? ` · ${formatAlbumDateTr(other.shootDate)}` : ''}
                   </p>
                   <p className="mt-0.5 text-xs font-bold text-zinc-950 dark:text-white group-hover:text-accent transition-colors truncate">
                     {other.title}

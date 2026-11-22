@@ -56,10 +56,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         album,
         src,
         thumbSrc: leadPhoto ? leadPhoto.thumbnailUrl || leadPhoto.previewUrl : album.coverUrl,
-        isPreWatermarked: leadPhoto ? !leadPhoto.isSeedAsset : false,
+        isPreWatermarked: Boolean(album.isSupabase || (leadPhoto && !leadPhoto.isSeedAsset)),
         watermark: album.watermarkConfig || watermarkConfig,
-        albumPhotoCount: albumPhotos.length,
-        photoLabel: leadPhoto?.photoNumber ? `Kare #${leadPhoto.photoNumber}` : undefined,
+        albumPhotoCount: album.photoCount ?? albumPhotos.length,
+        photoLabel: leadPhoto?.code
+          ? `Kare ${leadPhoto.code}`
+          : leadPhoto?.photoNumber
+            ? `Kare #${leadPhoto.photoNumber}`
+            : undefined,
       });
     }
 

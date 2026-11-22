@@ -1,0 +1,1885 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Calendar,
+  Camera,
+  CheckCircle2,
+  Edit3,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  ImagePlus,
+  KeyRound,
+  Layers,
+  Loader2,
+  Lock,
+  LogOut,
+  Newspaper,
+  Plus,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Trash2,
+  Trophy,
+  UploadCloud,
+  User,
+  X,
+} from 'lucide-react';
+import type { Album, KtffMatchItem, NewsArticle } from '../types';
+import {
+  changeAdminPassword,
+  clearAdminSession,
+  getAdminSession,
+  loginAdmin,
+  type AdminSession,
+} from '../lib/adminAuth';
+import {
+  requestR2SignedUrls,
+  runWithConcurrency,
+  uploadBlobToR2,
+  uploadSingleFileToR2,
+} from '../lib/r2Client';
+import {
+  createAlbumInSupabase,
+  createNewsInSupabase,
+  deleteAlbumFromSupabase,
+  deleteNewsFromSupabase,
+  formatAlbumDateTr,
+  formatPhotoCode,
+  getNextPhotoSeqNum,
+  insertPhotosBatchInSupabase,
+  NEWS_CATEGORIES,
+  slugifyTr,
+  updateAlbumInSupabase,
+  updateNewsInSupabase,
+  type NewPhotoInsertRow,
+} from '../data/supabaseCms';
+import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
+import { formatFileSize, processMatchPhotoForR2, processNewsCoverForR2 } from '../utils/watermark';
+import { TeamLogo } from './TeamLogo';
+
+interface AdminPanelProps {
+  albums: Album[];
+  news: NewsArticle[];
+  supabaseMatches: KtffMatchItem[];
+  onRefreshCms: () => Promise<void>;
+  onOpenAlbum: (album: Album) => void;
+  onBackHome: () => void;
+  onNotify: (msg: string) => void;
+}
+
+type AdminTab = 'albums' | 'news';
+
+interface UploadProgressState {
+  active: boolean;
+  phase: string;
+  uploaded: number;
+  total: number;
+  failed: number;
+  albumTitle: string;
+}
+
+function extractIsoDateFromMatch(match: KtffMatchItem): string {
+  if (match.kickoffIso) {
+    const dt = new Date(match.kickoffIso);
+    if (!Number.isNaN(dt.getTime())) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+  }
+  const dateLabel = (match.dateLabel || '').trim();
+  const dotMatch = dateLabel.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (dotMatch) {
+    return `${dotMatch[3]}-${dotMatch[2].padStart(2, '0')}-${dotMatch[1].padStart(2, '0')}`;
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getTodayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export const AdminPanel: React.FC<AdminPanelProps> = ({
+  albums,
+  news,
+  supabaseMatches,
+  onRefreshCms,
+  onOpenAlbum,
+  onBackHome,
+  onNotify,
+}) => {
+  const [session, setSession] = useState<AdminSession | null>(() => getAdminSession());
+
+  // Login Form State
+  const [usernameInput, setUsernameInput] = useState('TANDO-CEGA');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  // Password Change Modal State
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [currPw, setCurrPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
+  const [savingPw, setSavingPw] = useState(false);
+
+  // Workspace Navigation
+  const [activeTab, setActiveTab] = useState<AdminTab>('albums');
+
+  // Next Global Sequence Preview
+  const [nextSeqPreview, setNextSeqPreview] = useState<number | null>(null);
+
+  // Album Form State
+  const [editingAlbumId, setEditingAlbumId] = useState<string | null>(null);
+  const [selectedMatchId, setSelectedMatchId] = useState<string>('');
+  const [albumTitle, setAlbumTitle] = useState('');
+  const [league, setLeague] = useState<string>(ALBUM_LEAGUE_CATEGORIES[0] || 'AKSA Süper Lig');
+  const [matchDate, setMatchDate] = useState<string>(getTodayIso());
+  const [homeTeam, setHomeTeam] = useState('');
+  const [homeLogo, setHomeLogo] = useState('');
+  const [awayTeam, setAwayTeam] = useState('');
+  const [awayLogo, setAwayLogo] = useState('');
+  const [homeScore, setHomeScore] = useState('');
+  const [awayScore, setAwayScore] = useState('');
+  const [existingCoverUrl, setExistingCoverUrl] = useState('');
+
+  // Multi-file Queue State (500-800 photos)
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [albumFormError, setAlbumFormError] = useState('');
+  const [albumFormSuccess, setAlbumFormSuccess] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState>({
+    active: false,
+    phase: '',
+    uploaded: 0,
+    total: 0,
+    failed: 0,
+    albumTitle: '',
+  });
+  const [savingAlbumMeta, setSavingAlbumMeta] = useState(false);
+  const [confirmDeleteAlbum, setConfirmDeleteAlbum] = useState<Album | null>(null);
+  const [deletingAlbumId, setDeletingAlbumId] = useState<string | null>(null);
+
+  // News Form State
+  const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
+  const [newsTitle, setNewsTitle] = useState('');
+  const [newsCategory, setNewsCategory] = useState<string>(NEWS_CATEGORIES[0]);
+  const [newsSummary, setNewsSummary] = useState('');
+  const [newsContent, setNewsContent] = useState('');
+  const [newsCoverUrl, setNewsCoverUrl] = useState('');
+  const [uploadingNewsCover, setUploadingNewsCover] = useState(false);
+  const [savingNews, setSavingNews] = useState(false);
+  const [newsError, setNewsError] = useState('');
+  const [newsSuccess, setNewsSuccess] = useState('');
+  const [confirmDeleteNews, setConfirmDeleteNews] = useState<NewsArticle | null>(null);
+  const [deletingNewsId, setDeletingNewsId] = useState<string | null>(null);
+  const newsCoverInputRef = useRef<HTMLInputElement>(null);
+
+  const loadNextSeq = useCallback(async () => {
+    try {
+      const next = await getNextPhotoSeqNum();
+      setNextSeqPreview(next);
+    } catch {
+      setNextSeqPreview(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session) {
+      void loadNextSeq();
+    }
+  }, [session, albums.length, loadNextSeq]);
+
+  const sortedMatchesForDropdown = useMemo(() => {
+    return [...supabaseMatches].sort((a, b) => {
+      const tA = a.kickoffIso ? new Date(a.kickoffIso).getTime() : 0;
+      const tB = b.kickoffIso ? new Date(b.kickoffIso).getTime() : 0;
+      return tB - tA;
+    });
+  }, [supabaseMatches]);
+
+  const totalSelectedBytes = useMemo(
+    () => selectedFiles.reduce((sum, f) => sum + f.size, 0),
+    [selectedFiles]
+  );
+
+  // Auth handlers
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoggingIn(true);
+    try {
+      const res = await loginAdmin(usernameInput, passwordInput);
+      if (!res.ok || !res.session) {
+        setLoginError(res.error || 'Giriş başarısız.');
+        return;
+      }
+      setSession(res.session);
+      setPasswordInput('');
+      onNotify(`Hoş geldiniz, ${res.session.username}. Yönetim paneli açıldı.`);
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = () => {
+    clearAdminSession();
+    setSession(null);
+    onNotify('Yönetim paneli oturumu kapatıldı.');
+  };
+
+  const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError('');
+    setPwSuccess('');
+    setSavingPw(true);
+    try {
+      const res = await changeAdminPassword(currPw, newPw, confirmPw);
+      if (!res.ok) {
+        setPwError(res.error || 'Şifre güncellenemedi.');
+        return;
+      }
+      setPwSuccess('Yönetici şifresi başarıyla güncellendi.');
+      setCurrPw('');
+      setNewPw('');
+      setConfirmPw('');
+      setTimeout(() => {
+        setPwModalOpen(false);
+        setPwSuccess('');
+      }, 1200);
+    } finally {
+      setSavingPw(false);
+    }
+  };
+
+  // KTFF Match Auto-Fill handler
+  const handleSelectKtffMatch = (matchId: string) => {
+    setSelectedMatchId(matchId);
+    if (!matchId) return;
+    const found = supabaseMatches.find((m) => m.id === matchId);
+    if (!found) return;
+
+    const hTeam = found.homeTeam || '';
+    const aTeam = found.awayTeam || '';
+    const hLogo = found.homeLogo || findKtffTeamLogo(hTeam) || '';
+    const aLogo = found.awayLogo || findKtffTeamLogo(aTeam) || '';
+    const hScore = found.homeScore && found.homeScore !== '-' ? found.homeScore : '';
+    const aScore = found.awayScore && found.awayScore !== '-' ? found.awayScore : '';
+
+    setHomeTeam(hTeam);
+    setHomeLogo(hLogo);
+    setAwayTeam(aTeam);
+    setAwayLogo(aLogo);
+    setHomeScore(hScore);
+    setAwayScore(aScore);
+    setLeague(found.leagueName || ALBUM_LEAGUE_CATEGORIES[0]);
+    setMatchDate(extractIsoDateFromMatch(found));
+    setAlbumTitle(hTeam && aTeam ? `${hTeam} - ${aTeam}` : albumTitle);
+  };
+
+  const resetAlbumForm = () => {
+    setEditingAlbumId(null);
+    setSelectedMatchId('');
+    setAlbumTitle('');
+    setLeague(ALBUM_LEAGUE_CATEGORIES[0] || 'AKSA Süper Lig');
+    setMatchDate(getTodayIso());
+    setHomeTeam('');
+    setHomeLogo('');
+    setAwayTeam('');
+    setAwayLogo('');
+    setHomeScore('');
+    setAwayScore('');
+    setExistingCoverUrl('');
+    setSelectedFiles([]);
+    setAlbumFormError('');
+  };
+
+  const handleStartEditAlbum = (album: Album) => {
+    setEditingAlbumId(album.id);
+    setSelectedMatchId('');
+    setAlbumTitle(album.title);
+    setLeague(album.category || ALBUM_LEAGUE_CATEGORIES[0]);
+    setMatchDate(album.shootDate || getTodayIso());
+    setHomeTeam(album.homeTeam || '');
+    setHomeLogo(album.homeLogo || findKtffTeamLogo(album.homeTeam) || '');
+    setAwayTeam(album.awayTeam || '');
+    setAwayLogo(album.awayLogo || findKtffTeamLogo(album.awayTeam) || '');
+    setHomeScore(album.homeScore ?? '');
+    setAwayScore(album.awayScore ?? '');
+    setExistingCoverUrl(album.coverUrl || '');
+    setSelectedFiles([]);
+    setAlbumFormError('');
+    setAlbumFormSuccess('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAddFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setAlbumFormError('');
+    const valid = Array.from(fileList).filter((f) => {
+      const lower = f.name.toLowerCase();
+      return (
+        f.type.startsWith('image/') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp')
+      );
+    });
+    if (valid.length === 0) {
+      setAlbumFormError('Lütfen yalnızca JPG, PNG veya WebP formatında fotoğraf seçin.');
+      return;
+    }
+    // Sort naturally by filename so camera sequences (IMG_0001, IMG_0002...) preserve order
+    valid.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    setSelectedFiles((prev) => [...prev, ...valid]);
+  };
+
+  const handleSubmitAlbumAndUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAlbumFormError('');
+    setAlbumFormSuccess('');
+
+    const resolvedTitle =
+      albumTitle.trim() || [homeTeam.trim(), awayTeam.trim()].filter(Boolean).join(' - ');
+
+    if (!resolvedTitle) {
+      setAlbumFormError('Lütfen albüm başlığı veya takım isimlerini girin.');
+      return;
+    }
+
+    if (!editingAlbumId && selectedFiles.length === 0) {
+      setAlbumFormError('Yeni maç albümü oluşturmak için en az 1 fotoğraf seçin.');
+      return;
+    }
+
+    // Case A: Editing album metadata only (no new photos added)
+    if (editingAlbumId && selectedFiles.length === 0) {
+      setSavingAlbumMeta(true);
+      try {
+        await updateAlbumInSupabase(editingAlbumId, {
+          title: resolvedTitle,
+          league,
+          matchDate,
+          homeTeam,
+          awayTeam,
+          homeLogo,
+          awayLogo,
+          homeScore,
+          awayScore,
+        });
+        await onRefreshCms();
+        setAlbumFormSuccess(`"${resolvedTitle}" albüm bilgileri güncellendi.`);
+        onNotify('Albüm bilgileri güncellendi.');
+        resetAlbumForm();
+      } catch (err) {
+        setAlbumFormError(err instanceof Error ? err.message : 'Albüm güncellenemedi.');
+      } finally {
+        setSavingAlbumMeta(false);
+      }
+      return;
+    }
+
+    // Case B: Create album (or update existing album) + 5-parallel R2 bulk photo upload
+    const filesToUpload = [...selectedFiles];
+    const totalCount = filesToUpload.length;
+    setUploadProgress({
+      active: true,
+      phase: 'Global sıra numarası ve albüm hazırlanıyor...',
+      uploaded: 0,
+      total: totalCount,
+      failed: 0,
+      albumTitle: resolvedTitle,
+    });
+
+    try {
+      const startSeq = await getNextPhotoSeqNum();
+
+      let targetAlbum: Album;
+      if (editingAlbumId) {
+        targetAlbum = await updateAlbumInSupabase(editingAlbumId, {
+          title: resolvedTitle,
+          league,
+          matchDate,
+          homeTeam,
+          awayTeam,
+          homeLogo,
+          awayLogo,
+          homeScore,
+          awayScore,
+        });
+      } else {
+        targetAlbum = await createAlbumInSupabase({
+          title: resolvedTitle,
+          league,
+          matchDate,
+          homeTeam,
+          awayTeam,
+          homeLogo,
+          awayLogo,
+          homeScore,
+          awayScore,
+          coverUrl: '',
+          photoCount: 0,
+        });
+      }
+
+      const folderSlug = slugifyTr(resolvedTitle) || targetAlbum.id.slice(0, 8);
+      const jobs = filesToUpload.map((file, idx) => {
+        const seqNum = startSeq + idx;
+        const code = formatPhotoCode(seqNum);
+        const key = `albums/${targetAlbum.id}/${folderSlug}-${String(seqNum).padStart(4, '0')}.jpg`;
+        return {
+          file,
+          idx,
+          seqNum,
+          code,
+          key,
+        };
+      });
+
+      setUploadProgress((prev) => ({
+        ...prev,
+        phase: `Cloudflare R2 imzalı yükleme bağlantıları alınıyor (${totalCount} fotoğraf)...`,
+      }));
+
+      const signedMap = await requestR2SignedUrls(
+        jobs.map((j) => j.key),
+        'image/jpeg'
+      );
+
+      setUploadProgress((prev) => ({
+        ...prev,
+        phase: 'Canvas filigranlama & 5’li paralel R2 yükleme devam ediyor...',
+      }));
+
+      let uploadedCount = 0;
+      let failedCount = 0;
+      let firstCoverUrl = existingCoverUrl || targetAlbum.coverUrl || '';
+      const pendingDbRows: NewPhotoInsertRow[] = [];
+      let flushingPromise: Promise<void> = Promise.resolve();
+      const firstErrors: string[] = [];
+
+      const flushPendingRows = async (forceAll = false) => {
+        if (pendingDbRows.length === 0) return;
+        if (!forceAll && pendingDbRows.length < 25) return;
+        const batch = pendingDbRows.splice(0, pendingDbRows.length);
+        await insertPhotosBatchInSupabase(batch);
+      };
+
+      const existingCount = editingAlbumId ? targetAlbum.photoCount || 0 : 0;
+
+      await runWithConcurrency(jobs, 5, async (job) => {
+        const signed = signedMap.get(job.key);
+        if (!signed) {
+          failedCount += 1;
+          if (firstErrors.length < 3) {
+            firstErrors.push(`${job.file.name}: R2 imzalı URL alınamadı.`);
+          }
+          setUploadProgress((prev) => ({ ...prev, failed: failedCount }));
+          return;
+        }
+
+        try {
+          const processed = await processMatchPhotoForR2(job.file, job.code, 1400, 0.84);
+          await uploadBlobToR2(signed.uploadUrl, processed.blob, 'image/jpeg');
+
+          if (!firstCoverUrl && job.idx === 0) {
+            firstCoverUrl = signed.publicUrl;
+          } else if (!firstCoverUrl) {
+            firstCoverUrl = signed.publicUrl;
+          }
+
+          pendingDbRows.push({
+            album_id: targetAlbum.id,
+            seq_num: job.seqNum,
+            code: job.code,
+            original_filename: job.file.name,
+            url: signed.publicUrl,
+            sort_order: existingCount + job.idx,
+          });
+
+          uploadedCount += 1;
+          setUploadProgress((prev) => ({
+            ...prev,
+            uploaded: uploadedCount,
+            failed: failedCount,
+          }));
+
+          if (pendingDbRows.length >= 25) {
+            flushingPromise = flushingPromise.then(() => flushPendingRows(false));
+            await flushingPromise;
+          }
+        } catch (err) {
+          failedCount += 1;
+          const msg = err instanceof Error ? err.message : 'Yükleme hatası';
+          if (firstErrors.length < 3) {
+            firstErrors.push(`${job.file.name}: ${msg}`);
+          }
+          setUploadProgress((prev) => ({ ...prev, failed: failedCount }));
+        }
+      });
+
+      await flushingPromise;
+      await flushPendingRows(true);
+
+      // Update album cover_url (first uploaded photo) & total photo_count
+      const finalPhotoCount = existingCount + uploadedCount;
+      await updateAlbumInSupabase(targetAlbum.id, {
+        coverUrl: firstCoverUrl || targetAlbum.coverUrl || '',
+        photoCount: finalPhotoCount,
+      });
+
+      await onRefreshCms();
+      await loadNextSeq();
+
+      if (uploadedCount > 0) {
+        const codeRange = `${formatPhotoCode(startSeq)} - ${formatPhotoCode(
+          startSeq + uploadedCount - 1
+        )}`;
+        const summaryMsg =
+          failedCount > 0
+            ? `"${resolvedTitle}" kaydedildi: ${uploadedCount} / ${totalCount} fotoğraf yüklendi (${codeRange}), ${failedCount} hata oluştu.`
+            : `"${resolvedTitle}" yayında! ${uploadedCount} fotoğraf (${codeRange}) Cloudflare R2 ve Supabase'e kaydedildi.`;
+        setAlbumFormSuccess(summaryMsg);
+        onNotify(summaryMsg);
+        if (firstErrors.length > 0) {
+          setAlbumFormError(firstErrors.join(' · '));
+        }
+        resetAlbumForm();
+      } else {
+        setAlbumFormError(
+          firstErrors[0] ||
+            'Fotoğraflar Cloudflare R2’ye yüklenemedi. Lütfen r2-sign ayarlarını ve bağlantınızı kontrol edin.'
+        );
+      }
+    } catch (err) {
+      setAlbumFormError(err instanceof Error ? err.message : 'Toplu yükleme sırasında hata oluştu.');
+    } finally {
+      setUploadProgress((prev) => ({ ...prev, active: false }));
+    }
+  };
+
+  const handleConfirmDeleteAlbum = async () => {
+    if (!confirmDeleteAlbum) return;
+    const target = confirmDeleteAlbum;
+    setDeletingAlbumId(target.id);
+    setAlbumFormError('');
+    try {
+      await deleteAlbumFromSupabase(target.id);
+      if (editingAlbumId === target.id) {
+        resetAlbumForm();
+      }
+      await onRefreshCms();
+      await loadNextSeq();
+      onNotify(`"${target.title}" albümü ve fotoğrafları silindi.`);
+    } catch (err) {
+      setAlbumFormError(err instanceof Error ? err.message : 'Albüm silinemedi.');
+    } finally {
+      setDeletingAlbumId(null);
+      setConfirmDeleteAlbum(null);
+    }
+  };
+
+  // News handlers
+  const resetNewsForm = () => {
+    setEditingNewsId(null);
+    setNewsTitle('');
+    setNewsCategory(NEWS_CATEGORIES[0]);
+    setNewsSummary('');
+    setNewsContent('');
+    setNewsCoverUrl('');
+    setNewsError('');
+  };
+
+  const handleStartEditNews = (article: NewsArticle) => {
+    setEditingNewsId(article.id);
+    setNewsTitle(article.title);
+    setNewsCategory(article.category || NEWS_CATEGORIES[0]);
+    setNewsSummary(article.summary || '');
+    setNewsContent(article.content || '');
+    setNewsCoverUrl(article.coverUrl || '');
+    setNewsError('');
+    setNewsSuccess('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUploadNewsCover = async (file: File | undefined) => {
+    if (!file) return;
+    setNewsError('');
+    setUploadingNewsCover(true);
+    try {
+      const { blob } = await processNewsCoverForR2(file, 1600, 0.86);
+      const safeName = slugifyTr(file.name.replace(/\.[^.]+$/, '')) || 'haber-kapak';
+      const key = `news/${Date.now()}-${safeName}.jpg`;
+      const publicUrl = await uploadSingleFileToR2(key, blob, 'image/jpeg');
+      setNewsCoverUrl(publicUrl);
+      onNotify('Haber kapak fotoğrafı Cloudflare R2’ye yüklendi.');
+    } catch (err) {
+      setNewsError(
+        err instanceof Error ? err.message : 'Kapak fotoğrafı R2’ye yüklenirken hata oluştu.'
+      );
+    } finally {
+      setUploadingNewsCover(false);
+    }
+  };
+
+  const handleSubmitNews = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewsError('');
+    setNewsSuccess('');
+
+    if (!newsTitle.trim() || !newsContent.trim()) {
+      setNewsError('Başlık ve detaylı içerik alanları zorunludur.');
+      return;
+    }
+
+    setSavingNews(true);
+    try {
+      const payload = {
+        title: newsTitle.trim(),
+        category: newsCategory,
+        summary: newsSummary.trim() || newsContent.trim().slice(0, 180),
+        content: newsContent.trim(),
+        coverUrl: newsCoverUrl.trim(),
+      };
+
+      if (editingNewsId) {
+        await updateNewsInSupabase(editingNewsId, payload);
+        setNewsSuccess('Haber başarıyla güncellendi.');
+        onNotify('Haber güncellendi.');
+      } else {
+        await createNewsInSupabase(payload);
+        setNewsSuccess('Haber Supabase üzerinde yayınlandı.');
+        onNotify('Yeni haber yayınlandı.');
+      }
+
+      await onRefreshCms();
+      resetNewsForm();
+    } catch (err) {
+      setNewsError(err instanceof Error ? err.message : 'Haber kaydedilemedi.');
+    } finally {
+      setSavingNews(false);
+    }
+  };
+
+  const handleConfirmDeleteNews = async () => {
+    if (!confirmDeleteNews) return;
+    const target = confirmDeleteNews;
+    setDeletingNewsId(target.id);
+    setNewsError('');
+    try {
+      await deleteNewsFromSupabase(target.id, target.coverUrl);
+      if (editingNewsId === target.id) {
+        resetNewsForm();
+      }
+      await onRefreshCms();
+      onNotify(`"${target.title}" haberi silindi.`);
+    } catch (err) {
+      setNewsError(err instanceof Error ? err.message : 'Haber silinemedi.');
+    } finally {
+      setDeletingNewsId(null);
+      setConfirmDeleteNews(null);
+    }
+  };
+
+  // ============================================================================
+  // VIEW 1: PASSWORD-PROTECTED LOGIN SCREEN (/admin)
+  // ============================================================================
+  if (!session) {
+    return (
+      <section className="max-w-md mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-7 sm:p-8 shadow-2xl">
+          <div className="flex flex-col items-center text-center">
+            <img
+              src="/assets/cegaajans-logo.png"
+              alt="CegaAjans Photography"
+              className="h-14 w-auto object-contain mb-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)] dark:drop-shadow-none"
+            />
+            <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="mt-4 font-display text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
+              Yönetim Paneli Girişi
+            </h1>
+            <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+              Maç albümleri (Cloudflare R2) ve haber yönetimi için yönetici bilgilerinizi girin.
+            </p>
+          </div>
+
+          <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="admin-username"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
+              >
+                Kullanıcı Adı
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-username"
+                  type="text"
+                  autoComplete="username"
+                  required
+                  value={usernameInput}
+                  onChange={(e) => setUsernameInput(e.target.value)}
+                  placeholder="Kullanıcı adınız"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
+              >
+                Şifre
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  autoFocus
+                  required
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Şifrenizi girin"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {loginError && (
+              <div className="flex items-center gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="w-full py-3 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {loggingIn ? 'Doğrulanıyor...' : 'Yönetim Paneline Giriş Yap'}
+            </button>
+
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="w-full py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Ana Sayfaya Dön
+            </button>
+          </form>
+        </div>
+      </section>
+    );
+  }
+
+  // ============================================================================
+  // VIEW 2: AUTHENTICATED ADMIN WORKSPACE (/admin)
+  // ============================================================================
+  const progressPct =
+    uploadProgress.total > 0
+      ? Math.min(100, Math.round(((uploadProgress.uploaded + uploadProgress.failed) / uploadProgress.total) * 100))
+      : 0;
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+      {/* Top Workspace Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-zinc-200 dark:border-zinc-800">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>CegaAjans Canlı CMS · Supabase &amp; R2</span>
+            </span>
+            <span className="text-zinc-400 dark:text-zinc-600">·</span>
+            <span className="font-mono text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              {session.username}
+            </span>
+          </div>
+          <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight">
+            Yönetim Paneli
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
+            500-800 fotoğraflık maç albümlerini otomatik filigran &amp; global sıra numarasıyla Cloudflare R2’ye yükleyin ve spor haberlerini yönetin.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void onRefreshCms()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121216] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Yenile</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPwError('');
+              setPwSuccess('');
+              setPwModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121216] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>Şifre Değiştir</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121216] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Siteye Dön</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Çıkış Yap</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2 Primary Tabs */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab('albums')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'albums'
+                ? 'bg-accent text-accent-fg'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+            }`}
+          >
+            <Camera className="w-4 h-4" />
+            <span>Maç Albümü Yükle &amp; Yönet ({albums.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('news')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'news'
+                ? 'bg-accent text-accent-fg'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+            }`}
+          >
+            <Newspaper className="w-4 h-4" />
+            <span>Haber Ekle &amp; Yönet ({news.length})</span>
+          </button>
+        </div>
+
+        {nextSeqPreview !== null && activeTab === 'albums' && (
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] text-xs">
+            <Layers className="w-3.5 h-3.5 text-accent" />
+            <span className="text-zinc-600 dark:text-zinc-400">Sonraki Global Sıra No:</span>
+            <span className="font-mono font-extrabold text-accent tabular-nums">
+              {formatPhotoCode(nextSeqPreview)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* ===================================================================== */}
+      {/* TAB 1: MAÇ ALBÜMÜ YÜKLE & YÖNET                                       */}
+      {/* ===================================================================== */}
+      {activeTab === 'albums' && (
+        <div className="mt-8 space-y-10">
+          <form
+            onSubmit={handleSubmitAlbumAndUpload}
+            className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 sm:p-7 space-y-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+              <div>
+                <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white">
+                  {editingAlbumId ? 'Albümü Düzenle / Yeni Fotoğraf Ekle' : 'Yeni Maç Albümü Yükle'}
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  Her fotoğraf 1400px genişliğe ölçeklenir, %28 opaklıklı CegaAjans logosu tekrarlı basılır ve kesintisiz sıra numarası (#0001...) eklenir.
+                </p>
+              </div>
+              {editingAlbumId && (
+                <button
+                  type="button"
+                  onClick={resetAlbumForm}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Düzenlemeyi İptal Et</span>
+                </button>
+              )}
+            </div>
+
+            {/* Optional KTFF Match Auto-Fill Dropdown */}
+            <div className="rounded-xl border border-accent/35 bg-accent/5 p-4 space-y-2">
+              <label
+                htmlFor="ktff-match-autofill"
+                className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white"
+              >
+                <Trophy className="w-4 h-4 text-accent" />
+                <span>KTFF Maçından Otomatik Doldur (Opsiyonel)</span>
+              </label>
+              <select
+                id="ktff-match-autofill"
+                value={selectedMatchId}
+                onChange={(e) => handleSelectKtffMatch(e.target.value)}
+                disabled={uploadProgress.active}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              >
+                <option value="">
+                  — Supabase &apos;matches&apos; tablosundan maç seçin ({sortedMatchesForDropdown.length} maç) —
+                </option>
+                {sortedMatchesForDropdown.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    [{m.leagueName || 'KTFF'}] {m.homeTeam}{' '}
+                    {m.homeScore !== '-' && m.awayScore !== '-'
+                      ? `${m.homeScore}-${m.awayScore}`
+                      : 'vs'}{' '}
+                    {m.awayTeam} ({m.dateLabel || m.shortDate || m.time})
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                Seçildiğinde takım adları, logoları, skor, lig ve maç tarihi otomatik dolar; tüm kutuları elle de düzenleyebilirsiniz.
+              </p>
+            </div>
+
+            {/* Album Metadata Fields */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Albüm Başlığı *
+                </label>
+                <input
+                  type="text"
+                  value={albumTitle}
+                  onChange={(e) => setAlbumTitle(e.target.value)}
+                  disabled={uploadProgress.active}
+                  placeholder="Örn: Lapta - Geçitkale"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Lig *
+                </label>
+                <select
+                  value={league}
+                  onChange={(e) => setLeague(e.target.value)}
+                  disabled={uploadProgress.active}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                >
+                  {ALBUM_LEAGUE_CATEGORIES.map((lg) => (
+                    <option key={lg} value={lg}>
+                      {lg}
+                    </option>
+                  ))}
+                  {!ALBUM_LEAGUE_CATEGORIES.includes(league) && league && (
+                    <option value={league}>{league}</option>
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Maç Tarihi *
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={matchDate}
+                    onChange={(e) => setMatchDate(e.target.value)}
+                    disabled={uploadProgress.active}
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Teams, Logos & Score Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0A0A0D] p-4">
+              {/* Home Team */}
+              <div className="lg:col-span-5 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <TeamLogo
+                    src={homeLogo || findKtffTeamLogo(homeTeam)}
+                    alt={homeTeam || 'Ev Sahibi'}
+                    imgClassName="w-8 h-8 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                    shieldWrapperClassName="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 flex items-center justify-center shrink-0"
+                    shieldClassName="w-4 h-4 text-zinc-500 dark:text-zinc-400"
+                  />
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    Ev Sahibi Takım
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={homeTeam}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setHomeTeam(val);
+                    if (!homeLogo) {
+                      const autoLogo = findKtffTeamLogo(val);
+                      if (autoLogo) setHomeLogo(autoLogo);
+                    }
+                  }}
+                  disabled={uploadProgress.active}
+                  placeholder="Örn: Lapta"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+                <input
+                  type="url"
+                  value={homeLogo}
+                  onChange={(e) => setHomeLogo(e.target.value)}
+                  disabled={uploadProgress.active}
+                  placeholder="Ev Sahibi Logo URL (https://...)"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              {/* Score */}
+              <div className="lg:col-span-2 flex flex-col justify-center items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-accent">
+                  Maç Skoru
+                </span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={homeScore}
+                    onChange={(e) => setHomeScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+                    disabled={uploadProgress.active}
+                    placeholder="5"
+                    aria-label="Ev sahibi skoru"
+                    className="w-12 h-11 text-center rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-700 font-mono text-lg font-extrabold text-zinc-950 dark:text-white focus:outline-none focus:border-accent tabular-nums"
+                  />
+                  <span className="font-mono text-lg font-bold text-zinc-500">-</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={awayScore}
+                    onChange={(e) => setAwayScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+                    disabled={uploadProgress.active}
+                    placeholder="1"
+                    aria-label="Deplasman skoru"
+                    className="w-12 h-11 text-center rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-700 font-mono text-lg font-extrabold text-zinc-950 dark:text-white focus:outline-none focus:border-accent tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {/* Away Team */}
+              <div className="lg:col-span-5 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <TeamLogo
+                    src={awayLogo || findKtffTeamLogo(awayTeam)}
+                    alt={awayTeam || 'Deplasman'}
+                    imgClassName="w-8 h-8 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                    shieldWrapperClassName="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 flex items-center justify-center shrink-0"
+                    shieldClassName="w-4 h-4 text-zinc-500 dark:text-zinc-400"
+                  />
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    Deplasman Takım
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={awayTeam}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAwayTeam(val);
+                    if (!awayLogo) {
+                      const autoLogo = findKtffTeamLogo(val);
+                      if (autoLogo) setAwayLogo(autoLogo);
+                    }
+                  }}
+                  disabled={uploadProgress.active}
+                  placeholder="Örn: Geçitkale"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+                <input
+                  type="url"
+                  value={awayLogo}
+                  onChange={(e) => setAwayLogo(e.target.value)}
+                  disabled={uploadProgress.active}
+                  placeholder="Deplasman Logo URL (https://...)"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            {/* Bulk Multi-File Drag & Drop Zone (500-800 Photos) */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!uploadProgress.active) setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                if (!uploadProgress.active) handleAddFiles(e.dataTransfer.files);
+              }}
+              onClick={() => {
+                if (!uploadProgress.active) fileInputRef.current?.click();
+              }}
+              className={`rounded-2xl border-2 border-dashed p-8 sm:p-10 text-center transition-colors ${
+                uploadProgress.active
+                  ? 'border-zinc-300 dark:border-zinc-800 opacity-60 cursor-not-allowed'
+                  : dragOver
+                    ? 'border-accent bg-accent/10 cursor-pointer'
+                    : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50/60 dark:bg-[#09090C] hover:border-accent/70 cursor-pointer'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                onChange={(e) => {
+                  handleAddFiles(e.target.files);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+              <div className="w-12 h-12 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent mx-auto">
+                <ImagePlus className="w-6 h-6" />
+              </div>
+              <h3 className="mt-3 font-display text-lg font-bold text-zinc-950 dark:text-white">
+                500-800 Adet Maç Fotoğrafını Seçin veya Buraya Sürükleyin
+              </h3>
+              <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto">
+                JPG / PNG dosyalarını tek seferde seçebilirsiniz. Yükleme sırasında tarayıcı belleğini koruyan 5’li paralel kuyrukla her kareye CegaAjans filigranı ve global sıra numarası basılır.
+              </p>
+
+              {selectedFiles.length > 0 && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="mt-5 inline-flex flex-wrap items-center justify-center gap-3 px-4 py-2.5 rounded-xl bg-white dark:bg-[#141418] border border-accent/50 text-xs"
+                >
+                  <span className="font-mono font-extrabold text-accent tabular-nums">
+                    {selectedFiles.length} fotoğraf seçildi
+                  </span>
+                  <span className="text-zinc-400">·</span>
+                  <span className="font-mono text-zinc-600 dark:text-zinc-300 tabular-nums">
+                    {formatFileSize(totalSelectedBytes)}
+                  </span>
+                  {nextSeqPreview !== null && (
+                    <>
+                      <span className="text-zinc-400">·</span>
+                      <span className="font-mono text-zinc-700 dark:text-zinc-200 tabular-nums">
+                        {formatPhotoCode(nextSeqPreview)} →{' '}
+                        {formatPhotoCode(nextSeqPreview + selectedFiles.length - 1)}
+                      </span>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    disabled={uploadProgress.active}
+                    onClick={() => setSelectedFiles([])}
+                    className="ml-1 text-rose-500 hover:underline font-semibold cursor-pointer"
+                  >
+                    Temizle
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Live Bulk Upload Progress Bar */}
+            {uploadProgress.active && (
+              <div className="rounded-2xl border border-accent/50 bg-accent/10 p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-zinc-950 dark:text-white">
+                    <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
+                    <span>{uploadProgress.phase}</span>
+                  </div>
+                  <span className="font-mono text-xs sm:text-sm font-extrabold text-accent tabular-nums">
+                    {uploadProgress.uploaded} / {uploadProgress.total} fotoğraf yüklendi ({progressPct}%)
+                  </span>
+                </div>
+
+                <div className="w-full h-3 rounded-full bg-zinc-200 dark:bg-zinc-900 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+
+                {uploadProgress.failed > 0 && (
+                  <p className="text-xs font-semibold text-rose-500 dark:text-rose-400 tabular-nums">
+                    {uploadProgress.failed} dosya yüklenemedi (kalanlar devam ediyor).
+                  </p>
+                )}
+              </div>
+            )}
+
+            {albumFormError && (
+              <div className="flex items-start gap-2.5 p-4 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs sm:text-sm text-rose-600 dark:text-rose-300">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{albumFormError}</span>
+              </div>
+            )}
+
+            {albumFormSuccess && (
+              <div className="flex items-start gap-2.5 p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{albumFormSuccess}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              {editingAlbumId && (
+                <button
+                  type="button"
+                  onClick={resetAlbumForm}
+                  disabled={uploadProgress.active || savingAlbumMeta}
+                  className="px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 cursor-pointer"
+                >
+                  İptal
+                </button>
+              )}
+
+              <button
+                type="submit"
+                disabled={uploadProgress.active || savingAlbumMeta}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {uploadProgress.active || savingAlbumMeta ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : selectedFiles.length > 0 ? (
+                  <UploadCloud className="w-4 h-4" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>
+                  {uploadProgress.active
+                    ? `${uploadProgress.uploaded} / ${uploadProgress.total} Yükleniyor...`
+                    : editingAlbumId
+                      ? selectedFiles.length > 0
+                        ? `Albümü Güncelle & ${selectedFiles.length} Fotoğraf Ekle`
+                        : 'Albüm Bilgilerini Güncelle'
+                      : selectedFiles.length > 0
+                        ? `Albümü Oluştur & ${selectedFiles.length} Fotoğrafı R2'ye Yükle`
+                        : 'Albümü Oluştur & Yükle'}
+                </span>
+              </button>
+            </div>
+          </form>
+
+          {/* Existing Albums Management List */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
+                Yayındaki Maç Albümleri ({albums.length})
+              </h2>
+            </div>
+
+            {albums.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-10 text-center">
+                <FolderOpen className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                  Supabase &apos;albums&apos; tablosunda henüz albüm yok
+                </p>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  Yukarıdaki formdan KTFF maçı seçip fotoğraflarınızı sürükleyerek ilk maç albümünüzü yayınlayabilirsiniz.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {albums.map((alb) => (
+                  <article
+                    key={alb.id}
+                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="relative aspect-[16/10] bg-zinc-200 dark:bg-zinc-950 overflow-hidden">
+                        {alb.coverUrl ? (
+                          <img
+                            src={alb.coverUrl}
+                            alt={alb.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                            <Camera className="w-8 h-8" />
+                          </div>
+                        )}
+                        <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-sm border border-white/15 font-mono text-[11px] font-bold text-white tabular-nums">
+                          {alb.photoCount ?? 0} Fotoğraf
+                        </div>
+                      </div>
+
+                      <div className="p-4 space-y-2.5">
+                        {(alb.homeTeam || alb.awayTeam) && (
+                          <div className="flex items-center justify-center gap-3 py-1.5 px-2 rounded-xl bg-zinc-100 dark:bg-[#09090C] border border-zinc-200 dark:border-zinc-800">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
+                              <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                                {alb.homeTeam}
+                              </span>
+                              <TeamLogo
+                                src={alb.homeLogo || findKtffTeamLogo(alb.homeTeam)}
+                                alt={alb.homeTeam || 'Ev Sahibi'}
+                                imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                                shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                              />
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-md bg-accent/15 border border-accent/40 font-mono text-xs font-extrabold text-accent tabular-nums shrink-0">
+                              {alb.homeScore ?? '-'} - {alb.awayScore ?? '-'}
+                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <TeamLogo
+                                src={alb.awayLogo || findKtffTeamLogo(alb.awayTeam)}
+                                alt={alb.awayTeam || 'Deplasman'}
+                                imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                                shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                              />
+                              <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                                {alb.awayTeam}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                            {alb.title}
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <span className="text-accent font-semibold">{alb.category}</span>
+                            {alb.shootDate ? ` · ${formatAlbumDateTr(alb.shootDate)}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-4 pb-4 pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAlbum(alb)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Gör</span>
+                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditAlbum(alb)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Düzenle</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingAlbumId === alb.id}
+                          onClick={() => setConfirmDeleteAlbum(alb)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Sil</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 2: HABER EKLE & YÖNET                                             */}
+      {/* ===================================================================== */}
+      {activeTab === 'news' && (
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Create / Edit News Form */}
+          <form
+            onSubmit={handleSubmitNews}
+            className="lg:col-span-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-4 h-fit"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+              <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                {editingNewsId ? 'Haberi Düzenle' : 'Yeni Haber Yayınla'}
+              </h2>
+              {editingNewsId && (
+                <button
+                  type="button"
+                  onClick={resetNewsForm}
+                  className="text-xs font-semibold text-zinc-500 hover:text-accent cursor-pointer"
+                >
+                  İptal
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Başlık *
+              </label>
+              <input
+                type="text"
+                required
+                value={newsTitle}
+                onChange={(e) => setNewsTitle(e.target.value)}
+                placeholder="Örn: Haftanın Derbisinde Nefes Kesen Mücadele"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Kategori *
+              </label>
+              <select
+                value={newsCategory}
+                onChange={(e) => setNewsCategory(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              >
+                {NEWS_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Özet
+              </label>
+              <textarea
+                rows={2}
+                value={newsSummary}
+                onChange={(e) => setNewsSummary(e.target.value)}
+                placeholder="Haber listesinde ve ana sayfada görünecek kısa özet..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Detaylı İçerik *
+              </label>
+              <textarea
+                rows={6}
+                required
+                value={newsContent}
+                onChange={(e) => setNewsContent(e.target.value)}
+                placeholder="Haberin tam metnini buraya yazın..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              />
+            </div>
+
+            {/* News Cover Photo Upload to Cloudflare R2 */}
+            <div className="space-y-2.5">
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                Kapak Fotoğrafı (Cloudflare R2)
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={newsCoverInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    void handleUploadNewsCover(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingNewsCover}
+                  onClick={() => newsCoverInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-accent/50 bg-accent/10 text-xs font-bold text-accent hover:bg-accent/20 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {uploadingNewsCover ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <UploadCloud className="w-3.5 h-3.5" />
+                  )}
+                  <span>{uploadingNewsCover ? 'R2’ye Yükleniyor...' : 'Kapak Fotoğrafı Yükle'}</span>
+                </button>
+
+                {newsCoverUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setNewsCoverUrl('')}
+                    className="text-xs font-medium text-rose-500 hover:underline cursor-pointer"
+                  >
+                    Kaldır
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="url"
+                value={newsCoverUrl}
+                onChange={(e) => setNewsCoverUrl(e.target.value)}
+                placeholder="Veya kapak görseli URL'si yapıştırın (https://...)"
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-accent"
+              />
+
+              {newsCoverUrl && (
+                <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 aspect-[16/9] bg-zinc-950">
+                  <img
+                    src={newsCoverUrl}
+                    alt="Kapak önizleme"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
+
+            {newsError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs text-rose-600 dark:text-rose-300">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{newsError}</span>
+              </div>
+            )}
+
+            {newsSuccess && (
+              <div className="flex items-start gap-2 p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{newsSuccess}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={savingNews || uploadingNewsCover}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {savingNews ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : editingNewsId ? (
+                <Save className="w-4 h-4" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              <span>
+                {savingNews
+                  ? 'Kaydediliyor...'
+                  : editingNewsId
+                    ? 'Haber Değişikliklerini Kaydet'
+                    : 'Haberi Yayınla'}
+              </span>
+            </button>
+          </form>
+
+          {/* Existing News List */}
+          <div className="lg:col-span-7 space-y-4">
+            <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
+              Yayındaki Haberler ({news.length})
+            </h2>
+
+            {news.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-10 text-center">
+                <Newspaper className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                  Henüz yayınlanmış haber yok
+                </p>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  Sol taraftaki formdan yeni bir spor haberi ekleyerek hem ana sayfada hem Haberler sayfasında anında yayınlayabilirsiniz.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {news.map((article) => (
+                  <article
+                    key={article.id}
+                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-4 flex flex-col sm:flex-row gap-4"
+                  >
+                    <div className="w-full sm:w-36 aspect-[16/10] sm:aspect-auto sm:h-24 rounded-xl overflow-hidden bg-zinc-200 dark:bg-zinc-950 shrink-0">
+                      {article.coverUrl ? (
+                        <img
+                          src={article.coverUrl}
+                          alt={article.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                          <Newspaper className="w-6 h-6" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          <span className="font-bold text-accent">{article.category}</span>
+                          <span>·</span>
+                          <span>{formatAlbumDateTr(article.publishedAt)}</span>
+                        </div>
+                        <h3 className="mt-1 font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white line-clamp-2">
+                          {article.title}
+                        </h3>
+                        {article.summary && (
+                          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">
+                            {article.summary}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-800/80">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditNews(article)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Düzenle</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingNewsId === article.id}
+                          onClick={() => setConfirmDeleteNews(article)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Sil</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* PASSWORD CHANGE MODAL                                                 */}
+      {/* ===================================================================== */}
+      {pwModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Şifre Değiştir"
+          onClick={() => setPwModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-accent" />
+                <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                  Yönetici Şifresini Değiştir
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPwModalOpen(false)}
+                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePasswordChangeSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Mevcut Şifre
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={currPw}
+                  onChange={(e) => setCurrPw(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Yeni Şifre (en az 6 karakter)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Yeni Şifre (Tekrar)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              {pwError && (
+                <p className="text-xs font-medium text-rose-500 dark:text-rose-400">{pwError}</p>
+              )}
+              {pwSuccess && (
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  {pwSuccess}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPwModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPw}
+                  className="px-5 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                >
+                  {savingPw ? 'Kaydediliyor...' : 'Şifreyi Güncelle'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DELETE ALBUM CONFIRMATION MODAL                                       */}
+      {/* ===================================================================== */}
+      {confirmDeleteAlbum && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Albümü Sil"
+          onClick={() => !deletingAlbumId && setConfirmDeleteAlbum(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 shadow-2xl space-y-4"
+          >
+            <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+              Albümü Kalıcı Olarak Sil?
+            </h3>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              <strong className="text-zinc-950 dark:text-white">{confirmDeleteAlbum.title}</strong>{' '}
+              albümü, içindeki tüm fotoğraf kayıtları ve Cloudflare R2 dosyaları kalıcı olarak silinecektir.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={Boolean(deletingAlbumId)}
+                onClick={() => setConfirmDeleteAlbum(null)}
+                className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingAlbumId)}
+                onClick={() => void handleConfirmDeleteAlbum()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {deletingAlbumId && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{deletingAlbumId ? 'Siliniyor...' : 'Evet, Sil'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DELETE NEWS CONFIRMATION MODAL                                        */}
+      {/* ===================================================================== */}
+      {confirmDeleteNews && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Haberi Sil"
+          onClick={() => !deletingNewsId && setConfirmDeleteNews(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 shadow-2xl space-y-4"
+          >
+            <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+              Haberi Sil?
+            </h3>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              <strong className="text-zinc-950 dark:text-white">{confirmDeleteNews.title}</strong>{' '}
+              haberi Supabase ve R2 kapak görseliyle birlikte silinecektir.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={Boolean(deletingNewsId)}
+                onClick={() => setConfirmDeleteNews(null)}
+                className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingNewsId)}
+                onClick={() => void handleConfirmDeleteNews()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {deletingNewsId && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{deletingNewsId ? 'Siliniyor...' : 'Evet, Sil'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};

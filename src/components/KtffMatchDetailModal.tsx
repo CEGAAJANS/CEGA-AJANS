@@ -60,29 +60,30 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     return String(match.id || '');
   }, [match]);
 
-  const fetchMatchDetail = useCallback(
-    async (id: string) => {
-      if (!id && !match) return;
-      setLoading(true);
-      setError('');
-      try {
-        const freshMatch = id ? await fetchMatchByIdFromSupabase(id) : null;
-        const target = freshMatch || match;
-        if (target) {
-          setDetail(buildMatchDetailFromMatch(target));
-        }
-      } catch (err) {
-        if (match) {
-          setDetail(buildMatchDetailFromMatch(match));
-        } else {
-          setError(err instanceof Error ? err.message : 'Maç detayları yüklenemedi.');
-        }
-      } finally {
-        setLoading(false);
+  const matchRef = React.useRef<KtffMatchItem | null>(match);
+  matchRef.current = match;
+
+  const fetchMatchDetail = useCallback(async (id: string) => {
+    const currentMatch = matchRef.current;
+    if (!id && !currentMatch) return;
+    setLoading(true);
+    setError('');
+    try {
+      const freshMatch = id ? await fetchMatchByIdFromSupabase(id) : null;
+      const target = freshMatch || currentMatch;
+      if (target) {
+        setDetail(buildMatchDetailFromMatch(target));
       }
-    },
-    [match]
-  );
+    } catch (err) {
+      if (currentMatch) {
+        setDetail(buildMatchDetailFromMatch(currentMatch));
+      } else {
+        setError(err instanceof Error ? err.message : 'Maç detayları yüklenemedi.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   // Sync modal immediately whenever real-time match prop updates
   useEffect(() => {
@@ -95,11 +96,12 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     setError('');
   }, [match]);
 
-  // Default to Maç Olayları tab so goals and cards (events array) are immediately visible on click
+  // Reset tab and fetch latest stadium, referees, lineups, and events from Supabase when opening a match
   useEffect(() => {
-    if (!match) return;
+    if (!match?.id) return;
     setActiveTab('events');
-  }, [match?.id]);
+    void fetchMatchDetail(String(match.id));
+  }, [match?.id, fetchMatchDetail]);
 
   useEffect(() => {
     if (!match) return;
@@ -132,6 +134,42 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         : isPlayed
           ? 'Maç Sonucu'
           : 'Başlamadı');
+
+  const resolvedStadium = detail?.venue?.stadium || match.stadium || '';
+  const resolvedReferees =
+    detail?.officials && detail.officials.length > 0
+      ? detail.officials
+      : match.referees && match.referees.length > 0
+        ? match.referees
+        : match.officials || [];
+
+  const homeLineup: KtffTeamLineup = detail?.lineups?.home ||
+    match.lineups?.home || {
+      teamName: homeTeam,
+      logoUrl: homeLogo,
+      starting: [],
+      substitutes: [],
+      staff: [],
+    };
+  const awayLineup: KtffTeamLineup = detail?.lineups?.away ||
+    match.lineups?.away || {
+      teamName: awayTeam,
+      logoUrl: awayLogo,
+      starting: [],
+      substitutes: [],
+      staff: [],
+    };
+
+  const homeLineupCount =
+    homeLineup.starting.length + homeLineup.substitutes.length + homeLineup.staff.length;
+  const awayLineupCount =
+    awayLineup.starting.length + awayLineup.substitutes.length + awayLineup.staff.length;
+  const hasLineups = homeLineupCount > 0 || awayLineupCount > 0;
+  const totalPlayersCount =
+    homeLineup.starting.length +
+    homeLineup.substitutes.length +
+    awayLineup.starting.length +
+    awayLineup.substitutes.length;
 
   return (
     <div
@@ -242,10 +280,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 )}
                 <span>{statusText}</span>
               </span>
-              {detail?.venue?.stadium && (
-                <span className="mt-1 hidden sm:inline-flex items-center gap-1 text-[11px] text-zinc-500">
-                  <MapPin className="w-3 h-3 text-zinc-500" />
-                  <span>{detail.venue.stadium}</span>
+              {resolvedStadium && (
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-zinc-500 max-w-[180px] sm:max-w-[260px] truncate">
+                  <MapPin className="w-3 h-3 text-zinc-500 shrink-0" />
+                  <span className="truncate">{resolvedStadium}</span>
                 </span>
               )}
             </div>
@@ -296,7 +334,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              Kadrolar
+              Kadrolar {totalPlayersCount > 0 ? `(${totalPlayersCount})` : ''}
             </button>
             <button
               type="button"
@@ -307,7 +345,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              Saha &amp; Hakemler
+              Saha &amp; Hakemler {resolvedReferees.length > 0 ? `(${resolvedReferees.length})` : ''}
             </button>
           </div>
         </div>
@@ -375,17 +413,18 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               </div>
             )
           ) : activeTab === 'lineups' ? (
-            detail &&
-            (detail.lineups.home.starting.length > 0 || detail.lineups.away.starting.length > 0) ? (
+            hasLineups ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <TeamLineupColumn
-                  lineup={detail.lineups.home}
+                  lineup={homeLineup}
                   fallbackName={homeTeam}
+                  fallbackLogo={homeLogo}
                   side="home"
                 />
                 <TeamLineupColumn
-                  lineup={detail.lineups.away}
+                  lineup={awayLineup}
                   fallbackName={awayTeam}
+                  fallbackLogo={awayLogo}
                   side="away"
                 />
               </div>
@@ -432,7 +471,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     icon={<MapPin className="w-3.5 h-3.5 text-accent" />}
                     accent="yellow"
                     label="Saha / Stadyum"
-                    value={detail?.venue?.stadium || 'Belirtilmedi'}
+                    value={resolvedStadium || 'Belirtilmedi'}
                   />
 
                   {detail?.venue?.city && (
@@ -487,7 +526,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     </div>
                   </div>
                   <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
-                    {detail?.officials.length || 0} Görevli
+                    {resolvedReferees.length} Görevli
                   </span>
                 </div>
 
@@ -496,18 +535,18 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
                       Hakem Kadrosu
                     </span>
-                    {detail && detail.officials.length > 0 && (
+                    {resolvedReferees.length > 0 && (
                       <span className="text-[10px] text-zinc-500 font-mono">
-                        {detail.officials.length} Kişi
+                        {resolvedReferees.length} Kişi
                       </span>
                     )}
                   </div>
 
-                  {detail && detail.officials.length > 0 ? (
+                  {resolvedReferees.length > 0 ? (
                     <div className="space-y-1.5">
-                      {detail.officials.map((off, idx) => (
+                      {resolvedReferees.map((off, idx) => (
                         <OfficialRowCard
-                          key={`${off.role}-${idx}`}
+                          key={`${off.role}-${off.name}-${idx}`}
                           role={off.role}
                           name={off.name}
                           index={idx}
@@ -1128,7 +1167,8 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
 const PlayerRowCard: React.FC<{
   player: KtffLineupPlayer;
   variant: 'starting' | 'sub';
-}> = ({ player, variant }) => {
+  index?: number;
+}> = ({ player, variant, index }) => {
   const isGk = player.badges.some((b) => /^Kaleci$/i.test(b) || /^KL$/i.test(b));
   const isCaptain = player.badges.some((b) => /^Kaptan$/i.test(b));
   const subbedIn = player.badges.some((b) => /Oyuna\s*girdi/i.test(b));
@@ -1136,6 +1176,8 @@ const PlayerRowCard: React.FC<{
   const visibleBadges = player.badges.filter(
     (b) => !/^Kaleci$/i.test(b) && !/^KL$/i.test(b) && !/^Kaptan$/i.test(b)
   );
+
+  const displayNumber = player.number || (typeof index === 'number' ? String(index + 1) : '-');
 
   return (
     <div
@@ -1159,7 +1201,7 @@ const PlayerRowCard: React.FC<{
                   : 'bg-zinc-100 dark:bg-zinc-900/70 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          {player.number || '-'}
+          {displayNumber}
         </span>
 
         <div className="min-w-0">
@@ -1199,65 +1241,77 @@ const PlayerRowCard: React.FC<{
 const TeamLineupColumn: React.FC<{
   lineup: KtffTeamLineup;
   fallbackName: string;
+  fallbackLogo?: string;
   side: 'home' | 'away';
-}> = ({ lineup, fallbackName, side }) => (
-  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
-    {/* Team Header Card */}
-    <div
-      className={`px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] flex items-center justify-between gap-3 ${
-        side === 'home' ? 'border-t-2 border-t-accent' : 'border-t-2 border-t-zinc-400 dark:border-t-zinc-500'
-      }`}
-    >
-      <div className="flex items-center gap-2.5 min-w-0">
-        {lineup.logoUrl ? (
-          <img
-            src={lineup.logoUrl}
+}> = ({ lineup, fallbackName, fallbackLogo, side }) => {
+  const hasAny =
+    lineup.starting.length > 0 || lineup.substitutes.length > 0 || lineup.staff.length > 0;
+  const startingTitle =
+    lineup.substitutes.length === 0 && lineup.starting.length > 11 ? 'Kadro' : 'İlk 11';
+  const countBadge =
+    lineup.substitutes.length > 0
+      ? `${lineup.starting.length} + ${lineup.substitutes.length}`
+      : `${lineup.starting.length} Oyuncu`;
+
+  return (
+    <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
+      {/* Team Header Card */}
+      <div
+        className={`px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0D] flex items-center justify-between gap-3 ${
+          side === 'home' ? 'border-t-2 border-t-accent' : 'border-t-2 border-t-zinc-400 dark:border-t-zinc-500'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <TeamLogo
+            src={lineup.logoUrl || fallbackLogo}
             alt={lineup.teamName || fallbackName}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
+            imgClassName="w-8 h-8 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
+            shieldWrapperClassName="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0"
+            shieldClassName="w-4 h-4 text-zinc-500"
           />
-        ) : (
-          <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0">
-            <Shield className="w-4 h-4 text-zinc-500" />
+          <div className="min-w-0">
+            <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+              {lineup.teamName || fallbackName}
+            </h3>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {side === 'home' ? 'Ev Sahibi' : 'Konuk Ekip'}
+            </p>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
+            {countBadge}
+          </span>
+        </div>
+      </div>
+
+      <div className="p-3.5 sm:p-4 space-y-5">
+        {!hasAny && (
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/70 bg-zinc-50 dark:bg-[#0A0A0D] p-5 text-center">
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              Bu takım için kadro listesi henüz girilmedi.
+            </p>
           </div>
         )}
-        <div className="min-w-0">
-          <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-            {lineup.teamName || fallbackName}
-          </h3>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            {side === 'home' ? 'Ev Sahibi' : 'Konuk Ekip'}
-          </p>
-        </div>
-      </div>
 
-      <div className="text-right shrink-0">
-        <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
-          {lineup.starting.length} + {lineup.substitutes.length}
-        </span>
-      </div>
-    </div>
-
-    <div className="p-3.5 sm:p-4 space-y-5">
-      {lineup.starting.length > 0 && (
-        <div>
-          <div className="flex items-center justify-between mb-2.5 px-1">
-            <span className="text-[11px] font-bold text-zinc-900 dark:text-accent uppercase tracking-wider">
-              İlk 11
-            </span>
-            <span className="text-[10px] text-zinc-500 font-mono">
-              {lineup.starting.length} Oyuncu
-            </span>
+        {lineup.starting.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between mb-2.5 px-1">
+              <span className="text-[11px] font-bold text-zinc-900 dark:text-accent uppercase tracking-wider">
+                {startingTitle}
+              </span>
+              <span className="text-[10px] text-zinc-500 font-mono">
+                {lineup.starting.length} Oyuncu
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {lineup.starting.map((p, i) => (
+                <PlayerRowCard key={`st-${i}`} player={p} variant="starting" index={i} />
+              ))}
+            </div>
           </div>
-          <div className="space-y-1.5">
-            {lineup.starting.map((p, i) => (
-              <PlayerRowCard key={`st-${i}`} player={p} variant="starting" />
-            ))}
-          </div>
-        </div>
-      )}
+        )}
 
       {lineup.substitutes.length > 0 && (
         <div>
@@ -1271,7 +1325,7 @@ const TeamLineupColumn: React.FC<{
           </div>
           <div className="space-y-1.5">
             {lineup.substitutes.map((p, i) => (
-              <PlayerRowCard key={`sub-${i}`} player={p} variant="sub" />
+              <PlayerRowCard key={`sub-${i}`} player={p} variant="sub" index={i} />
             ))}
           </div>
         </div>
@@ -1310,6 +1364,7 @@ const TeamLineupColumn: React.FC<{
           </div>
         </div>
       )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
