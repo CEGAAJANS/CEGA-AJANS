@@ -1,18 +1,32 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Moon, Palette, RotateCcw, Sparkles, Sun, X } from 'lucide-react';
+import React, { useEffect } from 'react';
+import {
+  Bell,
+  BellRing,
+  Check,
+  Globe,
+  Moon,
+  RotateCcw,
+  Settings,
+  Sun,
+  X,
+} from 'lucide-react';
 import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT_COLOR,
-  normalizeHexColor,
   type ThemeMode,
 } from '../utils/themeSettings';
+import { useLanguage } from '../lib/i18n';
 
 interface ThemeSettingsModalProps {
   open: boolean;
   currentColor: string;
   themeMode: ThemeMode;
+  allMatchNotificationsEnabled?: boolean;
+  activeReminderCount?: number;
+  totalTrackableMatchesCount?: number;
   onSelectColor: (hex: string) => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
+  onToggleAllMatchNotifications?: () => void;
   onClose: () => void;
 }
 
@@ -20,15 +34,15 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   open,
   currentColor,
   themeMode,
+  allMatchNotificationsEnabled = false,
+  activeReminderCount = 0,
+  totalTrackableMatchesCount = 0,
   onSelectColor,
   onChangeThemeMode,
+  onToggleAllMatchNotifications,
   onClose,
 }) => {
-  const [customHexInput, setCustomHexInput] = useState(currentColor);
-
-  useEffect(() => {
-    setCustomHexInput(currentColor);
-  }, [currentColor, open]);
+  const { lang, setLang, t } = useLanguage();
 
   useEffect(() => {
     if (!open) return;
@@ -41,233 +55,285 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
 
   if (!open) return null;
 
-  const handleHexInputChange = (val: string) => {
-    setCustomHexInput(val);
-    const cleaned = val.trim();
-    if (/^#?[0-9A-Fa-f]{6}$/.test(cleaned)) {
-      onSelectColor(normalizeHexColor(cleaned));
-    }
-  };
+  const isDark = themeMode === 'dark';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('settingsTitle')}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 dark:bg-black/75 backdrop-blur-sm p-3.5 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[90vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#101014] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[88vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#101014] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50 dark:bg-[#09090C] shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
-              <Palette className="w-4 h-4" />
+        <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50 dark:bg-[#09090C] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shrink-0">
+              <Settings className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                Tema &amp; Vurgu Rengi Ayarları
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-zinc-950 dark:text-white truncate">
+                {t('settingsTitle')}
               </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Seçiminiz tarayıcınızda otomatik olarak kaydedilir
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                {t('settingsSubtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
-            className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition-colors cursor-pointer"
+            aria-label={t('close')}
+            className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-5 overflow-y-auto">
-          {/* Görünüm Modu (Dark / Light) */}
-          <div>
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                Görünüm Modu
+        <div className="p-4 sm:p-5 space-y-5 overflow-y-auto">
+          {/* 1. Appearance & Theme (Dark / Light Toggle + Accent Color Swatches) */}
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                {t('settingsAppearanceTitle')}
               </span>
               <span className="text-[11px] font-semibold text-accent">
-                {themeMode === 'dark' ? 'Karanlık Mod' : 'Aydınlık Mod'}
+                {isDark ? t('settingsDarkMode') : t('settingsLightMode')}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Single-tap Dark / Light Mode Toggle */}
+            <div
+              role="group"
+              aria-label={t('settingsAppearanceTitle')}
+              className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-[#15151A]"
+            >
               <button
                 type="button"
+                aria-pressed={isDark}
                 onClick={() => onChangeThemeMode('dark')}
-                className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  themeMode === 'dark'
-                    ? 'border-accent bg-accent/10 shadow-sm'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#15151A] hover:border-zinc-300 dark:hover:border-zinc-700'
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                  isDark
+                    ? 'bg-[#09090C] text-white border border-accent/60 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
-                <span
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center border shrink-0 ${
-                    themeMode === 'dark'
-                      ? 'bg-[#050505] border-accent text-accent'
-                      : 'bg-zinc-900 border-zinc-700 text-zinc-200'
-                  }`}
-                >
-                  <Moon className="w-4 h-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                    Karanlık Mod
-                  </p>
-                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                    Koyu siyah tonlar
-                  </p>
-                </div>
+                <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-accent' : ''}`} />
+                <span>{t('settingsDarkMode')}</span>
               </button>
 
               <button
                 type="button"
+                aria-pressed={!isDark}
                 onClick={() => onChangeThemeMode('light')}
-                className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  themeMode === 'light'
-                    ? 'border-accent bg-accent/10 shadow-sm'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#15151A] hover:border-zinc-300 dark:hover:border-zinc-700'
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                  !isDark
+                    ? 'bg-white text-zinc-950 border border-accent/70 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
-                <span
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center border shrink-0 ${
-                    themeMode === 'light'
-                      ? 'bg-white border-accent text-accent'
-                      : 'bg-[#F4F4F5] border-zinc-300 text-zinc-800'
-                  }`}
-                >
-                  <Sun className="w-4 h-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                    Aydınlık Mod
-                  </p>
-                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                    Temiz açık gri tonlar
-                  </p>
-                </div>
+                <Sun className={`w-3.5 h-3.5 ${!isDark ? 'text-accent' : ''}`} />
+                <span>{t('settingsLightMode')}</span>
               </button>
             </div>
-          </div>
 
-          {/* Preset Color Grid */}
-          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                Hazır Renk Paletleri
-              </span>
-              <span className="font-mono text-[11px] text-accent font-semibold">
-                {currentColor}
-              </span>
-            </div>
+            {/* Compact Accent Color Swatches */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                  {t('settingsAccentColor')}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
+                    {currentColor}
+                  </span>
+                  {currentColor.toUpperCase() !== DEFAULT_ACCENT_COLOR && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectColor(DEFAULT_ACCENT_COLOR)}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-accent hover:underline cursor-pointer"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      <span>{t('settingsReset')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              {ACCENT_PRESETS.map((preset) => {
-                const isSelected = currentColor.toUpperCase() === preset.hex.toUpperCase();
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => onSelectColor(preset.hex)}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-accent bg-accent/10 shadow-sm'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#15151A] hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
-                  >
-                    <span
-                      className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border border-black/10 dark:border-white/15 shadow-inner"
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                {ACCENT_PRESETS.map((preset) => {
+                  const isSelected = currentColor.toUpperCase() === preset.hex.toUpperCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.name}
+                      aria-label={preset.name}
+                      aria-pressed={isSelected}
+                      onClick={() => onSelectColor(preset.hex)}
+                      className={`h-9 rounded-xl flex items-center justify-center border active:scale-95 transition-all duration-100 touch-manipulation cursor-pointer ${
+                        isSelected
+                          ? 'ring-2 ring-offset-2 ring-accent ring-offset-white dark:ring-offset-[#101014] border-black/20 dark:border-white/30 scale-[1.03]'
+                          : 'border-black/15 dark:border-white/15 hover:scale-105'
+                      }`}
                       style={{ backgroundColor: preset.hex }}
                     >
                       {isSelected && (
                         <Check
-                          className="w-3.5 h-3.5"
+                          className="w-4 h-4"
                           style={{ color: preset.fgHex }}
                           strokeWidth={3}
                         />
                       )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                        {preset.name}
-                      </p>
-                      <p className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                        {preset.hex}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Custom Color Picker */}
-          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-2">
-              Özel Renk Seçici (HEX)
-            </label>
-            <div className="flex items-center gap-2.5">
-              <label className="relative w-11 h-10 rounded-xl border border-zinc-300 dark:border-zinc-700 overflow-hidden shrink-0 cursor-pointer">
-                <input
-                  type="color"
-                  value={currentColor}
-                  onChange={(e) => onSelectColor(e.target.value)}
-                  aria-label="Özel vurgu rengi seçin"
-                  className="absolute -inset-2 w-16 h-16 cursor-pointer"
-                />
-              </label>
-              <input
-                type="text"
-                value={customHexInput}
-                onChange={(e) => handleHexInputChange(e.target.value)}
-                placeholder="#F2B705"
-                maxLength={7}
-                className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-[#15151A] border border-zinc-300 dark:border-zinc-800 font-mono text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-accent"
-              />
+          {/* 2. Language Selection (TR | EN) */}
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-accent shrink-0" />
+                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                  {t('settingsLanguageTitle')}
+                </span>
+              </div>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {t('settingsLanguageDesc')}
+              </span>
+            </div>
+
+            <div
+              role="group"
+              aria-label={t('settingsLanguageTitle')}
+              className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-[#15151A]"
+            >
               <button
                 type="button"
-                onClick={() => onSelectColor(DEFAULT_ACCENT_COLOR)}
-                disabled={currentColor.toUpperCase() === DEFAULT_ACCENT_COLOR}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#15151A] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
+                aria-pressed={lang === 'tr'}
+                onClick={() => setLang('tr')}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                  lang === 'tr'
+                    ? 'bg-accent text-accent-fg shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Sıfırla</span>
+                <span className="font-mono text-[11px] font-extrabold">TR</span>
+                <span>Türkçe</span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={lang === 'en'}
+                onClick={() => setLang('en')}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-accent text-accent-fg shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <span className="font-mono text-[11px] font-extrabold">EN</span>
+                <span>English</span>
               </button>
             </div>
           </div>
 
-          {/* Live Preview Card */}
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-[#0A0A0D] p-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Sparkles className="w-4 h-4 text-accent shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                  Canlı Tema Önizlemesi
-                </p>
-                <p className="text-[11px] text-accent font-medium truncate">
-                  Mod ve vurgular anında güncellenir
-                </p>
+          {/* 3. All Match Notifications Toggle */}
+          {onToggleAllMatchNotifications && (
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {allMatchNotificationsEnabled ? (
+                    <BellRing className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                  )}
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
+                    {t('settingsNotificationsTitle')}
+                  </span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
+                    allMatchNotificationsEnabled
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/35'
+                      : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  {allMatchNotificationsEnabled
+                    ? `${t('settingsAllNotifActiveBadge')}${
+                        activeReminderCount > 0 ? ` · ${activeReminderCount}` : ''
+                      }`
+                    : t('settingsAllNotifPassiveBadge')}
+                </span>
               </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={allMatchNotificationsEnabled}
+                onClick={onToggleAllMatchNotifications}
+                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                  allMatchNotificationsEnabled
+                    ? 'border-emerald-500/60 bg-emerald-500/10 dark:bg-emerald-500/15'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#15151A] hover:border-red-500/50'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-xs font-bold truncate ${
+                      allMatchNotificationsEnabled
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-zinc-900 dark:text-white'
+                    }`}
+                  >
+                    {allMatchNotificationsEnabled
+                      ? t('settingsAllNotifToggleOn')
+                      : t('settingsAllNotifToggleOff')}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                    {t('settingsNotificationsDesc')}
+                    {totalTrackableMatchesCount > 0
+                      ? ` (${totalTrackableMatchesCount})`
+                      : ''}
+                  </p>
+                </div>
+
+                {/* Pill switch */}
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 ${
+                    allMatchNotificationsEnabled
+                      ? 'bg-emerald-600'
+                      : 'bg-zinc-300 dark:bg-zinc-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                      allMatchNotificationsEnabled ? 'translate-x-5.5' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
-            <span className="px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-xs font-bold shrink-0">
-              Örnek Buton
-            </span>
-          </div>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090C] flex items-center justify-end shrink-0">
+        <div className="px-4 sm:px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090C] flex items-center justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
           >
-            Tamam
+            {t('settingsDone')}
           </button>
         </div>
       </div>

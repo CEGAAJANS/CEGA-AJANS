@@ -2,10 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Images, Newspaper, Search, Share2 } from 'lucide-react';
 import type { Album, NewsArticle } from '../types';
 import { NewsCoverPhoto } from './NewsCoverPhoto';
+import { useLanguage } from '../lib/i18n';
 
 interface NewsPageProps {
   news: NewsArticle[];
   albums: Album[];
+  loading?: boolean;
   selectedSlug: string | null;
   onSelectArticle: (article: NewsArticle | null) => void;
   onShareArticle: (article: NewsArticle) => void;
@@ -13,9 +15,9 @@ interface NewsPageProps {
   onBackHome: () => void;
 }
 
-function formatTrDate(iso: string): string {
+function formatNewsDate(iso: string, lang: 'tr' | 'en'): string {
   try {
-    return new Date(iso).toLocaleDateString('tr-TR', {
+    return new Date(iso).toLocaleDateString(lang === 'en' ? 'en-US' : 'tr-TR', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
@@ -28,17 +30,19 @@ function formatTrDate(iso: string): string {
 export const NewsPage: React.FC<NewsPageProps> = ({
   news,
   albums,
+  loading = false,
   selectedSlug,
   onSelectArticle,
   onShareArticle,
   onOpenAlbum,
   onBackHome,
 }) => {
-  const [categoryFilter, setCategoryFilter] = useState<string>('Tümü');
+  const { lang, t } = useLanguage();
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const categories = useMemo(() => {
-    const set = new Set<string>(['Tümü']);
+    const set = new Set<string>(['ALL']);
     for (const item of news) {
       if (item.category) set.add(item.category);
     }
@@ -52,7 +56,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
 
   const filteredNews = useMemo(() => {
     return news.filter((item) => {
-      const catMatch = categoryFilter === 'Tümü' || item.category === categoryFilter;
+      const catMatch = categoryFilter === 'ALL' || item.category === categoryFilter;
       const q = searchQuery.trim().toLowerCase();
       const qMatch =
         !q ||
@@ -78,7 +82,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
             className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-accent transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Tüm Haberlere Dön</span>
+            <span>{t('allNews')}</span>
           </button>
 
           <button
@@ -87,14 +91,14 @@ export const NewsPage: React.FC<NewsPageProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span>Haberi Paylaş</span>
+            <span>{t('share')}</span>
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="text-accent font-semibold">{activeArticle.category}</span>
           <span aria-hidden="true">·</span>
-          <span>{formatTrDate(activeArticle.publishedAt)}</span>
+          <span>{formatNewsDate(activeArticle.publishedAt, lang)}</span>
           <span aria-hidden="true">·</span>
           <span>{activeArticle.author}</span>
         </div>
@@ -141,7 +145,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#0A0A0C] text-xs font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors cursor-pointer"
               >
                 <Images className="w-3.5 h-3.5" />
-                <span>İlgili Albümü Aç</span>
+                <span>{t('openAlbum')}</span>
               </button>
             )}
             <button
@@ -150,7 +154,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>Paylaş</span>
+              <span>{t('share')}</span>
             </button>
           </div>
         </div>
@@ -187,19 +191,20 @@ export const NewsPage: React.FC<NewsPageProps> = ({
             className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-accent transition-colors mb-3 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Ana Sayfaya Dön</span>
+            <span>{t('navBackHome')}</span>
           </button>
 
           <div className="flex items-center gap-2 text-xs font-semibold text-accent">
             <Newspaper className="w-4 h-4" />
-            <span>CegaAjans Haber Merkezi</span>
+            <span>{t('newsBrandLabel')}</span>
           </div>
           <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-            Haberler ve Maç Raporları
+            {t('navNews')}
           </h1>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl">
-            Cemil Garip ve Tandoğan Garip objektifinden saha içi gelişmeler, karşılaşma raporları ve
-            duyurular. Her haberi doğrudan bağlantısıyla sosyal medyada paylaşabilirsiniz.
+            {lang === 'en'
+              ? 'On-pitch coverage, match reports and announcements through the lens of Cemil Garip & Tandoğan Garip.'
+              : 'Cemil Garip ve Tandoğan Garip objektifinden saha içi gelişmeler, karşılaşma raporları ve duyurular. Her haberi doğrudan bağlantısıyla sosyal medyada paylaşabilirsiniz.'}
           </p>
         </div>
 
@@ -210,7 +215,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Haberlerde ara..."
+              placeholder={lang === 'en' ? 'Search news...' : 'Haberlerde ara...'}
               className="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent"
             />
           </div>
@@ -230,16 +235,42 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                 : 'bg-white dark:bg-[#121214] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
-            {cat}
+            {cat === 'ALL' ? t('all') : cat}
           </button>
         ))}
       </div>
 
-      {filteredNews.length === 0 ? (
+      {loading && news.length === 0 ? (
+        <div
+          aria-label="Haberler yükleniyor"
+          className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+        >
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden animate-pulse"
+            >
+              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-900" />
+              <div className="p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-3 w-20 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
+                </div>
+                <div className="h-5 w-11/12 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-5 w-3/4 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="space-y-1.5 pt-1">
+                  <div className="h-3 w-full rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-3 w-5/6 rounded bg-zinc-200 dark:bg-zinc-800" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredNews.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-12 text-center shadow-xs dark:shadow-none">
-          <p className="text-base font-semibold text-zinc-950 dark:text-white">Eşleşen haber bulunamadı</p>
+          <p className="text-base font-semibold text-zinc-950 dark:text-white">{t('noMatchingNews')}</p>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Farklı bir kategori seçebilir veya arama ifadesini temizleyebilirsiniz.
+            {t('noMatchingNewsHint')}
           </p>
         </div>
       ) : (
@@ -271,7 +302,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                   <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="text-accent font-semibold">{article.category}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{formatTrDate(article.publishedAt)}</span>
+                    <span>{formatNewsDate(article.publishedAt, lang)}</span>
                   </div>
                   <h2 className="mt-2 font-display text-lg font-bold text-zinc-950 dark:text-white leading-snug">
                     <button
@@ -295,14 +326,14 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  <span>Paylaş</span>
+                  <span>{t('share')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectArticle(article)}
                   className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:text-accent-hover transition-colors cursor-pointer"
                 >
-                  <span>Devamını Oku</span>
+                  <span>{t('readNews')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

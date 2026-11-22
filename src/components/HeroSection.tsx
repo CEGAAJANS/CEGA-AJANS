@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { Album, PhotoItem, WatermarkConfig } from '../types';
 import { ProtectedPhoto } from './ProtectedPhoto';
+import { useLanguage } from '../lib/i18n';
 
 interface HeroSectionProps {
   albums: Album[];
@@ -40,6 +41,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onExploreAlbums,
   onSelectAlbum,
 }) => {
+  const { t } = useLanguage();
   const slides = useMemo<HeroSlide[]>(() => {
     const items: HeroSlide[] = [];
     const usedSrcs = new Set<string>();
@@ -158,19 +160,18 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-2 tracking-wide">
                 <span className="font-semibold text-accent">CegaAjans</span>
                 <span aria-hidden="true">·</span>
-                <span>Kıbrıs Spor Fotoğrafçılığı</span>
+                <span>{t('heroTagline')}</span>
               </p>
 
               <h1
                 className="mt-3 font-display font-bold text-zinc-950 dark:text-white tracking-tight text-balance leading-[1.06] break-words"
                 style={{ fontSize: 'clamp(2.05rem, 3.7vw, 3.45rem)' }}
               >
-                Sahadan Unutulmaz Kareler
+                {t('heroTitle')}
               </h1>
 
               <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-lg">
-                Filigransız fotoğraflarınız için istediğiniz kareleri sepete ekleyin; tercih
-                ettiğiniz platform üzerinden bizimle iletişime geçerek orijinal teslimat alın.
+                {t('heroDesc')}
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -179,7 +180,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   onClick={onExploreAlbums}
                   className="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-all duration-150 hover:-translate-y-0.5 shadow-sm whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  <span>Albümleri Keşfet</span>
+                  <span>{t('exploreAlbums')}</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
                 </button>
 
@@ -189,7 +190,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     onClick={() => onSelectAlbum(activeSlide.album)}
                     className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 text-zinc-900 dark:text-zinc-200 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
-                    <span>Seçili Albümü İncele</span>
+                    <span>{t('inspectSelectedAlbum')}</span>
                   </button>
                 )}
               </div>
@@ -199,7 +200,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             {activeSlide && (
               <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-800/80">
                 <div className="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  <span className="font-medium">Vitrindeki Kare</span>
+                  <span className="font-medium">{t('featuredFrame')}</span>
                   <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
                     {String(safeIndex + 1).padStart(2, '0')} /{' '}
                     {String(slides.length).padStart(2, '0')}
@@ -210,7 +211,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                   <span className="font-semibold text-accent">
-                    {activeSlide.album.category || 'Spor Fotoğrafçılığı'}
+                    {activeSlide.album.category || t('heroTagline')}
                   </span>
                   {activeSlide.album.shootDate && (
                     <>
@@ -271,15 +272,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                       <div className="min-w-0">
                         <p className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">
                           {activeSlide.album.location
-                            ? `${activeSlide.album.location} · ${activeSlide.albumPhotoCount} Kare`
-                            : `${activeSlide.albumPhotoCount} Kare`}
+                            ? `${activeSlide.album.location} · ${activeSlide.albumPhotoCount} ${t('framesLabel')}`
+                            : `${activeSlide.albumPhotoCount} ${t('framesLabel')}`}
                         </p>
                         <p className="mt-0.5 font-display text-sm sm:text-lg font-bold text-white truncate">
                           {activeSlide.album.title}
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-white group-hover:text-accent transition-colors whitespace-nowrap shrink-0">
-                        <span>Albümü Aç</span>
+                        <span>{t('openAlbum')}</span>
                         <ArrowUpRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </span>
                     </div>
@@ -378,10 +379,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {albumCount}
             </p>
             <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-tight">
-              Yayınlanan Albüm
+              {t('publishedAlbums')}
             </p>
             <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
-              Aktif Arşiv
+              {t('activeArchive')}
             </p>
           </div>
 
@@ -393,10 +394,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {photoCount}
             </p>
             <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-900 dark:text-white leading-tight">
-              Toplam Fotoğraf
+              {t('totalPhotos')}
             </p>
             <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
-              Yüksek Çözünürlük
+              {t('highResolution')}
             </p>
           </div>
         </div>

@@ -2,9 +2,11 @@ import React from 'react';
 import { ArrowRight, Newspaper, Share2 } from 'lucide-react';
 import type { NewsArticle } from '../types';
 import { NewsCoverPhoto } from './NewsCoverPhoto';
+import { useLanguage } from '../lib/i18n';
 
 interface NewsSectionProps {
   news: NewsArticle[];
+  loading?: boolean;
   onReadArticle: (article: NewsArticle) => void;
   onShareArticle: (article: NewsArticle) => void;
   onOpenAllNews: () => void;
@@ -24,10 +26,12 @@ function formatTrDate(iso: string): string {
 
 export const NewsSection: React.FC<NewsSectionProps> = ({
   news,
+  loading = false,
   onReadArticle,
   onShareArticle,
   onOpenAllNews,
 }) => {
+  const { t } = useLanguage();
   const previewNews = news.slice(0, 3);
 
   return (
@@ -40,10 +44,10 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-accent">
               <Newspaper className="w-4 h-4" />
-              <span>CegaAjans Spor Haberleri</span>
+              <span>{t('newsBrandLabel')}</span>
             </div>
             <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-              Haberler
+              {t('navNews')}
             </h2>
           </div>
 
@@ -52,15 +56,43 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
             onClick={onOpenAllNews}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
           >
-            <span>Tüm Haberler ({news.length})</span>
+            <span>
+              {t('allNews')} ({news.length})
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {previewNews.length === 0 ? (
+        {loading && previewNews.length === 0 ? (
+          <div
+            aria-label="Haberler yükleniyor"
+            className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+          >
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-900" />
+                <div className="p-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="h-3 w-20 rounded bg-zinc-200 dark:bg-zinc-800" />
+                    <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  </div>
+                  <div className="h-5 w-11/12 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-5 w-3/4 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="space-y-1.5 pt-1">
+                    <div className="h-3 w-full rounded bg-zinc-200 dark:bg-zinc-800" />
+                    <div className="h-3 w-5/6 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : previewNews.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-10 text-center">
             <p className="text-sm font-medium text-zinc-900 dark:text-white">
-              Henüz yayınlanmış haber bulunmuyor.
+              {t('noNewsYet')}
             </p>
           </div>
         ) : (
@@ -118,7 +150,7 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
-                    <span>Paylaş</span>
+                    <span>{t('share')}</span>
                   </button>
 
                   <button
@@ -126,7 +158,7 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
                     onClick={() => onReadArticle(article)}
                     className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:text-accent-hover transition-colors cursor-pointer"
                   >
-                    <span>Haberi Oku</span>
+                    <span>{t('readNews')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>

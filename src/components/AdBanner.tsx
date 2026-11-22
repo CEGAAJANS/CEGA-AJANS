@@ -6,12 +6,14 @@ interface AdBannerProps {
   slot: AdSlot;
   contactSettings: ContactSettings;
   desktopWide?: boolean;
+  priority?: boolean;
 }
 
 export const AdBanner: React.FC<AdBannerProps> = ({
   slot,
   contactSettings,
   desktopWide = false,
+  priority = false,
 }) => {
   const cleanPhone = (contactSettings.whatsappPhone || '905338889018').replace(/[^0-9]/g, '');
   const inquiryUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
@@ -29,7 +31,8 @@ export const AdBanner: React.FC<AdBannerProps> = ({
     <img
       src={slot.imageUrl}
       alt={slot.sponsorTitle || slot.name}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
       referrerPolicy="no-referrer"
       className={imageClassName}

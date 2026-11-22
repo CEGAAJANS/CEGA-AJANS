@@ -12,6 +12,7 @@ import {
   getMatchSortTimestamp,
 } from '../data/supabaseMatches';
 import { TeamLogo } from './TeamLogo';
+import { useLanguage } from '../lib/i18n';
 
 interface KtffCenterPageProps {
   initialLeagueSlug?: string;
@@ -34,6 +35,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   onSelectMatch,
   onBackHome,
 }) => {
+  const { t } = useLanguage();
   const leagues = useMemo<KtffLeagueOption[]>(() => {
     const map = new Map<string, KtffLeagueOption>();
     for (const lg of KTFF_LEAGUES) {
@@ -160,30 +162,16 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <thead>
           <tr className="border-b border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400">
             <th className="py-3 px-3 sm:px-4 font-semibold w-10">#</th>
-            <th className="py-3 px-2 sm:px-3 font-semibold">Takım</th>
-            <th className="py-3 px-2 font-semibold text-center" title="Oynanan">
-              O
-            </th>
-            <th className="py-3 px-2 font-semibold text-center" title="Galibiyet">
-              G
-            </th>
-            <th className="py-3 px-2 font-semibold text-center" title="Beraberlik">
-              B
-            </th>
-            <th className="py-3 px-2 font-semibold text-center" title="Mağlubiyet">
-              M
-            </th>
-            <th className="py-3 px-2 font-semibold text-center" title="Atılan Gol">
-              A
-            </th>
-            <th className="py-3 px-2 font-semibold text-center" title="Yenilen Gol">
-              Y
-            </th>
-            <th className="py-3 px-2 font-semibold text-center" title="Averaj">
-              AV
-            </th>
+            <th className="py-3 px-2 sm:px-3 font-semibold">{t('colTeam')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colPlayed')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colWon')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colDrawn')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colLost')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colGF')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colGA')}</th>
+            <th className="py-3 px-2 font-semibold text-center">{t('colGD')}</th>
             <th className="py-3 px-3 sm:px-4 font-semibold text-right text-zinc-900 dark:text-accent">
-              P
+              {t('colPts')}
             </th>
           </tr>
         </thead>
@@ -264,20 +252,20 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-accent transition-colors mb-3 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Ana Sayfaya Dön</span>
+            <span>{t('navBackHome')}</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-accent">
             <Trophy className="w-4 h-4" />
-            <span>Futbol Lig Merkezi</span>
+            <span>{t('footballLeagueCenter')}</span>
             <span aria-hidden="true">·</span>
             <span className="text-zinc-600 dark:text-zinc-400 font-medium">
-              2026-2027 Sezonu
+              {t('seasonLabel')}
             </span>
           </div>
 
           <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-            Ligler, Puan Durumu ve Maç Sonuçları
+            {t('leaguesStandingsResultsTitle')}
           </h1>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl">
             Anlık olarak güncellenen canlı maç skorları, otomatik hesaplanan puan tabloları ve tüm
@@ -427,7 +415,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               : 'bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          Puan Durumu
+          {t('standings')}
         </button>
         <button
           type="button"
@@ -438,7 +426,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               : 'bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          Maç Programı &amp; Sonuçlar
+          {t('fixturesAndResults')}
         </button>
       </div>
 
@@ -450,7 +438,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             onClick={onRefreshLive}
             className="mt-4 px-5 py-2.5 rounded-xl bg-accent text-accent-fg text-xs font-bold cursor-pointer"
           >
-            Tekrar Dene
+            {t('retry')}
           </button>
         </div>
       ) : (
@@ -466,7 +454,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
                   <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
                     <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                      Tüm Ligler Puan Durumu
+                      {t('allLeaguesStandings')}
                     </h2>
                   </div>
                   {loading ? (
@@ -480,7 +468,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                     </div>
                   ) : (
                     <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                      Henüz puan tablosu hesaplanacak maç verisi bulunmuyor.
+                      {t('noMatchesListed')}
                     </div>
                   )}
                 </div>
@@ -492,10 +480,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   >
                     <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
                       <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                        {league.name} Puan Durumu
+                        {league.name} · {t('standings')}
                       </h2>
                       <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                        {rows.length} Takım
+                        {rows.length} {t('teams')}
                       </span>
                     </div>
                     {renderStandingsTable(rows)}
@@ -506,10 +494,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
                 <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                    {selectedLeague?.name || 'Lig'} Puan Durumu
+                    {selectedLeague?.name || t('leagues')} · {t('standings')}
                   </h2>
                   <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {standings.length} Takım
+                    {standings.length} {t('teams')}
                   </span>
                 </div>
 
@@ -670,10 +658,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                         }`}
                                       >
                                         {m.isHalfTime
-                                          ? 'DEVRE ARASI'
+                                          ? t('halfTime').toUpperCase()
                                           : m.isLive
-                                            ? m.minute || 'CANLI'
-                                            : 'MS'}
+                                            ? m.minute || t('liveBadge')
+                                            : t('fullTimeShort')}
                                       </span>
                                     </>
                                   ) : (

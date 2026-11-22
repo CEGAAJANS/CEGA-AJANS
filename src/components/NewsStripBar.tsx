@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronRight, Newspaper } from 'lucide-react';
 import type { NewsArticle } from '../types';
+import { useLanguage } from '../lib/i18n';
 
 interface NewsStripBarProps {
   news: NewsArticle[];
@@ -24,6 +25,7 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
   onReadArticle,
   onOpenAllNews,
 }) => {
+  const { t } = useLanguage();
   if (!news || news.length === 0) return null;
 
   const stripItems = news.slice(0, 6);
@@ -38,7 +40,7 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 dark:bg-red-500/15 border border-red-500/35 dark:border-red-500/40 font-display text-[11px] font-bold text-red-600 dark:text-red-500 hover:bg-red-500/20 dark:hover:bg-red-500/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Newspaper className="w-3.5 h-3.5 shrink-0" />
-          <span>Haberler</span>
+          <span>{t('navNews')}</span>
         </button>
 
         {/* Static (Non-Moving) Horizontal News Strip */}
@@ -80,8 +82,8 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
           onClick={onOpenAllNews}
           className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span className="hidden sm:inline">Tüm Haberler</span>
-          <span className="sm:hidden">Tümü</span>
+          <span className="hidden sm:inline">{t('allNews')}</span>
+          <span className="sm:hidden">{t('all')}</span>
           <ChevronRight className="w-3.5 h-3.5 text-accent" />
         </button>
       </div>

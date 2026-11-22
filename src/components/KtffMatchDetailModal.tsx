@@ -31,6 +31,7 @@ import {
 } from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
+import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
 interface KtffMatchDetailModalProps {
   match: KtffMatchItem | null;
@@ -49,6 +50,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   onClose,
   onOpenLeagueStandings,
 }) => {
+  const { lang, t } = useLanguage();
   const [detail, setDetail] = useState<KtffMatchDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
@@ -125,15 +127,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     isPlayed || isLive
       ? `${detail?.homeScore || match.homeScore || '0'} - ${detail?.awayScore || match.awayScore || '0'}`
       : match.time || 'vs';
-  const statusText =
-    detail?.statusLabel ||
-    (isHalfTime
-      ? 'Devre Arası (İY)'
-      : isLive
-        ? match.minute || 'CANLI'
-        : isPlayed
-          ? 'Maç Sonucu'
-          : 'Başlamadı');
+  const statusText = isHalfTime
+    ? `${t('halfTime')} (${t('halfTimeShort')})`
+    : isLive
+      ? match.minute || t('liveBadge')
+      : isPlayed
+        ? t('fullTime')
+        : detail?.statusLabel
+          ? translateMatchStatus(detail.statusLabel, lang)
+          : t('scheduled');
 
   const resolvedStadium = detail?.venue?.stadium || match.stadium || '';
   const resolvedReferees =
@@ -323,7 +325,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              Maç Olayları {detail ? `(${detail.events.length})` : ''}
+              {t('matchEvents')} {detail ? `(${detail.events.length})` : ''}
             </button>
             <button
               type="button"
@@ -334,7 +336,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              Kadrolar {totalPlayersCount > 0 ? `(${totalPlayersCount})` : ''}
+              {t('lineups')} {totalPlayersCount > 0 ? `(${totalPlayersCount})` : ''}
             </button>
             <button
               type="button"
@@ -345,7 +347,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   : 'bg-white dark:bg-[#1A1A1F] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              Saha &amp; Hakemler {resolvedReferees.length > 0 ? `(${resolvedReferees.length})` : ''}
+              {t('venueAndReferees')} {resolvedReferees.length > 0 ? `(${resolvedReferees.length})` : ''}
             </button>
           </div>
         </div>
@@ -388,26 +390,29 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                       <Activity className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">Maç Olayları</h3>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Dakika Dakika Maç Akışı</p>
+                      <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                        {t('matchEvents')}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {t('minuteByMinute')}
+                      </p>
                     </div>
                   </div>
                   <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
-                    0 Olay
+                    0 {t('eventsCount')}
                   </span>
                 </div>
                 <div className="p-8 text-center">
                   <Calendar className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
                   <p className="text-sm font-semibold text-zinc-950 dark:text-white">
                     {isLive
-                      ? 'Henüz kayıtlı gol veya kart olayı bulunmuyor.'
+                      ? t('noEventsLive')
                       : isPlayed
-                        ? 'Kayıtlı maç olayı bulunmuyor.'
-                        : 'Karşılaşma henüz başlamadı.'}
+                        ? t('noEventsPlayed')
+                        : t('matchNotStartedYet')}
                   </p>
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                    Maç sırasında goller, sarı/kırmızı kartlar ve devre bilgileri gerçek zamanlı
-                    olarak burada gösterilecektir.
+                    {t('eventsLiveHint')}
                   </p>
                 </div>
               </div>
@@ -431,9 +436,11 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             ) : (
               <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] p-8 text-center">
                 <Users className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
-                <p className="text-sm font-semibold text-zinc-950 dark:text-white">Kadrolar henüz açıklanmadı.</p>
+                <p className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  {t('lineupsNotAnnounced')}
+                </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  Resmi ilk 11 ve yedek listeleri yayınlandığında burada listelenir.
+                  {t('lineupsHint')}
                 </p>
               </div>
             )
@@ -448,10 +455,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-                        Stadyum &amp; Maç Bilgisi
+                        {t('stadiumAndMatchInfo')}
                       </h3>
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                        Saha ve Organizasyon Detayları
+                        {t('venueDetailsSubtitle')}
                       </p>
                     </div>
                   </div>
@@ -463,15 +470,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 <div className="p-3.5 sm:p-4 space-y-2">
                   <div className="flex items-center justify-between mb-1 px-1">
                     <span className="text-[11px] font-bold text-zinc-900 dark:text-accent uppercase tracking-wider">
-                      Karşılaşma Detayları
+                      {t('matchDetailsHeader')}
                     </span>
                   </div>
 
                   <InfoRowCard
                     icon={<MapPin className="w-3.5 h-3.5 text-accent" />}
                     accent="yellow"
-                    label="Saha / Stadyum"
-                    value={resolvedStadium || 'Belirtilmedi'}
+                    label={t('stadiumLabel')}
+                    value={resolvedStadium || t('notSpecified')}
                   />
 
                   {detail?.venue?.city && (
@@ -520,24 +527,26 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-                        Hakemler ve Görevliler
+                        {t('refereesAndOfficials')}
                       </h3>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Resmi Görevli Ekibi</p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {t('officialsSubtitle')}
+                      </p>
                     </div>
                   </div>
                   <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
-                    {resolvedReferees.length} Görevli
+                    {resolvedReferees.length} {t('officialsCount')}
                   </span>
                 </div>
 
                 <div className="p-3.5 sm:p-4 space-y-2 flex-1">
                   <div className="flex items-center justify-between mb-1 px-1">
                     <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
-                      Hakem Kadrosu
+                      {t('refereeSquad')}
                     </span>
                     {resolvedReferees.length > 0 && (
                       <span className="text-[10px] text-zinc-500 font-mono">
-                        {resolvedReferees.length} Kişi
+                        {resolvedReferees.length} {t('peopleCount')}
                       </span>
                     )}
                   </div>
@@ -557,10 +566,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/70 bg-zinc-50 dark:bg-[#0A0A0D] p-6 text-center">
                       <UserCheck className="w-6 h-6 text-zinc-400 dark:text-zinc-600 mx-auto mb-2" />
                       <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                        Hakem atama bilgisi henüz bulunmuyor.
+                        {t('noRefereesYet')}
                       </p>
                       <p className="mt-1 text-[11px] text-zinc-500">
-                        Atamalar açıklandığında görevli listesi burada görünür.
+                        {t('noRefereesHint')}
                       </p>
                     </div>
                   )}
@@ -572,19 +581,19 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
         {/* Bottom Footer */}
         <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121215] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-zinc-500">Anlık karşılaşma verileri</span>
+          <span className="text-zinc-500">{t('liveMatchDataNote')}</span>
           <div className="flex flex-wrap items-center gap-2">
             {!isPlayed && onToggleReminder && (
               <div className="inline-flex items-center gap-1.5">
                 {!hasReminder && !isLive && (
                   <select
-                    aria-label="Bildirim zamanı"
+                    aria-label={t('reminders')}
                     value={minutesBefore}
                     onChange={(e) => setMinutesBefore(Number(e.target.value))}
                     className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#0A0A0C] border border-zinc-300 dark:border-zinc-800 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-accent"
                   >
-                    <option value={15}>15 dk önce</option>
-                    <option value={0}>Maç saatinde</option>
+                    <option value={15}>{t('minutesBefore15')}</option>
+                    <option value={0}>{t('atKickoff')}</option>
                   </select>
                 )}
                 <button
@@ -593,7 +602,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     e.stopPropagation();
                     onToggleReminder(match, minutesBefore);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer whitespace-nowrap shrink-0 ${
                     hasReminder
                       ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                       : 'bg-red-600 text-white hover:bg-red-500'
@@ -606,7 +615,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                           isMatchWithinMinutesOfStarting(match, 30) ? 'animate-reminder-pulse' : ''
                         }`}
                       />
-                      <span>✓ Hatırlatıcı Açık</span>
+                      <span>{t('reminding')}</span>
                     </>
                   ) : (
                     <>
@@ -615,7 +624,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                           isMatchWithinMinutesOfStarting(match, 30) ? 'animate-reminder-pulse' : ''
                         }`}
                       />
-                      <span>{isLive ? 'Bildirim Al' : 'Hatırlatıcı Ekle'}</span>
+                      <span>{t('remind')}</span>
                     </>
                   )}
                 </button>
@@ -630,7 +639,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 }}
                 className="px-3.5 py-1.5 rounded-lg bg-accent text-accent-fg font-bold hover:bg-accent-hover transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Lig Puan Durumuna Git
+                {t('goToLeagueStandings')}
               </button>
             )}
           </div>

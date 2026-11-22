@@ -4,11 +4,9 @@ import {
   Home,
   Images,
   Menu,
-  Moon,
   Newspaper,
-  Palette,
+  Settings,
   ShoppingBag,
-  Sun,
   Trophy,
   X,
 } from 'lucide-react';
@@ -20,6 +18,7 @@ import {
   loadSavedThemeMode,
   type ThemeMode,
 } from '../utils/themeSettings';
+import { useLanguage } from '../lib/i18n';
 import { ThemeSettingsModal } from './ThemeSettingsModal';
 
 export type ActiveSection = 'storefront' | 'albums' | 'ktff' | 'news' | 'studio';
@@ -35,6 +34,10 @@ interface NavbarProps {
   cartCount: number;
   onOpenCart: () => void;
   contactSettings?: ContactSettings;
+  allMatchNotificationsEnabled?: boolean;
+  activeReminderCount?: number;
+  totalTrackableMatchesCount?: number;
+  onToggleAllMatchNotifications?: () => void;
 }
 
 export const WhatsAppLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -60,13 +63,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigateView,
   cartCount,
   onOpenCart,
+  allMatchNotificationsEnabled = false,
+  activeReminderCount = 0,
+  totalTrackableMatchesCount = 0,
+  onToggleAllMatchNotifications,
 }) => {
+  const { lang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const [themeModalOpen, setThemeModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccentColor());
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadSavedThemeMode());
 
@@ -113,10 +121,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     setThemeMode(applied);
   };
 
-  const handleToggleThemeMode = () => {
-    handleChangeThemeMode(themeMode === 'dark' ? 'light' : 'dark');
-  };
-
   const handleInstallClick = async () => {
     setMobileOpen(false);
     if (deferredPrompt) {
@@ -146,13 +150,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             e.preventDefault();
             handleLink('storefront', 'top');
           }}
-          aria-label="CegaAjans Photography Ana Sayfa"
+          aria-label={`CegaAjans Photography ${t('navHome')}`}
           className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <img
             src="/assets/cegaajans-logo.png"
             alt="CegaAjans Photography"
             loading="eager"
+            fetchPriority="high"
             decoding="async"
             className="h-9 sm:h-12 md:h-14 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
           />
@@ -173,7 +178,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <Home className="w-4 h-4 text-accent" />
-            <span>Ana Sayfa</span>
+            <span>{t('navHome')}</span>
           </button>
 
           <button
@@ -186,7 +191,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <Images className="w-4 h-4 text-accent" />
-            <span>Albümler</span>
+            <span>{t('navAlbums')}</span>
           </button>
 
           <button
@@ -199,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <Trophy className="w-4 h-4 text-accent" />
-            <span>Ligler &amp; Puan</span>
+            <span>{t('navLeaguesStandings')}</span>
           </button>
 
           <button
@@ -212,49 +217,31 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <Newspaper className="w-4 h-4 text-accent" />
-            <span>Haberler</span>
+            <span>{t('navNews')}</span>
           </button>
         </nav>
 
-        {/* Zone 3: Quick Light/Dark Toggle + Theme Customization + Primary CTA */}
+        {/* Zone 3: Settings Button + Primary Cart CTA */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={handleToggleThemeMode}
-            aria-label={themeMode === 'dark' ? 'Aydınlık moda geç' : 'Karanlık moda geç'}
-            title={themeMode === 'dark' ? 'Aydınlık Moda Geç' : 'Karanlık Moda Geç'}
-            className="inline-flex items-center justify-center p-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors cursor-pointer"
+            onClick={() => setSettingsModalOpen(true)}
+            aria-label={t('navSettings')}
+            title={t('navSettings')}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/60 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer"
           >
-            {themeMode === 'dark' ? (
-              <Sun className="w-4 h-4 text-accent" />
-            ) : (
-              <Moon className="w-4 h-4 text-zinc-800" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setThemeModalOpen(true)}
-            aria-label="Tema ve vurgu rengini kişiselleştir"
-            title="Tema & Vurgu Rengi Ayarları"
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors cursor-pointer"
-          >
-            <Palette className="w-3.5 h-3.5 text-accent" />
-            <span className="hidden lg:inline">Tema</span>
-            <span
-              className="w-2.5 h-2.5 rounded-full border border-black/20 dark:border-white/25 shrink-0"
-              style={{ backgroundColor: accentColor }}
-            />
+            <Settings className="w-4 h-4 text-accent shrink-0" />
+            <span className="hidden sm:inline">{t('navSettings')}</span>
           </button>
 
           {!isInstalled && deferredPrompt && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/50 hover:text-accent transition-colors cursor-pointer"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/50 hover:text-accent transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-accent" />
-              <span>Uygulamayı Yükle</span>
+              <span>{t('navInstallApp')}</span>
             </button>
           )}
 
@@ -264,12 +251,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold tracking-tight hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <ShoppingBag className="w-3.5 h-3.5" strokeWidth={2.2} />
-            <span className="tabular-nums">Sepetim ({cartCount})</span>
+            <span className="tabular-nums">
+              {t('navMyCart')} ({cartCount})
+            </span>
           </button>
 
           <button
             type="button"
-            aria-label={mobileOpen ? 'Menüyü kapat' : 'Menüyü aç'}
+            aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
             onClick={() => setMobileOpen((prev) => !prev)}
             className="md:hidden p-2 rounded-lg border border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-700 cursor-pointer"
           >
@@ -287,7 +276,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
             <Home className="w-4 h-4 text-accent" />
-            <span>Ana Sayfa</span>
+            <span>{t('navHome')}</span>
           </button>
           <button
             type="button"
@@ -295,7 +284,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
             <Images className="w-4 h-4 text-accent" />
-            <span>Albümler Sayfası</span>
+            <span>{t('navAlbumsPage')}</span>
           </button>
           <button
             type="button"
@@ -303,7 +292,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
             <Trophy className="w-4 h-4 text-accent" />
-            <span>Ligler &amp; Puan Durumu</span>
+            <span>{t('navLeaguesStandingsFull')}</span>
           </button>
           <button
             type="button"
@@ -311,46 +300,30 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
             <Newspaper className="w-4 h-4 text-accent" />
-            <span>Haberler</span>
+            <span>{t('navNews')}</span>
           </button>
 
-          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2 flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={handleToggleThemeMode}
-              className="py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2.5">
-                {themeMode === 'dark' ? (
-                  <Sun className="w-4 h-4 text-accent" />
-                ) : (
-                  <Moon className="w-4 h-4 text-zinc-700 dark:text-accent" />
-                )}
-                <span>Görünüm Modu</span>
-              </span>
-              <span className="px-2.5 py-0.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15151A] text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                {themeMode === 'dark' ? 'Karanlık Mod' : 'Aydınlık Mod'}
-              </span>
-            </button>
-
+          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2">
             <button
               type="button"
               onClick={() => {
                 setMobileOpen(false);
-                setThemeModalOpen(true);
+                setSettingsModalOpen(true);
               }}
-              className="py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
             >
               <span className="inline-flex items-center gap-2.5">
-                <Palette className="w-4 h-4 text-accent" />
-                <span>Tema &amp; Vurgu Rengi</span>
+                <Settings className="w-4 h-4 text-accent" />
+                <span>{t('navSettings')}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+              <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 font-mono text-[10px] font-bold uppercase">
+                  {lang}
+                </span>
                 <span
                   className="w-3 h-3 rounded-full border border-black/20 dark:border-white/25"
                   style={{ backgroundColor: accentColor }}
                 />
-                {accentColor}
               </span>
             </button>
           </div>
@@ -362,19 +335,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="mt-1 py-2.5 px-3 rounded-xl border border-accent/40 bg-accent/10 inline-flex items-center gap-2.5 text-sm font-bold text-accent text-left cursor-pointer"
             >
               <Download className="w-4 h-4 text-accent" />
-              <span>CegaAjans Uygulamasını Yükle</span>
+              <span>{t('navInstallAppFull')}</span>
             </button>
           )}
         </div>
       )}
 
       <ThemeSettingsModal
-        open={themeModalOpen}
+        open={settingsModalOpen}
         currentColor={accentColor}
         themeMode={themeMode}
+        allMatchNotificationsEnabled={allMatchNotificationsEnabled}
+        activeReminderCount={activeReminderCount}
+        totalTrackableMatchesCount={totalTrackableMatchesCount}
         onSelectColor={handleSelectAccentColor}
         onChangeThemeMode={handleChangeThemeMode}
-        onClose={() => setThemeModalOpen(false)}
+        onToggleAllMatchNotifications={onToggleAllMatchNotifications}
+        onClose={() => setSettingsModalOpen(false)}
       />
 
       {showIOSGuide && (
@@ -393,7 +370,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setShowIOSGuide(false)}
               className="mt-4 w-full rounded-xl bg-accent py-2 text-xs font-bold text-accent-fg cursor-pointer"
             >
-              Tamam
+              {t('settingsDone')}
             </button>
           </div>
         </div>

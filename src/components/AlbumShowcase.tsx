@@ -18,6 +18,7 @@ import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticDat
 import { formatAlbumDateTr, searchPhotosAcrossSupabase } from '../data/supabaseCms';
 import { ProtectedPhoto } from './ProtectedPhoto';
 import { TeamLogo } from './TeamLogo';
+import { useLanguage } from '../lib/i18n';
 
 interface AlbumShowcaseProps {
   albums: Album[];
@@ -50,6 +51,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   onInspectPhoto,
   onAddPhotoToCart,
 }) => {
+  const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
   const [searchQuery, setSearchQuery] = useState('');
   const [remoteMatchedPhotos, setRemoteMatchedPhotos] = useState<PhotoItem[]>([]);
@@ -212,10 +214,10 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-accent" />
-              <span>Ana Sayfa</span>
+              <span>{t('navHome')}</span>
             </button>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-600" />
-            <span className="text-accent font-semibold">Albümler</span>
+            <span className="text-accent font-semibold">{t('navAlbums')}</span>
           </nav>
 
           <button
@@ -224,7 +226,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Ana Sayfaya Dön</span>
+            <span>{t('navBackHome')}</span>
           </button>
         </div>
       )}
@@ -232,10 +234,12 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 sm:pb-8 border-b border-zinc-200 dark:border-zinc-800/80">
         <div>
           <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-            {isDedicatedPage ? 'Tüm Fotoğraf Albümleri' : 'Maç Albümleri'}
+            {isDedicatedPage ? t('allPhotoAlbums') : t('matchAlbums')}
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
-            Takım adı, lig veya global fotoğraf kodu (<span className="font-mono font-semibold text-accent">#0425</span>) ile arayın.
+            {t('albumSearchSubtitlePrefix')}
+            <span className="font-mono font-semibold text-accent">#0425</span>
+            {t('albumSearchSubtitleSuffix')}
           </p>
         </div>
 
@@ -249,8 +253,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 setSearchQuery(e.target.value);
                 setShowAllMatchedPhotos(false);
               }}
-              placeholder="Albüm, takım veya kod ara (#0425)"
-              aria-label="Albüm ve fotoğraf ara"
+              placeholder={t('albumSearchPlaceholder')}
+              aria-label={t('albumSearchPlaceholder')}
               className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent transition-colors"
             />
             {isSearching && (
@@ -260,7 +264,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                   setSearchQuery('');
                   setShowAllMatchedPhotos(false);
                 }}
-                aria-label="Aramayı temizle"
+                aria-label={t('close')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -274,7 +278,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               onClick={onOpenAlbumsPage}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-accent/60 bg-accent/10 text-xs font-bold text-zinc-900 dark:text-accent hover:bg-accent/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>Tüm Albümler</span>
+              <span>{t('allAlbums')}</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-accent" />
             </button>
           )}
@@ -411,7 +415,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                           className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Önizle</span>
+                          <span>{t('preview')}</span>
                         </button>
 
                         <button
@@ -420,7 +424,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>Sepete Ekle</span>
+                          <span>{t('addToCart')}</span>
                         </button>
                       </div>
                     </div>
@@ -433,7 +437,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       )}
 
       {/* Modern Dark-Theme Match Album Grid */}
-      {loading ? (
+      {loading && albums.length === 0 ? (
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3].map((n) => (
             <div

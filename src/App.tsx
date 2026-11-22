@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, BellRing, ShieldAlert, Volume2, X } from 'lucide-react';
 import { AdBanner } from './components/AdBanner';
 import { AdminPanel } from './components/AdminPanel';
@@ -57,9 +57,20 @@ import {
 } from './data/supabaseMatches';
 import {
   initOneSignal,
+  subscribeToAllMatchesPush,
   subscribeToMatchPush,
+  unsubscribeFromAllMatchesPush,
   unsubscribeFromMatchPush,
 } from './lib/oneSignal';
+import { useLanguage } from './lib/i18n';
+import {
+  readCachedAlbums,
+  readCachedMatches,
+  readCachedNews,
+  writeCachedAlbums,
+  writeCachedMatches,
+  writeCachedNews,
+} from './lib/swrCache';
 import {
   loadMatchReminders,
   parseTurkishMatchDateTime,
@@ -68,11 +79,39 @@ import {
   sendBrowserMatchNotification,
 } from './utils/matchReminders';
 
+const ALL_MATCH_NOTIF_STORAGE_KEY = 'cegaajans_all_match_notifications';
+
+function loadAllMatchNotificationsFlag(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(ALL_MATCH_NOTIF_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveAllMatchNotificationsFlag(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ALL_MATCH_NOTIF_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export default function App() {
+  const { t } = useLanguage();
   const [state, setState] = useState<StudioState>(() => loadStudioState());
-  const [cmsAlbums, setCmsAlbums] = useState<Album[]>([]);
-  const [cmsNews, setCmsNews] = useState<NewsArticle[]>([]);
-  const [cmsLoading, setCmsLoading] = useState<boolean>(true);
+
+  // Instant Stale-While-Revalidate hydration from localStorage
+  const [cmsAlbums, setCmsAlbums] = useState<Album[]>(() => readCachedAlbums() ?? []);
+  const [cmsNews, setCmsNews] = useState<NewsArticle[]>(() => readCachedNews() ?? []);
+  const [cmsLoading, setCmsLoading] = useState<boolean>(() => {
+    const cachedAlbums = readCachedAlbums();
+    const cachedNews = readCachedNews();
+    return (cachedAlbums === null || cachedAlbums.length === 0) &&
+      (cachedNews === null || cachedNews.length === 0);
+  });
   const [photosByAlbum, setPhotosByAlbum] = useState<Record<string, PhotoItem[]>>({});
   const [loadingAlbumPhotos, setLoadingAlbumPhotos] = useState<boolean>(false);
 
@@ -89,10 +128,16 @@ export default function App() {
   const [selectedNewsSlug, setSelectedNewsSlug] = useState<string | null>(null);
   const [ktffLeagueSlug, setKtffLeagueSlug] = useState<string>('aksa-super-lig-163');
 
-  // Real-time Supabase matches state
-  const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>([]);
-  const [supabaseMatchesLoaded, setSupabaseMatchesLoaded] = useState<boolean>(false);
-  const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(true);
+  // Real-time Supabase matches state (hydrated immediately from localStorage cache)
+  const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>(
+    () => readCachedMatches() ?? []
+  );
+  const [supabaseMatchesLoaded, setSupabaseMatchesLoaded] = useState<boolean>(
+    () => (readCachedMatches()?.length ?? 0) > 0
+  );
+  const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(
+    () => (readCachedMatches()?.length ?? 0) === 0
+  );
   const [ktffLiveError, setKtffLiveError] = useState<string>('');
 
   const ktffLive = useMemo<KtffLivePayload | null>(
@@ -116,6 +161,10 @@ export default function App() {
   });
   const [toastMsg, setToastMsg] = useState('');
   const [matchReminders, setMatchReminders] = useState<MatchReminder[]>(() => loadMatchReminders());
+  const [allMatchNotificationsEnabled, setAllMatchNotificationsEnabled] = useState<boolean>(() =>
+    loadAllMatchNotificationsFlag()
+  );
+  const allNotifOpSeqRef = useRef<number>(0);
   const [matchAlerts, setMatchAlerts] = useState<MatchAlertNotification[]>([]);
   const [screenshotShieldActive, setScreenshotShieldActive] = useState(false);
   const [showMobileScrollTop, setShowMobileScrollTop] = useState(false);
@@ -146,11 +195,18 @@ export default function App() {
     }
   }, [cartItems]);
 
+  const toastTimerRef = useRef<number | null>(null);
+  const reminderOpSeqRef = useRef<Record<string, number>>({});
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => {
-      setToastMsg((curr) => (curr === msg ? '' : curr));
-    }, 4500);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg('');
+      toastTimerRef.current = null;
+    }, 2800);
   }, []);
 
   // Global Anti-Screenshot, Anti-Save & Anti-Download Protection
@@ -270,24 +326,10 @@ export default function App() {
     );
   }, [ktffLive, pushMatchAlert]);
 
-  const handleToggleMatchReminder = useCallback(
-    async (match: KtffMatchItem, minutesBefore = 15) => {
-      const exists = matchReminders.some((r) => r.matchId === match.id);
-      if (exists) {
-        setMatchReminders((prev) => {
-          const next = prev.filter((r) => r.matchId !== match.id);
-          saveMatchReminders(next);
-          return next;
-        });
-        void unsubscribeFromMatchPush(match.id);
-        showToast(`${match.homeTeam} - ${match.awayTeam} hatırlatıcısı kapatıldı.`);
-        return;
-      }
-
-      // Immediately request browser Notification + OneSignal permission inside the click gesture
-      const pushResult = await subscribeToMatchPush(match.id);
+  const buildReminderFromMatch = useCallback(
+    (match: KtffMatchItem, minutesBefore = 15): MatchReminder => {
       const kickoffAt = parseTurkishMatchDateTime(match.dateLabel, match.time);
-      const nextReminder: MatchReminder = {
+      return {
         matchId: match.id,
         leagueName: match.leagueName,
         leagueSlug: match.leagueSlug,
@@ -305,6 +347,139 @@ export default function App() {
         lastScore: match.scoreText,
         createdAt: new Date().toISOString(),
       };
+    },
+    []
+  );
+
+  const trackableMatches = useMemo(() => {
+    const active = supabaseMatches.filter((m) => !m.isPlayed);
+    return active.length > 0 ? active : supabaseMatches;
+  }, [supabaseMatches]);
+
+  // Keep newly loaded trackable matches automatically subscribed when All Match Notifications is ON
+  useEffect(() => {
+    if (!allMatchNotificationsEnabled || trackableMatches.length === 0) return;
+    setMatchReminders((prev) => {
+      const existingIds = new Set(prev.map((r) => r.matchId));
+      const missing = trackableMatches.filter((m) => !existingIds.has(m.id));
+      if (missing.length === 0) return prev;
+      const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 15))];
+      saveMatchReminders(next);
+      return next;
+    });
+  }, [allMatchNotificationsEnabled, trackableMatches, buildReminderFromMatch]);
+
+  const handleToggleAllMatchNotifications = useCallback(() => {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate(25);
+      } catch {
+        // Ignore vibration errors
+      }
+    }
+
+    const opSeq = allNotifOpSeqRef.current + 1;
+    allNotifOpSeqRef.current = opSeq;
+
+    const turningOn = !allMatchNotificationsEnabled;
+    const allKnownIds = Array.from(
+      new Set([
+        ...supabaseMatches.map((m) => m.id),
+        ...matchReminders.map((r) => r.matchId),
+      ])
+    ).filter(Boolean);
+
+    if (!turningOn) {
+      // Optimistic instant turn-off for all matches
+      setAllMatchNotificationsEnabled(false);
+      saveAllMatchNotificationsFlag(false);
+      setMatchReminders([]);
+      saveMatchReminders([]);
+      showToast(t('toastAllNotifDisabled'));
+      void unsubscribeFromAllMatchesPush(allKnownIds);
+      return;
+    }
+
+    // Optimistic instant turn-on for all listed matches
+    const previousReminders = matchReminders;
+    const targetMatches = trackableMatches;
+    const nextReminders = (() => {
+      const map = new Map<string, MatchReminder>();
+      for (const r of previousReminders) {
+        map.set(r.matchId, r);
+      }
+      for (const m of targetMatches) {
+        if (!map.has(m.id)) {
+          map.set(m.id, buildReminderFromMatch(m, 15));
+        }
+      }
+      return Array.from(map.values());
+    })();
+
+    setAllMatchNotificationsEnabled(true);
+    saveAllMatchNotificationsFlag(true);
+    setMatchReminders(nextReminders);
+    saveMatchReminders(nextReminders);
+    showToast(t('toastAllNotifEnabled'));
+
+    const targetIds = targetMatches.map((m) => m.id);
+    void subscribeToAllMatchesPush(targetIds)
+      .then((pushResult) => {
+        if (allNotifOpSeqRef.current !== opSeq) return;
+        if (pushResult.permission === 'denied' && !pushResult.permissionGranted) {
+          setAllMatchNotificationsEnabled(false);
+          saveAllMatchNotificationsFlag(false);
+          setMatchReminders(previousReminders);
+          saveMatchReminders(previousReminders);
+          showToast(t('toastNotifDenied'));
+        }
+      })
+      .catch(() => {
+        // Keep optimistic local reminders active if OneSignal SDK is unreachable
+      });
+  }, [
+    allMatchNotificationsEnabled,
+    buildReminderFromMatch,
+    matchReminders,
+    showToast,
+    supabaseMatches,
+    t,
+    trackableMatches,
+  ]);
+
+  const handleToggleMatchReminder = useCallback(
+    (match: KtffMatchItem, minutesBefore = 15) => {
+      // Haptic tactile feedback on supported mobile devices
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try {
+          navigator.vibrate(25);
+        } catch {
+          // Ignore vibration errors on restricted devices
+        }
+      }
+
+      const opSeq = (reminderOpSeqRef.current[match.id] || 0) + 1;
+      reminderOpSeqRef.current[match.id] = opSeq;
+
+      const exists = matchReminders.some((r) => r.matchId === match.id);
+      if (exists) {
+        // Optimistic instant turn-off
+        setMatchReminders((prev) => {
+          const next = prev.filter((r) => r.matchId !== match.id);
+          saveMatchReminders(next);
+          return next;
+        });
+        if (allMatchNotificationsEnabled) {
+          setAllMatchNotificationsEnabled(false);
+          saveAllMatchNotificationsFlag(false);
+        }
+        showToast(t('toastMatchNotifDisabled'));
+        void unsubscribeFromMatchPush(match.id);
+        return;
+      }
+
+      // Optimistic instant turn-on (0ms UI feedback before OneSignal resolves)
+      const nextReminder = buildReminderFromMatch(match, minutesBefore);
 
       setMatchReminders((prev) => {
         if (prev.some((r) => r.matchId === match.id)) return prev;
@@ -312,56 +487,57 @@ export default function App() {
         saveMatchReminders(next);
         return next;
       });
+      showToast(t('toastMatchNotifEnabled'));
 
-      if (pushResult.permissionGranted) {
-        showToast(
-          `✓ Hatırlatıcı açık: ${match.homeTeam} - ${match.awayTeam} için anlık bildirimler aktif edildi.`
-        );
-      } else if (pushResult.permission === 'denied') {
-        showToast(
-          `✓ Hatırlatıcı kaydedildi (tarayıcı bildirim izni kapalı; uygulama içi uyarılar aktif).`
-        );
-      } else {
-        showToast(
-          `✓ Hatırlatıcı açık: ${match.homeTeam} - ${match.awayTeam} takip listenize eklendi.`
-        );
-      }
-
-      pushMatchAlert(
-        {
-          matchId: match.id,
-          type: 'reminder',
-          title: match.isLive ? 'Canlı Maç Bildirimi Açıldı' : 'Maç Hatırlatıcısı Açıldı',
-          body: `${match.homeTeam} - ${match.awayTeam} (${match.time}) için anlık gol, kart ve skor bildirimleri aktif edildi.`,
-          homeTeam: match.homeTeam,
-          awayTeam: match.awayTeam,
-          homeLogo: match.homeLogo,
-          awayLogo: match.awayLogo,
-          scoreText: match.scoreText || match.time,
-          leagueName: match.leagueName,
-        },
-        'reminder'
-      );
+      // Run notification permission + OneSignal addTag asynchronously in background;
+      // only roll back if browser notification permission is explicitly denied.
+      void subscribeToMatchPush(match.id)
+        .then((pushResult) => {
+          if (reminderOpSeqRef.current[match.id] !== opSeq) return;
+          if (pushResult.permission === 'denied' && !pushResult.permissionGranted) {
+            setMatchReminders((prev) => {
+              const next = prev.filter((r) => r.matchId !== match.id);
+              saveMatchReminders(next);
+              return next;
+            });
+            showToast(t('toastNotifDenied'));
+          }
+        })
+        .catch(() => {
+          // Keep optimistic local reminder active if push SDK is unreachable
+        });
     },
-    [matchReminders, pushMatchAlert, showToast]
+    [allMatchNotificationsEnabled, buildReminderFromMatch, matchReminders, showToast, t]
   );
 
   const handleRemoveMatchReminder = useCallback(
     (matchId: string) => {
-      setMatchReminders((prev) => prev.filter((r) => r.matchId !== matchId));
+      setMatchReminders((prev) => {
+        const next = prev.filter((r) => r.matchId !== matchId);
+        saveMatchReminders(next);
+        return next;
+      });
+      if (allMatchNotificationsEnabled) {
+        setAllMatchNotificationsEnabled(false);
+        saveAllMatchNotificationsFlag(false);
+      }
       void unsubscribeFromMatchPush(matchId);
-      showToast('Maç hatırlatıcısı kaldırıldı.');
+      showToast(t('toastReminderRemoved'));
     },
-    [showToast]
+    [allMatchNotificationsEnabled, showToast, t]
   );
 
   const handleClearAllMatchReminders = useCallback(() => {
-    for (const rem of matchReminders) {
-      void unsubscribeFromMatchPush(rem.matchId);
-    }
+    const ids = Array.from(
+      new Set([...matchReminders.map((r) => r.matchId), ...supabaseMatches.map((m) => m.id)])
+    );
+    setAllMatchNotificationsEnabled(false);
+    saveAllMatchNotificationsFlag(false);
     setMatchReminders([]);
-    showToast('Tüm maç hatırlatıcıları temizlendi.');
-  }, [matchReminders, showToast]);
+    saveMatchReminders([]);
+    void unsubscribeFromAllMatchesPush(ids);
+    showToast(t('toastRemindersCleared'));
+  }, [matchReminders, showToast, supabaseMatches, t]);
 
   // Check active match reminders every 8 seconds and whenever live matches update
   useEffect(() => {
@@ -563,9 +739,9 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [matchReminders, ktffLive, pushMatchAlert]);
 
-  // Live Supabase CMS (albums & news) loader
-  const refreshSupabaseCms = useCallback(async () => {
-    setCmsLoading(true);
+  // Live Supabase CMS (albums & news) background revalidation + SWR cache sync
+  const refreshSupabaseCms = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setCmsLoading(true);
     try {
       const [fetchedAlbums, fetchedNews] = await Promise.all([
         fetchAlbumsFromSupabase(),
@@ -573,6 +749,8 @@ export default function App() {
       ]);
       setCmsAlbums(fetchedAlbums);
       setCmsNews(fetchedNews);
+      writeCachedAlbums(fetchedAlbums);
+      writeCachedNews(fetchedNews);
       setPhotosByAlbum({});
     } catch (err) {
       console.error('[Supabase CMS] Veri yükleme hatası:', err);
@@ -582,27 +760,35 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void refreshSupabaseCms();
+    void refreshSupabaseCms(false);
   }, [refreshSupabaseCms]);
 
-  // Initialize OneSignal Web Push SDK on page load
+  // Defer OneSignal Web Push SDK initialization by 2 seconds after first paint
+  // so initial render stays instant (~0.2s)
   useEffect(() => {
-    void initOneSignal();
+    const timer = window.setTimeout(() => {
+      void initOneSignal();
+    }, 2000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const fetchKtffLive = useCallback(async () => {
-    setKtffLiveLoading(true);
+    const hasCached = (readCachedMatches()?.length || 0) > 0;
+    if (!hasCached) setKtffLiveLoading(true);
     try {
       const rows = await fetchMatchesFromSupabase();
       setSupabaseMatches(rows);
       setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
+      writeCachedMatches(rows);
     } catch (err) {
-      setKtffLiveError(
-        err instanceof Error
-          ? err.message
-          : 'Supabase canlı maç verileri yüklenemedi.'
-      );
+      if (!hasCached) {
+        setKtffLiveError(
+          err instanceof Error
+            ? err.message
+            : 'Supabase canlı maç verileri yüklenemedi.'
+        );
+      }
     } finally {
       setKtffLiveLoading(false);
     }
@@ -612,7 +798,11 @@ export default function App() {
     void fetchKtffLive();
 
     const unsubscribe = subscribeToMatchesRealtime((payload) => {
-      setSupabaseMatches((prev) => applyRealtimeMatchChange(prev, payload));
+      setSupabaseMatches((prev) => {
+        const next = applyRealtimeMatchChange(prev, payload);
+        writeCachedMatches(next);
+        return next;
+      });
       setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
     });
@@ -945,6 +1135,8 @@ export default function App() {
         liveData={ktffLive}
         loading={ktffLiveLoading}
         reminders={matchReminders}
+        allMatchNotificationsEnabled={allMatchNotificationsEnabled}
+        onToggleAllMatchNotifications={handleToggleAllMatchNotifications}
         onToggleReminder={handleToggleMatchReminder}
         onRemoveReminder={handleRemoveMatchReminder}
         onClearAllReminders={handleClearAllMatchReminders}
@@ -960,6 +1152,10 @@ export default function App() {
         cartCount={cartItems.length}
         onOpenCart={() => setCartOpen(true)}
         contactSettings={state.contactSettings}
+        allMatchNotificationsEnabled={allMatchNotificationsEnabled}
+        activeReminderCount={matchReminders.length}
+        totalTrackableMatchesCount={trackableMatches.length}
+        onToggleAllMatchNotifications={handleToggleAllMatchNotifications}
       />
 
       {activeView !== 'studio' && (
@@ -996,6 +1192,7 @@ export default function App() {
           <NewsPage
             news={cmsNews}
             albums={cmsAlbums}
+            loading={cmsLoading}
             selectedSlug={selectedNewsSlug}
             onSelectArticle={handleOpenNewsArticle}
             onShareArticle={(article) => setShareNewsArticle(article)}
@@ -1048,6 +1245,7 @@ export default function App() {
                         slot={heroTopAd}
                         contactSettings={state.contactSettings}
                         desktopWide
+                        priority
                       />
                     </div>
                   </div>
@@ -1096,6 +1294,7 @@ export default function App() {
                 {/* Ana Sayfa Paylaşılabilir Spor Haberleri */}
                 <NewsSection
                   news={cmsNews}
+                  loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
                   onShareArticle={(article) => setShareNewsArticle(article)}
                   onOpenAllNews={() => handleNavigateView('news')}
@@ -1320,9 +1519,19 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed top-20 right-4 sm:right-6 z-50 px-4 py-3 rounded-xl border border-red-500/60 bg-white/95 dark:bg-[#121214]/95 text-xs sm:text-sm font-semibold text-zinc-950 dark:text-white shadow-2xl"
+          aria-live="polite"
+          className="fixed bottom-5 sm:bottom-auto sm:top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border border-zinc-300/80 dark:border-zinc-700/80 bg-zinc-950/95 dark:bg-zinc-900/95 backdrop-blur-md text-xs sm:text-sm font-semibold text-white shadow-2xl pointer-events-none flex items-center gap-2"
         >
-          {toastMsg}
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              toastMsg.includes('açıldı')
+                ? 'bg-emerald-400'
+                : toastMsg.includes('reddedildi')
+                  ? 'bg-amber-400'
+                  : 'bg-rose-400'
+            }`}
+          />
+          <span className="truncate">{toastMsg}</span>
         </div>
       )}
 

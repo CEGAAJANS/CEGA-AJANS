@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { CartItem, ContactSettings } from '../types';
 import { ProtectedPhoto } from './ProtectedPhoto';
+import { useLanguage } from '../lib/i18n';
 
 const MessengerLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -34,6 +35,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onRemoveItem,
   onClearCart,
 }) => {
+  const { t } = useLanguage();
   const [customerName, setCustomerName] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [copiedList, setCopiedList] = useState(false);
@@ -94,12 +96,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         <div className="px-6 py-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-accent" />
-            <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">Sepetim</h2>
+            <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+              {t('navMyCart')}
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Sepeti kapat"
+            aria-label={t('close')}
             className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -112,10 +116,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="py-12 text-center space-y-5">
               <ShoppingBag className="w-10 h-10 text-zinc-300 dark:text-zinc-700 mx-auto" />
               <div>
-                <p className="text-base font-semibold text-zinc-950 dark:text-white">Sepetiniz şu an boş</p>
+                <p className="text-base font-semibold text-zinc-950 dark:text-white">
+                  {t('cartEmptyTitle')}
+                </p>
                 <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                  Beğendiğiniz fotoğrafların altındaki <strong className="text-zinc-950 dark:text-white">Sepete Ekle</strong>{' '}
-                  butonuyla kareleri seçebilir veya doğrudan bizimle iletişime geçebilirsiniz.
+                  {t('cartEmptyDescPrefix')}{' '}
+                  <strong className="text-zinc-950 dark:text-white">{t('addToCart')}</strong>{' '}
+                  {t('cartEmptyDescSuffix')}
                 </p>
               </div>
 
@@ -127,7 +134,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" strokeWidth={2.2} />
-                  <span>WhatsApp ile İletişime Geç</span>
+                  <span>{t('contactWhatsApp')}</span>
                 </a>
                 <a
                   href={instagramUrl}
@@ -152,13 +159,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
-                <span className="tabular-nums">{items.length} seçili öğe</span>
+                <span className="tabular-nums">
+                  {items.length} {t('selectedItems')}
+                </span>
                 <button
                   type="button"
                   onClick={onClearCart}
                   className="text-zinc-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                 >
-                  Sepeti Temizle
+                  {t('clearCart')}
                 </button>
               </div>
 
@@ -202,7 +211,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="pt-6 mt-6 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
                 <div>
                   <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                    Filigransız Teslimat İçin İletişime Geçin
+                    {t('contactForDelivery')}
                   </h3>
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                     {contactSettings.contactNote}

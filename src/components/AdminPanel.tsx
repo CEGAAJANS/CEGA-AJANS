@@ -701,6 +701,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <img
               src="/assets/cegaajans-logo.png"
               alt="CegaAjans Photography"
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
               className="h-14 w-auto object-contain mb-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)] dark:drop-shadow-none"
             />
             <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
@@ -1330,6 +1333,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             src={alb.coverUrl}
                             alt={alb.title}
                             loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                         ) : (
@@ -1563,6 +1567,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <img
                     src={newsCoverUrl}
                     alt="Kapak önizleme"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -1634,6 +1640,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           src={article.coverUrl}
                           alt={article.title}
                           loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       ) : (

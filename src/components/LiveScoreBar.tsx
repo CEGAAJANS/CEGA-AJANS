@@ -14,11 +14,14 @@ import {
 } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
 import { requestNotificationPermissionNow } from '../lib/oneSignal';
+import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
 interface LiveScoreBarProps {
   liveData: KtffLivePayload | null;
   loading: boolean;
   reminders: MatchReminder[];
+  allMatchNotificationsEnabled?: boolean;
+  onToggleAllMatchNotifications?: () => void;
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onRemoveReminder?: (matchId: string) => void;
   onClearAllReminders?: () => void;
@@ -32,6 +35,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   liveData,
   loading,
   reminders,
+  allMatchNotificationsEnabled = false,
+  onToggleAllMatchNotifications,
   onToggleReminder,
   onRemoveReminder,
   onClearAllReminders,
@@ -40,6 +45,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   onSelectMatch,
   onOpenKtffPage,
 }) => {
+  const { lang, t } = useLanguage();
   const [reminderMenuOpen, setReminderMenuOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [seenReminderIds, setSeenReminderIds] = useState<string[]>(() => {
@@ -343,22 +349,22 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       className={`${
         isMobile
           ? 'fixed left-3 right-3 top-14 z-50'
-          : 'absolute right-0 top-full mt-2 z-50 w-88'
+          : 'absolute right-0 top-full mt-2 z-50 w-90'
       } rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] shadow-2xl overflow-hidden`}
     >
       <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 bg-zinc-50 dark:bg-[#0A0A0C]">
         <div>
           <p className="text-xs font-bold text-zinc-950 dark:text-white">
-            Canlı Skor &amp; Maç Bildirimleri
+            {t('liveNotifModalTitle')}
           </p>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Maç başlangıcı, gol ve skor değişimlerinde sesli + görsel bildirim
+            {t('liveNotifModalSubtitle')}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setReminderMenuOpen(false)}
-          aria-label="Kapat"
+          aria-label={t('close')}
           className="p-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
@@ -368,7 +374,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       {onTestNotification && (
         <div className="px-4 py-2.5 bg-red-500/10 border-b border-red-500/25 flex items-center justify-between gap-2">
           <span className="text-[11px] text-red-700 dark:text-red-200 font-medium">
-            Sesli ve görsel bildirim sistemini test edin
+            {t('testNotifDesc')}
           </span>
           <button
             type="button"
@@ -379,7 +385,73 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold hover:bg-red-500 transition-colors shrink-0 cursor-pointer"
           >
             <Volume2 className="w-3.5 h-3.5" />
-            <span>Test Bildirimi Gönder</span>
+            <span>{t('sendTestNotif')}</span>
+          </button>
+        </div>
+      )}
+
+      {onToggleAllMatchNotifications && (
+        <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/90 dark:bg-[#0D0D11]">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allMatchNotificationsEnabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleAllMatchNotifications();
+            }}
+            className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+              allMatchNotificationsEnabled
+                ? 'border-emerald-500/60 bg-emerald-500/12 dark:bg-emerald-500/15'
+                : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141418] hover:border-red-500/50'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                  allMatchNotificationsEnabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-red-500/15 text-red-600 dark:text-red-400'
+                }`}
+              >
+                {allMatchNotificationsEnabled ? (
+                  <BellRing className="w-3.5 h-3.5" />
+                ) : (
+                  <Bell className="w-3.5 h-3.5" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p
+                  className={`text-xs font-bold truncate ${
+                    allMatchNotificationsEnabled
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-zinc-900 dark:text-white'
+                  }`}
+                >
+                  {allMatchNotificationsEnabled
+                    ? t('settingsAllNotifToggleOn')
+                    : t('settingsAllNotifToggleOff')}
+                </p>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {t('allMatchesNotifBannerDesc')}
+                </p>
+              </div>
+            </div>
+
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors duration-150 ${
+                allMatchNotificationsEnabled
+                  ? 'bg-emerald-600'
+                  : 'bg-zinc-300 dark:bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                  allMatchNotificationsEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
           </button>
         </div>
       )}
@@ -388,7 +460,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
         <div className="px-4 py-2.5 bg-zinc-100 dark:bg-zinc-900/90 border-b border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-              Aktif Hatırlatıcılar ({activeReminders.length})
+              {t('activeReminders')} ({activeReminders.length})
             </span>
             {onClearAllReminders && (
               <button
@@ -399,7 +471,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                 }}
                 className="text-[11px] font-bold text-red-600 dark:text-red-400 hover:text-red-500 dark:hover:text-red-300 cursor-pointer"
               >
-                Tümünü Temizle
+                {t('clearAll')}
               </button>
             )}
           </div>
@@ -418,7 +490,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                     onClick={() => onRemoveReminder(rem.matchId)}
                     className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 hover:bg-red-500/25 shrink-0 cursor-pointer"
                   >
-                    Kaldır
+                    {t('remove')}
                   </button>
                 )}
               </div>
@@ -430,7 +502,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       <div className="max-h-72 overflow-y-auto divide-y divide-zinc-200 dark:divide-zinc-800/70">
         {reminderCandidates.length === 0 ? (
           <div className="p-5 text-center text-xs text-zinc-500 dark:text-zinc-400">
-            Şu an listelenecek karşılaşma bulunmuyor.
+            {t('noMatchesListed')}
           </div>
         ) : (
           reminderCandidates.slice(0, 10).map((m) => {
@@ -451,11 +523,11 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                   <p className="text-[11px] font-medium text-red-600 dark:text-red-400 truncate">
                     {m.leagueName} ·{' '}
                     {m.isHalfTime
-                      ? 'DEVRE ARASI'
+                      ? t('halfTime').toUpperCase()
                       : m.isLive
-                        ? `CANLI (${m.minute || 'Oynanıyor'})`
+                        ? `${t('liveBadge')} (${m.minute || t('playing')})`
                         : m.isPlayed
-                          ? `MS (${m.scoreText})`
+                          ? `${t('fullTimeShort')} (${m.scoreText})`
                           : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${m.time}`}
                   </p>
                   <p className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">
@@ -469,13 +541,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                     e.stopPropagation();
                     onToggleReminder(m, 15);
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
                     active
                       ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                       : 'bg-red-600 text-white hover:bg-red-500'
                   }`}
                 >
-                  {active ? '✓ Hatırlatıcı Açık' : 'Hatırlat'}
+                  {active ? t('reminding') : t('remind')}
                 </button>
               </div>
             );
@@ -501,10 +573,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                 liveMatches.length > 0 ? 'animate-pulse' : ''
               }`}
             />
-            <span>Canlı Skor Takip</span>
+            <span>{t('liveScoreTracker')}</span>
             {liveMatches.length > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] font-extrabold">
-                {liveMatches.length} CANLI
+                {liveMatches.length} {t('liveBadge')}
               </span>
             )}
           </button>
@@ -514,7 +586,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
               <button
                 type="button"
                 onClick={handleToggleReminderMenu}
-                aria-label="Maç hatırlatıcıları"
+                aria-label={t('reminders')}
                 className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                   activeReminders.length > 0
                     ? 'border-red-500/60 bg-red-500/15 text-red-600 dark:text-red-400'
@@ -546,7 +618,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
             <button
               type="button"
               onClick={onRefresh}
-              aria-label="Skorları yenile"
+              aria-label={t('refresh')}
               className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121216] flex items-center justify-center text-zinc-700 dark:text-zinc-300 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -557,7 +629,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
               onClick={() => onOpenKtffPage()}
               className="h-8 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121216] text-[11px] font-bold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>Ligler</span>
+              <span>{t('leagues')}</span>
               <ChevronRight className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
             </button>
           </div>
@@ -576,7 +648,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                 onClick={() => onOpenKtffPage()}
                 className="w-full py-4 px-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] text-xs font-medium text-zinc-600 dark:text-zinc-300 text-center"
               >
-                Güncel maç programı ve puan durumu için dokunun.
+                {t('mobileEmptyScoresHint')}
               </button>
             </div>
           ) : (
@@ -654,12 +726,12 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                         match.shortDate ||
                         (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
                       const statusText = match.isHalfTime
-                        ? 'DEVRE ARASI'
+                        ? t('halfTime').toUpperCase()
                         : match.isLive
-                          ? match.minute || 'CANLI'
+                          ? match.minute || t('liveBadge')
                           : match.isPlayed
-                            ? 'MS'
-                            : match.status || 'PROGRAMDA';
+                            ? t('fullTimeShort')
+                            : translateMatchStatus(match.status, lang).toUpperCase();
 
                       return (
                         <div
@@ -771,7 +843,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                           <div className="mt-2.5 pt-2 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between gap-2 text-[11px]">
                             <span className="text-zinc-500 dark:text-zinc-400 truncate">
                               {match.dateLabel ? `${match.dateLabel.split(',')[0]} · ` : ''}
-                              Detaylar için dokunun
+                              {t('tapForDetails')}
                             </span>
                             {!match.isPlayed ? (
                               <button
@@ -780,10 +852,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                                   e.stopPropagation();
                                   onToggleReminder(match, 15);
                                 }}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold shrink-0 cursor-pointer ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold shrink-0 active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
                                   hasReminder
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-red-600 text-white'
+                                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                                    : 'bg-red-600 text-white hover:bg-red-500'
                                 }`}
                               >
                                 {hasReminder ? (
@@ -795,7 +867,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                                           : ''
                                       }`}
                                     />
-                                    <span>✓ Hatırlatıcı Açık</span>
+                                    <span>{t('reminding')}</span>
                                   </>
                                 ) : (
                                   <>
@@ -806,13 +878,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                                           : ''
                                       }`}
                                     />
-                                    <span>{match.isLive ? 'Bildirim Al' : 'Hatırlat'}</span>
+                                    <span>{t('remind')}</span>
                                   </>
                                 )}
                               </button>
                             ) : (
                               <span className="font-semibold text-red-600 dark:text-red-400 inline-flex items-center gap-0.5 shrink-0">
-                                <span>Maç Merkezi</span>
+                                <span>{t('matchCenter')}</span>
                                 <ChevronRight className="w-3.5 h-3.5" />
                               </span>
                             )}
@@ -842,10 +914,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                 liveMatches.length > 0 ? 'animate-pulse' : ''
               }`}
             />
-            <span>Canlı Skor Takip</span>
+            <span>{t('liveScoreTracker')}</span>
             {liveMatches.length > 0 && (
               <span className="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] font-bold">
-                {liveMatches.length} CANLI
+                {liveMatches.length} {t('liveBadge')}
               </span>
             )}
           </button>
@@ -854,11 +926,11 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
           <div className="ticker-viewport flex-1 min-w-0 overflow-hidden relative [mask-image:linear-gradient(to_right,transparent,black_28px,black_calc(100%-28px),transparent)]">
             {loading && baseItems.length === 0 ? (
               <div className="flex items-center gap-4 text-zinc-500 whitespace-nowrap">
-                <span>Canlı skor ve maç verileri yükleniyor...</span>
+                <span>{t('loadingScores')}</span>
               </div>
             ) : baseItems.length === 0 ? (
               <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-                <span>Güncel maç programı ve skorlar için lig merkezini açın.</span>
+                <span>{t('openLeagueCenterHint')}</span>
               </div>
             ) : (
               <div
@@ -890,10 +962,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                             }`}
                           >
                             {match.isHalfTime
-                              ? 'İY'
+                              ? t('halfTimeShort')
                               : match.isLive
-                                ? match.minute || 'CANLI'
-                                : 'MS'}
+                                ? match.minute || t('liveBadge')
+                                : t('fullTimeShort')}
                           </span>
                         ) : (
                           <span className="inline-flex flex-col items-center leading-tight px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800/90 border border-zinc-300/70 dark:border-zinc-700/80">
@@ -987,7 +1059,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                     }`}
                   />
                 )}
-                <span className="hidden md:inline">Hatırlatıcı Ekle</span>
+                <span className="hidden md:inline">{t('addReminder')}</span>
                 {unseenReminderCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white font-mono text-[10px] font-bold">
                     {unseenReminderCount}
@@ -1001,8 +1073,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
             <button
               type="button"
               onClick={onRefresh}
-              aria-label="Skorları yenile"
-              title="Verileri yenile"
+              aria-label={t('refresh')}
+              title={t('refresh')}
               className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-500 transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -1012,7 +1084,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
               onClick={() => onOpenKtffPage()}
               className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:text-red-600 dark:hover:text-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>Puan Durumu</span>
+              <span>{t('standings')}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>

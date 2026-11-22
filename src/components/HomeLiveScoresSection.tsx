@@ -11,6 +11,7 @@ import type { KtffLeagueOption, KtffLivePayload, KtffMatchItem } from '../types'
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
+import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
 interface HomeLiveScoresSectionProps {
   liveData: KtffLivePayload | null;
@@ -37,6 +38,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   onSelectMatch,
   onOpenKtffPage,
 }) => {
+  const { t } = useLanguage();
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
   const [onlyReminders, setOnlyReminders] = useState(false);
   const [mobileDensity, setMobileDensity] = useState<MobileCardDensity>(() => {
@@ -124,10 +126,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-red-600 dark:text-red-500">
               <Trophy className="w-4 h-4 shrink-0 text-red-600 dark:text-red-500" />
-              <span>Canlı Skor Merkezi</span>
+              <span>{t('liveScoreCenter')}</span>
             </div>
             <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-              Canlı Skorlar ve Tüm Lig Maçları
+              {t('liveScoresAndAllMatches')}
             </h2>
           </div>
 
@@ -156,7 +158,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                 />
               )}
               <span>
-                Hatırlatıcılar
+                {t('reminders')}
                 {totalReminderCount > 0 ? ` · ${totalReminderCount}` : ''}
               </span>
             </button>
@@ -167,7 +169,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Yenile</span>
+              <span>{t('refresh')}</span>
             </button>
 
             <button
@@ -177,7 +179,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               }
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
             >
-              <span>Puan Durumu &amp; Ligler</span>
+              <span>{t('standingsAndLeagues')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -195,7 +197,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
-              <span>Tümü</span>
+              <span>{t('all')}</span>
               {totalAllMatchesCount > 0 && (
                 <span
                   className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
@@ -374,21 +376,46 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
             )}
 
             {loading && visibleLive.length === 0 && combinedNonLive.length === 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {[1, 2, 3].map((n) => (
+              <div
+                aria-label="Maçlar yükleniyor"
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
                   <div
                     key={n}
-                    className="h-28 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] animate-pulse"
-                  />
+                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-4 animate-pulse space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-3.5 w-28 rounded bg-zinc-200 dark:bg-zinc-800" />
+                      <div className="h-5 w-16 rounded-md bg-zinc-200 dark:bg-zinc-800" />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex-1 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+                          <div className="h-3.5 w-32 rounded bg-zinc-200 dark:bg-zinc-800" />
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+                          <div className="h-3.5 w-28 rounded bg-zinc-200 dark:bg-zinc-800" />
+                        </div>
+                      </div>
+                      <div className="w-14 h-12 rounded-lg bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+                    </div>
+                    <div className="pt-2.5 border-t border-zinc-100 dark:border-zinc-800/70 flex items-center justify-between gap-2">
+                      <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
+                      <div className="h-7 w-20 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+                    </div>
+                  </div>
                 ))}
               </div>
             ) : !loading && visibleLive.length === 0 && combinedNonLive.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] px-6 py-10 text-center max-w-xl mx-auto">
                 <p className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  Şu an listelenecek maç bulunmuyor.
+                  {t('noMatchesListed')}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Veritabanına yeni karşılaşma eklendiğinde burada anlık olarak görünecektir.
+                  {t('noMatchesSubtext')}
                 </p>
               </div>
             ) : null}
@@ -414,6 +441,7 @@ const MatchCard: React.FC<{
   onToggleReminder,
   onSelectMatch,
 }) => {
+  const { lang, t } = useLanguage();
   const shortDate =
     match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
   const fullShortDate = match.dateLabel ? match.dateLabel.split(',')[0].trim() : shortDate;
@@ -516,12 +544,12 @@ const MatchCard: React.FC<{
               }`}
             >
               {match.isHalfTime
-                ? 'DEVRE ARASI'
+                ? t('halfTime').toUpperCase()
                 : match.isLive
-                  ? `CANLI · ${match.minute || 'Oynanıyor'}`
+                  ? `${t('liveBadge')} · ${match.minute || t('playing')}`
                   : match.isPlayed
-                    ? 'MS'
-                    : match.status || 'Programda'}
+                    ? t('fullTimeShort')
+                    : translateMatchStatus(match.status, lang)}
             </span>
 
             {mobileDensity === 'mini' && !match.isPlayed && (
@@ -532,7 +560,7 @@ const MatchCard: React.FC<{
                   e.stopPropagation();
                   onToggleReminder(match, 15);
                 }}
-                className={`md:hidden inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors cursor-pointer ${
+                className={`md:hidden inline-flex items-center justify-center w-7 h-7 rounded-md active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
                   hasReminder
                     ? 'bg-emerald-600 text-white'
                     : 'bg-red-600/15 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white'
@@ -730,7 +758,8 @@ const MatchCard: React.FC<{
         }`}
       >
         <span className="text-zinc-500 dark:text-zinc-300/80 truncate">
-          {fullShortDate ? `${fullShortDate} · ` : ''}Detaylar için dokunun
+          {fullShortDate ? `${fullShortDate} · ` : ''}
+          {t('tapForDetails')}
         </span>
         {!match.isPlayed ? (
           <button
@@ -740,7 +769,7 @@ const MatchCard: React.FC<{
               e.stopPropagation();
               onToggleReminder(match, 15);
             }}
-            className={`inline-flex items-center gap-1 rounded-lg font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-lg font-bold active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer whitespace-nowrap shrink-0 ${
               mobileDensity === 'compact'
                 ? 'px-2.5 py-1 text-[10px] md:px-3 md:text-[11px]'
                 : 'px-3 py-1'
@@ -755,19 +784,21 @@ const MatchCard: React.FC<{
                 <BellRing
                   className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
                 />
-                <span>✓ Hatırlatıcı Açık</span>
+                <span>{t('reminding')}</span>
               </>
             ) : (
               <>
                 <Bell
                   className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
                 />
-                <span>{match.isLive ? 'Bildirim Al' : 'Hatırlat'}</span>
+                <span>{t('remind')}</span>
               </>
             )}
           </button>
         ) : (
-          <span className="text-zinc-500 dark:text-zinc-300 font-semibold shrink-0">Maç Sonucu</span>
+          <span className="text-zinc-500 dark:text-zinc-300 font-semibold shrink-0">
+            {t('fullTime')}
+          </span>
         )}
       </div>
     </div>

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { Album, LicenseType, PhotoItem } from '../types';
 import { ProtectedPhoto, warmProtectedPhotoPreview } from './ProtectedPhoto';
+import { useLanguage } from '../lib/i18n';
 
 interface LightboxModalProps {
   photo: PhotoItem | null;
@@ -29,6 +30,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   onNavigate,
   onAddToCart,
 }) => {
+  const { t } = useLanguage();
   const touchStartX = useRef<number | null>(null);
 
   const currentIdx = photo ? allPhotos.findIndex((p) => p.id === photo.id) : -1;
@@ -333,7 +335,9 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
               className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-all active:scale-[0.99] shadow-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <ShoppingBag className="w-4 h-4" strokeWidth={2.2} />
-              <span>Sepete Ekle · {numLabel}</span>
+              <span>
+                {t('addToCart')} · {numLabel}
+              </span>
             </button>
           </div>
         </div>

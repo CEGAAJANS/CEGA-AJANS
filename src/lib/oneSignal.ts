@@ -13,7 +13,9 @@ interface OneSignalLike {
   };
   User?: {
     addTag?: (key: string, value: string) => void | Promise<void>;
+    addTags?: (tags: Record<string, string>) => void | Promise<void>;
     removeTag?: (key: string) => void | Promise<void>;
+    removeTags?: (keys: string[]) => void | Promise<void>;
     PushSubscription?: {
       optedIn?: boolean;
       optIn?: () => Promise<void>;
@@ -67,6 +69,27 @@ function getActiveOneSignalSdk(): OneSignalLike | null {
   return OneSignal as unknown as OneSignalLike;
 }
 
+const ONESIGNAL_SDK_URL = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+let sdkScriptInjected = false;
+
+function ensureOneSignalScriptInjected(): void {
+  if (typeof document === 'undefined' || sdkScriptInjected) return;
+  if (document.querySelector(`script[src="${ONESIGNAL_SDK_URL}"]`)) {
+    sdkScriptInjected = true;
+    return;
+  }
+  const win = window as unknown as {
+    OneSignalDeferred?: Array<(os: OneSignalLike) => void | Promise<void>>;
+  };
+  win.OneSignalDeferred = win.OneSignalDeferred || [];
+  const script = document.createElement('script');
+  script.src = ONESIGNAL_SDK_URL;
+  script.async = true;
+  script.defer = true;
+  document.head.appendChild(script);
+  sdkScriptInjected = true;
+}
+
 export async function initOneSignal(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if (isInitialized || window.__cegaOneSignalReady) {
@@ -75,9 +98,10 @@ export async function initOneSignal(): Promise<boolean> {
   }
   if (initPromise) return initPromise;
 
+  ensureOneSignalScriptInjected();
+
   initPromise = withTimeout(
     (async () => {
-      // If index.html already queued OneSignalDeferred, wait briefly for it to complete
       const deferredQueue = (
         window as unknown as {
           OneSignalDeferred?: Array<(os: OneSignalLike) => void | Promise<void>>;
@@ -305,3 +329,107 @@ export async function unsubscribeFromMatchPush(matchId: string): Promise<void> {
     }
   }
 }
+
+export async function subscribeToAllMatchesPush(matchIds: string[]): Promise<{
+  ok: boolean;
+  permissionGranted: boolean;
+  permission: NotificationPermission | 'unsupported';
+  oneSignalTagged: boolean;
+}> {
+  if (typeof window === 'undefined') {
+    return {
+      ok: false,
+      permissionGranted: false,
+      permission: 'unsupported',
+      oneSignalTagged: false,
+    };
+  }
+
+  const permResult = await requestNotificationPermissionNow();
+  let oneSignalTagged = false;
+
+  try {
+    const ready = await initOneSignal();
+    const sdk = getActiveOneSignalSdk();
+
+    if (ready && sdk?.User && permResult.granted) {
+      const uniqueIds = Array.from(new Set(matchIds.filter(Boolean)));
+      const tagMap: Record<string, string> = { all_matches: 'true' };
+      for (const id of uniqueIds) {
+        tagMap[`match_${id}`] = 'true';
+      }
+
+      if (sdk.User.addTag) {
+        await withTimeout(
+          Promise.resolve(sdk.User.addTag('all_matches', 'true')),
+          2500,
+          undefined
+        );
+      }
+
+      if (sdk.User.addTags) {
+        await withTimeout(Promise.resolve(sdk.User.addTags(tagMap)), 3500, undefined);
+        oneSignalTagged = true;
+      } else if (sdk.User.addTag) {
+        const addTagFn = sdk.User.addTag;
+        await withTimeout(
+          Promise.allSettled(
+            uniqueIds.map((id) => Promise.resolve(addTagFn(`match_${id}`, 'true')))
+          ),
+          3500,
+          undefined
+        );
+        oneSignalTagged = true;
+      }
+    }
+  } catch (err) {
+    console.warn('[OneSignal] Tüm maç bildirim etiketleri eklenemedi:', err);
+  }
+
+  return {
+    ok: permResult.granted || oneSignalTagged,
+    permissionGranted: permResult.granted,
+    permission: permResult.permission,
+    oneSignalTagged,
+  };
+}
+
+export async function unsubscribeFromAllMatchesPush(matchIds: string[]): Promise<void> {
+  if (typeof window === 'undefined') return;
+
+  try {
+    const ready = await initOneSignal();
+    const sdk = getActiveOneSignalSdk();
+    if (!ready || !sdk?.User) return;
+
+    const uniqueIds = Array.from(new Set(matchIds.filter(Boolean)));
+    const keys = ['all_matches', ...uniqueIds.map((id) => `match_${id}`)];
+
+    if (sdk.User.removeTag) {
+      await withTimeout(Promise.resolve(sdk.User.removeTag('all_matches')), 2500, undefined);
+    }
+
+    if (sdk.User.removeTags) {
+      await withTimeout(Promise.resolve(sdk.User.removeTags(keys)), 3500, undefined);
+    } else if (sdk.User.removeTag) {
+      const removeTagFn = sdk.User.removeTag;
+      await withTimeout(
+        Promise.allSettled(
+          uniqueIds.map((id) => Promise.resolve(removeTagFn(`match_${id}`)))
+        ),
+        3500,
+        undefined
+      );
+    } else if (sdk.User.addTag) {
+      const addTagFn = sdk.User.addTag;
+      await withTimeout(
+        Promise.allSettled(keys.map((key) => Promise.resolve(addTagFn(key, 'false')))),
+        3500,
+        undefined
+      );
+    }
+  } catch (err) {
+    console.warn('[OneSignal] Tüm maç bildirim etiketleri kaldırılamadı:', err);
+  }
+}
+
