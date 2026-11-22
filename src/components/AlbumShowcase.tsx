@@ -501,8 +501,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               const firstPhoto = photos.find((p) => p.albumId === album.id);
               const coverSrc = album.coverUrl || firstPhoto?.thumbnailUrl || firstPhoto?.previewUrl || '';
               const isPreWatermarked = Boolean(album.isSupabase || (firstPhoto && !firstPhoto.isSeedAsset));
-              const resolvedHomeLogo = album.homeLogo || findKtffTeamLogo(album.homeTeam);
-              const resolvedAwayLogo = album.awayLogo || findKtffTeamLogo(album.awayTeam);
+              const resolvedHomeLogo = findKtffTeamLogo(album.homeTeam) || album.homeLogo;
+              const resolvedAwayLogo = findKtffTeamLogo(album.awayTeam) || album.awayLogo;
               const hasTeams = Boolean(album.homeTeam || album.awayTeam);
               const scoreLabel =
                 album.homeScore !== undefined && album.awayScore !== undefined

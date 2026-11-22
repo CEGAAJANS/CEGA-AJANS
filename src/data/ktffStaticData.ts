@@ -38,6 +38,8 @@ function normalizeTeamKey(raw: string): string {
     .replace(/I/g, 'i')
     .toLowerCase()
     .replace(/ı/g, 'i')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/ğ/g, 'g')
     .replace(/ü/g, 'u')
     .replace(/ş/g, 's')
@@ -51,19 +53,41 @@ function normalizeTeamKey(raw: string): string {
     .trim();
 }
 
-const EXACT_LOGO_BY_NAME: Record<string, string> = Object.entries(SNAPSHOT.teamLogos || {}).reduce(
+const ALAYKOY_LOGO_URL = '/alaykoy-logo.jpg';
+
+const CUSTOM_TEAM_LOGOS: Record<string, string> = {
+  Alayköy: ALAYKOY_LOGO_URL,
+  'Alayköy Gençlik SK': ALAYKOY_LOGO_URL,
+  'Alayköy Gençlik Spor Kulübü': ALAYKOY_LOGO_URL,
+  'Alayköy GSK': ALAYKOY_LOGO_URL,
+  'Alayköy SK': ALAYKOY_LOGO_URL,
+};
+
+export const TEAM_LOGOS: Record<string, string> = {
+  ...(SNAPSHOT.teamLogos || {}),
+  ...CUSTOM_TEAM_LOGOS,
+};
+
+const EXACT_LOGO_BY_NAME: Record<string, string> = Object.entries(TEAM_LOGOS).reduce(
   (acc, [name, url]) => {
+    acc[name.toLocaleLowerCase('tr-TR').trim()] = url;
     acc[name.toLowerCase().trim()] = url;
     return acc;
   },
   {} as Record<string, string>
 );
 
-const NORMALIZED_LOGO_ENTRIES: Array<[string, string]> = Object.entries(
-  SNAPSHOT.teamLogos || {}
-).map(([name, url]) => [normalizeTeamKey(name), url]);
+const CUSTOM_NORMALIZED_ENTRIES: Array<[string, string]> = Object.entries(CUSTOM_TEAM_LOGOS).map(
+  ([name, url]) => [normalizeTeamKey(name), url]
+);
+
+const NORMALIZED_LOGO_ENTRIES: Array<[string, string]> = Object.entries(TEAM_LOGOS).map(
+  ([name, url]) => [normalizeTeamKey(name), url]
+);
 
 const ALIAS_LOGO_MAP: Record<string, string> = {
+  alaykoy: ALAYKOY_LOGO_URL,
+  'alaykoy genclik': ALAYKOY_LOGO_URL,
   lapta: '/assets/teams/lapta-turk-birligi-sk.webp',
   gecitkale: '/assets/teams/gecitkale-gsk.webp',
   dumlupinar: '/assets/teams/dumlupinar-tsk.webp',
@@ -99,8 +123,8 @@ function buildFallbackCrestSvg(teamName: string): string {
   const words = clean.split(/\s+/).filter(Boolean);
   const initials =
     words.length >= 2
-      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-      : clean.slice(0, 2).toUpperCase();
+      ? `${words[0][0]}${words[1][0]}`.toLocaleUpperCase('tr-TR')
+      : clean.slice(0, 2).toLocaleUpperCase('tr-TR');
   let hash = 0;
   for (let i = 0; i < clean.length; i += 1) {
     hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
@@ -110,8 +134,27 @@ function buildFallbackCrestSvg(teamName: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+export function findCustomTeamLogo(teamName?: string): string | undefined {
+  if (!teamName) return undefined;
+  const key = normalizeTeamKey(teamName);
+  if (!key) return undefined;
+  for (const [normName, url] of CUSTOM_NORMALIZED_ENTRIES) {
+    if (normName && (normName === key || (normName.length >= 4 && key.includes(normName)))) {
+      return url;
+    }
+  }
+  return undefined;
+}
+
 export function findKtffTeamLogo(teamName?: string): string | undefined {
   if (!teamName) return undefined;
+
+  const customOverride = findCustomTeamLogo(teamName);
+  if (customOverride) return customOverride;
+
+  const trExact = EXACT_LOGO_BY_NAME[teamName.toLocaleLowerCase('tr-TR').trim()];
+  if (trExact) return trExact;
+
   const exact = EXACT_LOGO_BY_NAME[teamName.toLowerCase().trim()];
   if (exact) return exact;
 

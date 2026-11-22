@@ -1538,8 +1538,10 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     'away_team_logo',
     'awayTeamLogo',
   ]);
-  const homeLogo = rawHomeLogo || (homeTeam ? findKtffTeamLogo(homeTeam) : undefined);
-  const awayLogo = rawAwayLogo || (awayTeam ? findKtffTeamLogo(awayTeam) : undefined);
+  const homeLogo =
+    (homeTeam ? findKtffTeamLogo(homeTeam) : undefined) || rawHomeLogo || undefined;
+  const awayLogo =
+    (awayTeam ? findKtffTeamLogo(awayTeam) : undefined) || rawAwayLogo || undefined;
 
   const rawLeagueName = readString(row, [
     'league_name',
@@ -1851,7 +1853,7 @@ export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStand
     if (!entry) {
       entry = {
         team: name,
-        logoUrl: logoUrl || findKtffTeamLogo(name),
+        logoUrl: findKtffTeamLogo(name) || logoUrl,
         played: 0,
         won: 0,
         drawn: 0,

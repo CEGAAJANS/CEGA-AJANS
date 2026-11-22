@@ -30,6 +30,7 @@ import {
   fetchMatchByIdFromSupabase,
 } from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
+import { findKtffTeamLogo } from '../data/ktffStaticData';
 import { TeamLogo } from './TeamLogo';
 import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
@@ -118,8 +119,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
   const homeTeam = detail?.homeTeam || match.homeTeam;
   const awayTeam = detail?.awayTeam || match.awayTeam;
-  const homeLogo = detail?.homeLogo || match.homeLogo;
-  const awayLogo = detail?.awayLogo || match.awayLogo;
+  const homeLogo = findKtffTeamLogo(homeTeam) || detail?.homeLogo || match.homeLogo;
+  const awayLogo = findKtffTeamLogo(awayTeam) || detail?.awayLogo || match.awayLogo;
   const isLive = detail?.isLive ?? match.isLive;
   const isPlayed = detail?.isPlayed ?? match.isPlayed;
   const isHalfTime = Boolean(match.isHalfTime);
@@ -723,20 +724,11 @@ const MatchEventsCard: React.FC<{
       <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-100/70 dark:bg-[#0D0D11] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
         <div className="flex items-center justify-end gap-2 min-w-0">
           <span className="text-[11px] font-bold text-zinc-950 dark:text-white truncate text-right">{homeTeam}</span>
-          {homeLogo ? (
-            <img
-              src={homeLogo}
-              alt={homeTeam}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-            />
-          ) : (
-            <span className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0">
-              <Shield className="w-3 h-3 text-zinc-500" />
-            </span>
-          )}
+          <TeamLogo
+            src={homeLogo}
+            alt={homeTeam}
+            imgClassName="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+          />
         </div>
 
         <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-1.5">
@@ -744,20 +736,11 @@ const MatchEventsCard: React.FC<{
         </span>
 
         <div className="flex items-center justify-start gap-2 min-w-0">
-          {awayLogo ? (
-            <img
-              src={awayLogo}
-              alt={awayTeam}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-            />
-          ) : (
-            <span className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex items-center justify-center shrink-0">
-              <Shield className="w-3 h-3 text-zinc-500" />
-            </span>
-          )}
+          <TeamLogo
+            src={awayLogo}
+            alt={awayTeam}
+            imgClassName="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+          />
           <span className="text-[11px] font-bold text-zinc-950 dark:text-white truncate text-left">{awayTeam}</span>
         </div>
       </div>

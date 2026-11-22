@@ -4,9 +4,12 @@ import {
   Home,
   Images,
   Menu,
+  MoreVertical,
   Newspaper,
   Settings,
+  Share,
   ShoppingBag,
+  Smartphone,
   Trophy,
   X,
 } from 'lucide-react';
@@ -26,6 +29,12 @@ export type ActiveSection = 'storefront' | 'albums' | 'ktff' | 'news' | 'studio'
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+declare global {
+  interface Window {
+    __deferredPwaInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
 }
 
 interface NavbarProps {
@@ -70,10 +79,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { lang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
+    typeof window !== 'undefined' ? window.__deferredPwaInstallPrompt ?? null : null
+  );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [mobileBarDismissed, setMobileBarDismissed] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccentColor());
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadSavedThemeMode());
@@ -91,23 +104,45 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsInstalled(isStandalone);
 
     const ua = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(ua));
+    const iosDevice =
+      /iphone|ipad|ipod/.test(ua) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    setIsIOS(iosDevice);
+    setIsInAppBrowser(/instagram|fban|fbav|whatsapp|line\/|twitter|snapchat/.test(ua));
+
+    if (window.__deferredPwaInstallPrompt) {
+      setDeferredPrompt(window.__deferredPwaInstallPrompt);
+    }
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const promptEvent = e as BeforeInstallPromptEvent;
+      window.__deferredPwaInstallPrompt = promptEvent;
+      setDeferredPrompt(promptEvent);
+    };
+
+    const handleEarlyPromptReady = () => {
+      if (window.__deferredPwaInstallPrompt) {
+        setDeferredPrompt(window.__deferredPwaInstallPrompt);
+      }
     };
 
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      setShowInstallGuide(false);
+      window.__deferredPwaInstallPrompt = null;
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('cega:pwa-prompt-ready', handleEarlyPromptReady);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('cega:pwa-installed', handleAppInstalled);
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('cega:pwa-prompt-ready', handleEarlyPromptReady);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('cega:pwa-installed', handleAppInstalled);
     };
   }, []);
 
@@ -123,16 +158,23 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const handleInstallClick = async () => {
     setMobileOpen(false);
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        setIsInstalled(true);
-        setDeferredPrompt(null);
+    const activePrompt = deferredPrompt || window.__deferredPwaInstallPrompt || null;
+    if (activePrompt) {
+      try {
+        await activePrompt.prompt();
+        const { outcome } = await activePrompt.userChoice;
+        if (outcome === 'accepted') {
+          setIsInstalled(true);
+          setDeferredPrompt(null);
+          setShowInstallGuide(false);
+          window.__deferredPwaInstallPrompt = null;
+        }
+        return;
+      } catch {
+        // Fall through to guided instructions modal if native prompt fails
       }
-    } else if (isIOS) {
-      setShowIOSGuide(true);
     }
+    setShowInstallGuide(true);
   };
 
   const handleLink = (view: ActiveSection, anchor?: string) => {
@@ -142,7 +184,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-zinc-800/90 bg-white/92 dark:bg-[#050505]/92 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-3 sm:gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-2.5 sm:gap-6">
         {/* Zone 1: Official brand logo */}
         <a
           href="#top"
@@ -221,7 +263,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        {/* Zone 3: Settings Button + Primary Cart CTA */}
+        {/* Zone 3: Settings Button + Install App + Primary Cart CTA */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
@@ -234,13 +276,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="hidden sm:inline">{t('navSettings')}</span>
           </button>
 
-          {!isInstalled && deferredPrompt && (
+          {!isInstalled && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/50 hover:text-accent transition-colors cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/50 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-accent" />
+              <Download className="w-3.5 h-3.5 text-accent shrink-0" />
               <span>{t('navInstallApp')}</span>
             </button>
           )}
@@ -266,6 +308,41 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Mobile dedicated install strip (visible immediately on phones when not installed) */}
+      {!isInstalled && !mobileBarDismissed && (
+        <div className="md:hidden border-t border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-[#0D0D11]/95 px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src="/icon-192x192.png"
+              alt="CegaAjans"
+              className="w-6 h-6 rounded-md object-cover border border-zinc-300 dark:border-zinc-700 shrink-0"
+            />
+            <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 truncate">
+              {lang === 'en' ? 'CegaAjans Mobile App' : 'CegaAjans Mobil Uygulama'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-[11px] font-bold tracking-tight hover:bg-accent-hover active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap cursor-pointer shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('navInstallApp')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileBarDismissed(true)}
+              aria-label={t('close')}
+              className="p-1 rounded-md text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile drawer */}
       {mobileOpen && (
@@ -328,13 +405,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
-          {!isInstalled && (deferredPrompt || isIOS) && (
+          {!isInstalled && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="mt-1 py-2.5 px-3 rounded-xl border border-accent/40 bg-accent/10 inline-flex items-center gap-2.5 text-sm font-bold text-accent text-left cursor-pointer"
+              className="mt-1 py-2.5 px-3 rounded-xl border border-accent/40 bg-accent/10 inline-flex items-center gap-2.5 text-sm font-bold text-accent text-left active:scale-95 transition-transform touch-manipulation cursor-pointer"
             >
-              <Download className="w-4 h-4 text-accent" />
+              <Download className="w-4 h-4 text-accent shrink-0" />
               <span>{t('navInstallAppFull')}</span>
             </button>
           )}
@@ -354,24 +431,157 @@ export const Navbar: React.FC<NavbarProps> = ({
         onClose={() => setSettingsModalOpen(false)}
       />
 
-      {showIOSGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] p-6 shadow-2xl">
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-              CegaAjans&apos;ı Ana Ekrana Ekle
-            </h3>
-            <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              1. Safari alt çubuğundaki <strong>Paylaş</strong> butonuna dokunun.
-              <br />
-              2. Açılan menüden <strong>Ana Ekrana Ekle</strong> seçeneğine dokunun.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowIOSGuide(false)}
-              className="mt-4 w-full rounded-xl bg-accent py-2 text-xs font-bold text-accent-fg cursor-pointer"
-            >
-              {t('settingsDone')}
-            </button>
+      {showInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-xs p-4"
+          onClick={() => setShowInstallGuide(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] p-5 sm:p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/icon-192x192.png"
+                  alt="CegaAjans"
+                  className="w-10 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 shrink-0"
+                />
+                <div>
+                  <h3 className="text-base font-bold text-zinc-950 dark:text-white leading-tight">
+                    {lang === 'en' ? 'Install CegaAjans App' : "CegaAjans Uygulamasını Yükle"}
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    {lang === 'en'
+                      ? 'Fast access from your home screen'
+                      : 'Ana ekranınızdan tek dokunuşla hızlı erişim'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                aria-label={t('close')}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isInAppBrowser && (
+              <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                {lang === 'en'
+                  ? 'You are viewing inside an in-app browser. Open this link in Safari or Chrome from the top-right menu to install.'
+                  : 'Uygulama içi tarayıcıdasınız. Yüklemek için sağ üst menüden sayfayı Chrome veya Safari tarayıcısında açın.'}
+              </div>
+            )}
+
+            {isIOS ? (
+              <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+                  <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                    1
+                  </span>
+                  <span>
+                    {lang === 'en' ? (
+                      <>
+                        Tap the <Share className="inline w-3.5 h-3.5 text-accent mx-0.5 -mt-0.5" />{' '}
+                        <strong>Share</strong> button in Safari&apos;s bottom bar.
+                      </>
+                    ) : (
+                      <>
+                        Safari alt çubuğundaki{' '}
+                        <Share className="inline w-3.5 h-3.5 text-accent mx-0.5 -mt-0.5" />{' '}
+                        <strong>Paylaş</strong> butonuna dokunun.
+                      </>
+                    )}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+                  <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                    2
+                  </span>
+                  <span>
+                    {lang === 'en' ? (
+                      <>
+                        Scroll down and tap <strong>Add to Home Screen</strong>, then{' '}
+                        <strong>Add</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Açılan menüden <strong>Ana Ekrana Ekle</strong> seçeneğine ve ardından{' '}
+                        <strong>Ekle</strong> butonuna dokunun.
+                      </>
+                    )}
+                  </span>
+                </li>
+              </ol>
+            ) : (
+              <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+                  <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                    1
+                  </span>
+                  <span>
+                    {lang === 'en' ? (
+                      <>
+                        Tap the{' '}
+                        <MoreVertical className="inline w-3.5 h-3.5 text-accent mx-0.5 -mt-0.5" />{' '}
+                        menu icon at the top-right corner of your browser.
+                      </>
+                    ) : (
+                      <>
+                        Tarayıcınızın sağ üst köşesindeki{' '}
+                        <MoreVertical className="inline w-3.5 h-3.5 text-accent mx-0.5 -mt-0.5" />{' '}
+                        menü simgesine dokunun.
+                      </>
+                    )}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+                  <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                    2
+                  </span>
+                  <span>
+                    {lang === 'en' ? (
+                      <>
+                        Tap <strong>Install app</strong> or <strong>Add to Home screen</strong> and
+                        confirm.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>{' '}
+                        seçeneğine dokunup onaylayın.
+                      </>
+                    )}
+                  </span>
+                </li>
+              </ol>
+            )}
+
+            <div className="mt-4 flex items-center gap-2">
+              {deferredPrompt && (
+                <button
+                  type="button"
+                  onClick={handleInstallClick}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-xs font-bold text-accent-fg hover:bg-accent-hover cursor-pointer"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>{t('navInstallApp')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className={`${
+                  deferredPrompt
+                    ? 'px-4 bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200'
+                    : 'w-full bg-accent text-accent-fg'
+                } rounded-xl py-2.5 text-xs font-bold cursor-pointer`}
+              >
+                {t('settingsDone')}
+              </button>
+            </div>
           </div>
         </div>
       )}

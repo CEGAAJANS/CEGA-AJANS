@@ -1,4 +1,5 @@
 import type { Album, KtffMatchItem, NewsArticle } from '../types';
+import { findKtffTeamLogo } from '../data/ktffStaticData';
 
 export const SWR_CACHE_KEYS = {
   matches: 'cegaajans_swr_matches_v1',
@@ -29,7 +30,13 @@ export function writeSwrCache<T>(key: string, items: T[]): void {
 }
 
 export function readCachedMatches(): KtffMatchItem[] | null {
-  return readSwrCache<KtffMatchItem>(SWR_CACHE_KEYS.matches);
+  const cached = readSwrCache<KtffMatchItem>(SWR_CACHE_KEYS.matches);
+  if (!cached) return null;
+  return cached.map((m) => ({
+    ...m,
+    homeLogo: findKtffTeamLogo(m.homeTeam) || m.homeLogo,
+    awayLogo: findKtffTeamLogo(m.awayTeam) || m.awayLogo,
+  }));
 }
 
 export function writeCachedMatches(items: KtffMatchItem[]): void {
@@ -37,7 +44,13 @@ export function writeCachedMatches(items: KtffMatchItem[]): void {
 }
 
 export function readCachedAlbums(): Album[] | null {
-  return readSwrCache<Album>(SWR_CACHE_KEYS.albums);
+  const cached = readSwrCache<Album>(SWR_CACHE_KEYS.albums);
+  if (!cached) return null;
+  return cached.map((a) => ({
+    ...a,
+    homeLogo: (a.homeTeam ? findKtffTeamLogo(a.homeTeam) : undefined) || a.homeLogo,
+    awayLogo: (a.awayTeam ? findKtffTeamLogo(a.awayTeam) : undefined) || a.awayLogo,
+  }));
 }
 
 export function writeCachedAlbums(items: Album[]): void {

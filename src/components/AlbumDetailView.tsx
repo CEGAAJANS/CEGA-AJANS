@@ -214,8 +214,8 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
     );
   }
 
-  const resolvedHomeLogo = album.homeLogo || findKtffTeamLogo(album.homeTeam);
-  const resolvedAwayLogo = album.awayLogo || findKtffTeamLogo(album.awayTeam);
+  const resolvedHomeLogo = findKtffTeamLogo(album.homeTeam) || album.homeLogo;
+  const resolvedAwayLogo = findKtffTeamLogo(album.awayTeam) || album.awayLogo;
   const totalPhotoCount = photos.length > 0 ? photos.length : album.photoCount || 0;
 
   return (
