@@ -11,8 +11,95 @@ interface R2SignResponse {
   error?: string;
 }
 
+interface R2ProxyUploadResponse {
+  ok?: boolean;
+  key?: string;
+  publicUrl?: string;
+  urls?: R2SignedUrlEntry[];
+  error?: string;
+}
+
 const SIGN_BATCH_SIZE = 50;
-const MAX_PUT_RETRIES = 2;
+const MAX_PUT_RETRIES = 1;
+
+// Doğrudan tarayıcı PUT isteği TLS/CORS nedeniyle başarısız olursa ve Edge Proxy başarılı
+// olursa aynı oturumdaki kalan fotoğraflar gereksiz "Failed to fetch" beklemeden Proxy kullanır.
+let useProxyFallbackForSession = false;
+
+function isNetworkOrCorsFetchError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    err.name === 'TypeError' ||
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('load failed') ||
+    msg.includes('cors') ||
+    msg.includes('ssl')
+  );
+}
+
+async function extractInvokeErrorMessage(error: unknown): Promise<string> {
+  if (!error || typeof error !== 'object') return 'Bilinmeyen sunucu hatası';
+  const errObj = error as { message?: string; context?: Response };
+  if (errObj.context && typeof errObj.context.text === 'function') {
+    try {
+      const raw = await errObj.context.clone().text();
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as { error?: string; message?: string };
+          if (parsed?.error) return parsed.error;
+          if (parsed?.message) return parsed.message;
+        } catch {
+          return raw.slice(0, 220);
+        }
+      }
+    } catch {
+      // ignore body read failure
+    }
+  }
+  return errObj.message || 'Edge Function hatası';
+}
+
+export async function uploadViaEdgeProxy(
+  key: string,
+  blob: Blob,
+  contentType = 'image/jpeg'
+): Promise<string> {
+  const formData = new FormData();
+  formData.append('action', 'upload');
+  formData.append('key', key);
+  formData.append('contentType', contentType);
+  const ext = contentType === 'image/webp' ? 'webp' : 'jpg';
+  const filename = key.split('/').pop() || `upload.${ext}`;
+  formData.append('file', blob, filename);
+
+  const { data, error } = await supabase.functions.invoke<R2ProxyUploadResponse>('r2-sign', {
+    body: formData,
+  });
+
+  if (error) {
+    const detail = await extractInvokeErrorMessage(error);
+    throw new Error(`R2 proxy yüklemesi başarısız: ${detail}`);
+  }
+
+  // Eski r2-sign sürümü deploy edilmişse formData'yı tanımaz ve { urls: [] } döner.
+  if (data && Array.isArray(data.urls) && data.urls.length === 0 && !data.ok) {
+    throw new Error(
+      'R2 doğrudan bağlantı (TLS/CORS) engellendi ve Supabase "r2-sign" fonksiyonu henüz güncel proxy sürümüyle yayınlanmamış. Lütfen supabase/functions/r2-sign/index.ts kodunu Supabase Edge Functions bölümünde deploy edin.'
+    );
+  }
+
+  if (data?.error) {
+    throw new Error(`R2 yükleme hatası: ${data.error}`);
+  }
+
+  if (!data?.ok || !data?.publicUrl) {
+    throw new Error('R2 proxy yüklemesi geçersiz yanıt döndürdü.');
+  }
+
+  return data.publicUrl;
+}
 
 export function extractR2KeyFromUrl(url: string | undefined | null): string | null {
   if (!url || typeof url !== 'string') return null;
@@ -69,8 +156,14 @@ export async function requestR2SignedUrls(
 export async function uploadBlobToR2(
   uploadUrl: string,
   blob: Blob,
-  contentType = 'image/jpeg'
+  contentType = 'image/jpeg',
+  key?: string
 ): Promise<void> {
+  if (useProxyFallbackForSession && key) {
+    await uploadViaEdgeProxy(key, blob, contentType);
+    return;
+  }
+
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt <= MAX_PUT_RETRIES; attempt++) {
@@ -89,13 +182,27 @@ export async function uploadBlobToR2(
 
       const errBody = await res.text().catch(() => '');
       lastError = new Error(`R2 yükleme hatası (HTTP ${res.status}): ${errBody.slice(0, 160)}`);
+      // Eski/imza uyumsuzluğu veya R2 preflight 403/400 durumunda varsa proxy dene
+      if (key && (res.status === 400 || res.status === 403)) {
+        break;
+      }
     } catch (err) {
       lastError = err;
+      // Ağ / CORS / SSL (Failed to fetch) hatasında beklemeden Edge Proxy yedeğine geç
+      if (key && isNetworkOrCorsFetchError(err)) {
+        break;
+      }
     }
 
     if (attempt < MAX_PUT_RETRIES) {
-      await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
+      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
     }
+  }
+
+  if (key && (isNetworkOrCorsFetchError(lastError) || lastError instanceof Error)) {
+    await uploadViaEdgeProxy(key, blob, contentType);
+    useProxyFallbackForSession = true;
+    return;
   }
 
   throw lastError instanceof Error
@@ -108,12 +215,16 @@ export async function uploadSingleFileToR2(
   blob: Blob,
   contentType = 'image/jpeg'
 ): Promise<string> {
+  if (useProxyFallbackForSession) {
+    return uploadViaEdgeProxy(key, blob, contentType);
+  }
+
   const signedMap = await requestR2SignedUrls([key], contentType);
   const signed = signedMap.get(key);
   if (!signed) {
-    throw new Error('R2 yükleme adresi oluşturulamadı.');
+    return uploadViaEdgeProxy(key, blob, contentType);
   }
-  await uploadBlobToR2(signed.uploadUrl, blob, contentType);
+  await uploadBlobToR2(signed.uploadUrl, blob, contentType, key);
   return signed.publicUrl;
 }
 

@@ -117,7 +117,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [session, setSession] = useState<AdminSession | null>(() => getAdminSession());
 
   // Login Form State
-  const [usernameInput, setUsernameInput] = useState('TANDO-CEGA');
+  const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -225,8 +225,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         return;
       }
       setSession(res.session);
+      setUsernameInput('');
       setPasswordInput('');
-      onNotify(`Hoş geldiniz, ${res.session.username}. Yönetim paneli açıldı.`);
+      onNotify('Yönetim paneli oturumu açıldı.');
     } finally {
       setLoggingIn(false);
     }
@@ -235,6 +236,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleLogout = () => {
     clearAdminSession();
     setSession(null);
+    setUsernameInput('');
+    setPasswordInput('');
     onNotify('Yönetim paneli oturumu kapatıldı.');
   };
 
@@ -496,7 +499,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
         try {
           const processed = await processMatchPhotoForR2(job.file, job.code, 1200, 0.8, targetMime);
-          await uploadBlobToR2(signed.uploadUrl, processed.blob, processed.mimeType);
+          await uploadBlobToR2(signed.uploadUrl, processed.blob, processed.mimeType, job.key);
 
           if (!firstCoverUrl && job.idx === 0) {
             firstCoverUrl = signed.publicUrl;
@@ -740,7 +743,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <input
                   id="admin-username"
                   type="text"
-                  autoComplete="username"
+                  autoComplete="off"
+                  autoFocus
                   required
                   value={usernameInput}
                   onChange={(e) => setUsernameInput(e.target.value)}
@@ -762,8 +766,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <input
                   id="admin-password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  autoFocus
+                  autoComplete="off"
                   required
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
@@ -826,10 +829,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent">
               <Sparkles className="w-3.5 h-3.5" />
               <span>CegaAjans Canlı CMS · Supabase &amp; R2</span>
-            </span>
-            <span className="text-zinc-400 dark:text-zinc-600">·</span>
-            <span className="font-mono text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              {session.username}
             </span>
           </div>
           <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight">
@@ -939,7 +938,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {editingAlbumId ? 'Albümü Düzenle / Yeni Fotoğraf Ekle' : 'Yeni Maç Albümü Yükle'}
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                  Her fotoğraf 1400px genişliğe ölçeklenir, %28 opaklıklı CegaAjans logosu tekrarlı basılır ve kesintisiz sıra numarası (#0001...) eklenir.
+                  Her fotoğraf 1200px WebP formatına optimize edilir, %28 opaklıklı CegaAjans logosu tekrarlı basılır ve kesintisiz sıra numarası (#0001...) eklenir.
                 </p>
               </div>
               {editingAlbumId && (
@@ -1074,11 +1073,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
                 />
                 <input
-                  type="url"
+                  type="text"
                   value={homeLogo}
                   onChange={(e) => setHomeLogo(e.target.value)}
                   disabled={uploadProgress.active}
-                  placeholder="Ev Sahibi Logo URL (https://...)"
+                  placeholder="Ev Sahibi Logo (/assets/... veya https://...)"
                   className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-accent"
                 />
               </div>
@@ -1143,11 +1142,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
                 />
                 <input
-                  type="url"
+                  type="text"
                   value={awayLogo}
                   onChange={(e) => setAwayLogo(e.target.value)}
                   disabled={uploadProgress.active}
-                  placeholder="Deplasman Logo URL (https://...)"
+                  placeholder="Deplasman Logo (/assets/... veya https://...)"
                   className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-accent"
                 />
               </div>
@@ -1565,10 +1564,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <input
-                type="url"
+                type="text"
                 value={newsCoverUrl}
                 onChange={(e) => setNewsCoverUrl(e.target.value)}
-                placeholder="Veya kapak görseli URL'si yapıştırın (https://...)"
+                placeholder="Veya kapak görseli yolu / URL yapıştırın (/assets/... veya https://...)"
                 className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-accent"
               />
 
