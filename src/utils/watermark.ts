@@ -666,36 +666,80 @@ function drawRoundedPill(
   ctx.closePath();
 }
 
-function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error('Fotoğraf JPEG formatına dönüştürülemedi.'));
-        }
-      },
-      'image/jpeg',
-      quality
-    );
+let webpEncodingSupportCache: Promise<boolean> | null = null;
+
+export function supportsWebpEncoding(): Promise<boolean> {
+  if (webpEncodingSupportCache) {
+    return webpEncodingSupportCache;
+  }
+  webpEncodingSupportCache = new Promise<boolean>((resolve) => {
+    try {
+      const testCanvas = document.createElement('canvas');
+      testCanvas.width = 2;
+      testCanvas.height = 2;
+      if (typeof testCanvas.toBlob !== 'function') {
+        resolve(false);
+        return;
+      }
+      testCanvas.toBlob(
+        (blob) => {
+          resolve(Boolean(blob && blob.type === 'image/webp'));
+        },
+        'image/webp',
+        0.8
+      );
+    } catch {
+      resolve(false);
+    }
+  });
+  return webpEncodingSupportCache;
+}
+
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mimeType: 'image/webp' | 'image/jpeg',
+  quality: number
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), mimeType, quality);
   });
 }
 
+async function canvasToOptimalBlob(
+  canvas: HTMLCanvasElement,
+  quality: number,
+  preferredMimeType: 'image/webp' | 'image/jpeg' = 'image/webp'
+): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg' }> {
+  if (preferredMimeType === 'image/webp') {
+    const webpBlob = await canvasToBlob(canvas, 'image/webp', quality);
+    if (webpBlob && webpBlob.type === 'image/webp') {
+      return { blob: webpBlob, mimeType: 'image/webp' };
+    }
+  }
+
+  const jpegQuality = preferredMimeType === 'image/webp' ? Math.min(0.92, quality + 0.02) : quality;
+  const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', jpegQuality);
+  if (!jpegBlob) {
+    throw new Error('Fotoğraf optimize edilmiş formata dönüştürülemedi.');
+  }
+  return { blob: jpegBlob, mimeType: 'image/jpeg' };
+}
+
 /**
- * Memory-safe Canvas preprocessing for bulk R2 match album uploads (500-800 photos):
- * 1) Scales width down to max 1400px (maintaining aspect ratio)
+ * Memory-safe Canvas preprocessing for bulk R2 match album uploads:
+ * 1) Scales width down to max 1200px (maintaining aspect ratio)
  * 2) Renders a horizontal+vertical tiled watermark across the entire surface at 28% opacity
  *    using CegaAjans Photography logo (falling back to "CEGAAJANS PHOTOGRAPHY" text if unavailable)
  * 3) Renders continuous global sequence code (#0001, #0002...) inside a dark translucent pill badge at bottom-center
- * 4) Exports JPEG at 0.84 quality and releases canvas/bitmap memory immediately
+ * 4) Exports optimized WebP (0.80 quality, with automatic JPEG fallback) and releases canvas/bitmap memory immediately
  */
 export async function processMatchPhotoForR2(
   file: File,
   codeLabel: string,
-  maxWidth = 1400,
-  jpegQuality = 0.84
-): Promise<{ blob: Blob; width: number; height: number }> {
+  maxWidth = 1200,
+  quality = 0.8,
+  preferredMimeType: 'image/webp' | 'image/jpeg' = 'image/webp'
+): Promise<{ blob: Blob; width: number; height: number; mimeType: 'image/webp' | 'image/jpeg' }> {
   const logoSource = await ensureWatermarkLogoLoaded();
 
   let bitmap: ImageBitmap | null = null;
@@ -741,7 +785,7 @@ export async function processMatchPhotoForR2(
       ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
     }
 
-    // Release decoded source bitmap early to keep RAM flat during 500-800 photo uploads
+    // Release decoded source bitmap early to keep RAM flat during large batch uploads
     bitmap?.close();
     bitmap = null;
     fallbackImg = null;
@@ -823,8 +867,8 @@ export async function processMatchPhotoForR2(
       ctx.restore();
     }
 
-    const blob = await canvasToJpegBlob(canvas, jpegQuality);
-    return { blob, width: targetW, height: targetH };
+    const { blob, mimeType } = await canvasToOptimalBlob(canvas, quality, preferredMimeType);
+    return { blob, width: targetW, height: targetH, mimeType };
   } finally {
     bitmap?.close();
     canvas.width = 0;
@@ -834,9 +878,10 @@ export async function processMatchPhotoForR2(
 
 export async function processNewsCoverForR2(
   file: File,
-  maxWidth = 1600,
-  jpegQuality = 0.86
-): Promise<{ blob: Blob; width: number; height: number }> {
+  maxWidth = 1400,
+  quality = 0.84,
+  preferredMimeType: 'image/webp' | 'image/jpeg' = 'image/webp'
+): Promise<{ blob: Blob; width: number; height: number; mimeType: 'image/webp' | 'image/jpeg' }> {
   let bitmap: ImageBitmap | null = null;
   let fallbackImg: HTMLImageElement | null = null;
 
@@ -878,8 +923,8 @@ export async function processNewsCoverForR2(
     } else if (fallbackImg) {
       ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
     }
-    const blob = await canvasToJpegBlob(canvas, jpegQuality);
-    return { blob, width: targetW, height: targetH };
+    const { blob, mimeType } = await canvasToOptimalBlob(canvas, quality, preferredMimeType);
+    return { blob, width: targetW, height: targetH, mimeType };
   } finally {
     bitmap?.close();
     canvas.width = 0;

@@ -1359,6 +1359,7 @@ export default function App() {
                         slot={heroTopAd}
                         contactSettings={state.contactSettings}
                         desktopWide
+                        confirmBeforeRedirect
                         priority
                       />
                     </div>
@@ -1383,6 +1384,8 @@ export default function App() {
                         slot={heroBottomAd}
                         contactSettings={state.contactSettings}
                         naturalFullWidth
+                        confirmBeforeRedirect
+                        priority
                       />
                     </div>
                   </div>

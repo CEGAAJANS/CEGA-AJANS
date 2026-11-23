@@ -11,9 +11,12 @@ import type {
 
 const STORAGE_KEY = 'cegaajans_studio_state_v1';
 const HERO_TOP_AD_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_v1';
+const HERO_TOP_AD_LINK_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_link_v2';
 const HERO_BOTTOM_AD_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_v1';
 const HERO_BOTTOM_AD_FIT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_fit_v2';
 const HERO_BOTTOM_AD_SLIM_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_slim_v3';
+const HERO_BOTTOM_AD_LINK_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_link_v4';
+const HERO_BOTTOM_AD_OPT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_opt_v5';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
@@ -42,7 +45,7 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     height: 90,
     imageUrl: '/assets/aistudio/China_Bazaar_Reklam_ccbede62.png',
     sponsorTitle: 'China Bazaar — Alışveriş keyfini, bizimle çıkartın!',
-    linkUrl: '',
+    linkUrl: 'https://www.chinabazaarcyprus.com/',
     backgroundColor: '#FAF005',
     objectFit: 'contain',
   },
@@ -52,9 +55,9 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     sizeLabel: '728 × 90',
     width: 728,
     height: 90,
-    imageUrl: '/assets/aistudio/EMEL_REKLAM__NCE_7686035e.png',
+    imageUrl: '/assets/aistudio/EMEL_REKLAM_INCE_OPT.webp',
     sponsorTitle: 'EMEL Shipping Limited — Taşımacılıkta Çözüm Ortağınız',
-    linkUrl: '',
+    linkUrl: 'https://emelshipping.com/',
     backgroundColor: '#003263',
     objectFit: 'contain',
   },
@@ -351,6 +354,22 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
         localStorage.setItem(HERO_TOP_AD_MIGRATION_KEY, '1');
       }
 
+      const alreadyMigratedHeroTopLink =
+        localStorage.getItem(HERO_TOP_AD_LINK_MIGRATION_KEY) === '1';
+      if (!alreadyMigratedHeroTopLink) {
+        const defaultHeroAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-top');
+        if (defaultHeroAd?.linkUrl) {
+          adSlots = adSlots.map((slot) => {
+            if (slot.id === 'ad-hero-top' && !slot.linkUrl?.trim()) {
+              migratedHeroAd = true;
+              return { ...slot, linkUrl: defaultHeroAd.linkUrl };
+            }
+            return slot;
+          });
+        }
+        localStorage.setItem(HERO_TOP_AD_LINK_MIGRATION_KEY, '1');
+      }
+
       const alreadyMigratedHeroBottom = localStorage.getItem(HERO_BOTTOM_AD_MIGRATION_KEY) === '1';
       const defaultHeroBottomAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-bottom');
       if (defaultHeroBottomAd) {
@@ -409,6 +428,42 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
             return slot;
           });
           localStorage.setItem(HERO_BOTTOM_AD_SLIM_MIGRATION_KEY, '1');
+        }
+
+        const alreadyMigratedHeroBottomLink =
+          localStorage.getItem(HERO_BOTTOM_AD_LINK_MIGRATION_KEY) === '1';
+        if (!alreadyMigratedHeroBottomLink) {
+          adSlots = adSlots.map((slot) => {
+            if (slot.id === 'ad-hero-bottom' && !slot.linkUrl?.trim()) {
+              migratedHeroAd = true;
+              return {
+                ...slot,
+                linkUrl: defaultHeroBottomAd.linkUrl,
+              };
+            }
+            return slot;
+          });
+          localStorage.setItem(HERO_BOTTOM_AD_LINK_MIGRATION_KEY, '1');
+        }
+
+        const alreadyMigratedHeroBottomOpt =
+          localStorage.getItem(HERO_BOTTOM_AD_OPT_MIGRATION_KEY) === '1';
+        if (!alreadyMigratedHeroBottomOpt) {
+          adSlots = adSlots.map((slot) => {
+            if (
+              slot.id === 'ad-hero-bottom' &&
+              (slot.imageUrl === '/assets/aistudio/EMEL_REKLAM__NCE_7686035e.png' ||
+                slot.imageUrl === '/assets/aistudio/Reklam_EMEL_c09e52f8.webp')
+            ) {
+              migratedHeroAd = true;
+              return {
+                ...slot,
+                imageUrl: defaultHeroBottomAd.imageUrl,
+              };
+            }
+            return slot;
+          });
+          localStorage.setItem(HERO_BOTTOM_AD_OPT_MIGRATION_KEY, '1');
         }
       }
     } catch {

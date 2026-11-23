@@ -148,22 +148,22 @@ export const MATCH_SOUND_PACKS: MatchSoundPackOption[] = [
     id: 'cega-stadium',
     nameTr: 'CegaAjans Stadyum İmzası',
     nameEn: 'CegaAjans Stadium Signature',
-    descTr: 'Özgün hakem düdüğü, tribün dalgası ve gol fanfarı',
-    descEn: 'Custom referee whistle, crowd swell & goal fanfare',
+    descTr: 'Gerçekçi futbol hakem düdüğü, ağ sesi, tribün davulu ve gol coşkusu',
+    descEn: 'Authentic football whistle, net swish, terrace drum & crowd roar',
   },
   {
     id: 'referee-classic',
     nameTr: 'Saha Hakem Düdüğü',
     nameEn: 'Pitch Referee Whistle',
-    descTr: 'Yalnızca gerçekçi tekli, ikili ve üçlü maç düdükleri',
-    descEn: 'Pure realistic single, double & triple whistle cues',
+    descTr: 'Yalnızca gerçekçi futbol maçı tekli, ikili ve üçlü hakem düdükleri',
+    descEn: 'Pure realistic football single, double & triple referee whistles',
   },
   {
     id: 'broadcast-chime',
     nameTr: 'Canlı Yayın Stüdyosu',
     nameEn: 'Live Broadcast Studio',
-    descTr: 'Modern TV skor stüdyosu armonik bildirim tonları',
-    descEn: 'Crisp sports TV broadcast harmonic stings',
+    descTr: 'Avrupa futbol yayını ve canlı skor uygulaması kristal bildirim tonları',
+    descEn: 'European football TV & live-score crystal chime alerts',
   },
   {
     id: 'muted',
@@ -221,12 +221,24 @@ function getSharedAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
+function createNoiseBuffer(
+  ctx: AudioContext,
+  durationSec: number,
+  color: 'pink' | 'white' = 'pink'
+): AudioBuffer {
   const sampleRate = ctx.sampleRate;
   const length = Math.max(1, Math.floor(sampleRate * durationSec));
   const buffer = ctx.createBuffer(1, length, sampleRate);
   const data = buffer.getChannelData(0);
-  // Pink-ish weighted noise for warmer stadium air & whistle breath
+
+  if (color === 'white') {
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.55;
+    }
+    return buffer;
+  }
+
+  // Warm pink-weighted noise for stadium crowd voices & breath air
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
@@ -235,189 +247,298 @@ function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer 
     b0 = 0.99765 * b0 + white * 0.099046;
     b1 = 0.963 * b1 + white * 0.2965164;
     b2 = 0.57 * b2 + white * 1.0526913;
-    data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.11;
+    data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.12;
   }
   return buffer;
 }
 
-/** Synthesizes an authentic Fox-40 / pea-trill football referee whistle blast */
-function scheduleRefereeWhistle(
+/**
+ * Authentic European football referee whistle (Molten / Acme pea-rattle character):
+ * - Natural breath scoop on attack & drop on release
+ * - Dual resonant chambers (~2780 Hz + ~3560 Hz) instead of synthetic buzzing
+ * - Amplitude-modulated pea flutter (~41 Hz) + subtle breath air hiss + open-air stadium echo
+ */
+function scheduleSoccerWhistle(
   ctx: AudioContext,
   dest: AudioNode,
   startAt: number,
   duration: number,
-  options?: { baseFreq?: number; volume?: number; endDropHz?: number }
+  options?: { baseFreq?: number; volume?: number; endDropHz?: number; echo?: boolean }
 ): void {
-  const baseFreq = options?.baseFreq ?? 2840;
+  const baseFreq = options?.baseFreq ?? 2780;
   const volume = options?.volume ?? 0.22;
-  const endDropHz = options?.endDropHz ?? 90;
+  const endDropHz = options?.endDropHz ?? 150;
+  const withEcho = options?.echo ?? true;
 
-  const blastGain = ctx.createGain();
-  blastGain.gain.setValueAtTime(0.0001, startAt);
-  blastGain.gain.linearRampToValueAtTime(volume, startAt + 0.018);
-  blastGain.gain.setValueAtTime(volume * 0.94, startAt + Math.max(0.025, duration - 0.045));
-  blastGain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-  blastGain.connect(dest);
+  // Envelope + open-stadium slapback bus
+  const envGain = ctx.createGain();
+  envGain.gain.setValueAtTime(0.0001, startAt);
+  envGain.gain.linearRampToValueAtTime(volume, startAt + 0.016);
+  envGain.gain.setValueAtTime(volume * 0.95, startAt + Math.max(0.03, duration - 0.045));
+  envGain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
 
-  // Dual detuned tones create the unmistakable pealess stadium whistle resonance
-  const osc1 = ctx.createOscillator();
-  const osc2 = ctx.createOscillator();
-  osc1.type = 'sine';
-  osc2.type = 'triangle';
-  osc1.frequency.setValueAtTime(baseFreq, startAt);
-  osc2.frequency.setValueAtTime(baseFreq + 138, startAt);
-  osc1.frequency.linearRampToValueAtTime(baseFreq - endDropHz, startAt + duration);
-  osc2.frequency.linearRampToValueAtTime(baseFreq + 138 - endDropHz, startAt + duration);
+  // Subtle AM pea-rattle stage (gives authentic football whistle "trrr-weet" texture)
+  const amGain = ctx.createGain();
+  amGain.gain.setValueAtTime(0.84, startAt);
 
-  // Pea trill LFO (29 Hz rapid pitch flutter)
-  const trillLfo = ctx.createOscillator();
-  const trillDepth = ctx.createGain();
-  trillLfo.type = 'sine';
-  trillLfo.frequency.setValueAtTime(29, startAt);
-  trillDepth.gain.setValueAtTime(62, startAt);
-  trillLfo.connect(trillDepth);
-  trillDepth.connect(osc1.frequency);
-  trillDepth.connect(osc2.frequency);
+  const peaLfo = ctx.createOscillator();
+  const peaAmDepth = ctx.createGain();
+  peaLfo.type = 'sine';
+  peaLfo.frequency.setValueAtTime(41, startAt);
+  peaLfo.frequency.linearRampToValueAtTime(36, startAt + duration);
+  peaAmDepth.gain.setValueAtTime(0.22, startAt);
+  peaLfo.connect(peaAmDepth);
+  peaAmDepth.connect(amGain.gain);
 
-  const osc2Gain = ctx.createGain();
-  osc2Gain.gain.setValueAtTime(0.45, startAt);
+  // Gentle frequency flutter coupled to the pea
+  const peaFmDepth = ctx.createGain();
+  peaFmDepth.gain.setValueAtTime(22, startAt);
+  peaLfo.connect(peaFmDepth);
 
-  // Crisp breath-air bandpass noise layered onto the whistle
-  const noiseSrc = ctx.createBufferSource();
-  noiseSrc.buffer = createNoiseBuffer(ctx, duration + 0.05);
-  const noiseFilter = ctx.createBiquadFilter();
-  noiseFilter.type = 'bandpass';
-  noiseFilter.frequency.setValueAtTime(3250, startAt);
-  noiseFilter.Q.setValueAtTime(2.6, startAt);
-  const noiseGain = ctx.createGain();
-  noiseGain.gain.setValueAtTime(0.28, startAt);
-  noiseSrc.connect(noiseFilter);
-  noiseFilter.connect(noiseGain);
-  noiseGain.connect(blastGain);
-
-  osc1.connect(blastGain);
-  osc2.connect(osc2Gain);
-  osc2Gain.connect(blastGain);
-
-  osc1.start(startAt);
-  osc2.start(startAt);
-  trillLfo.start(startAt);
-  noiseSrc.start(startAt);
-
-  const stopAt = startAt + duration + 0.02;
-  osc1.stop(stopAt);
-  osc2.stop(stopAt);
-  trillLfo.stop(stopAt);
-  noiseSrc.stop(stopAt);
-}
-
-/** Synthesizes a tight leather-football kick thump */
-function scheduleBallKickThump(
-  ctx: AudioContext,
-  dest: AudioNode,
-  startAt: number,
-  volume = 0.42
-): void {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(135, startAt);
-  osc.frequency.exponentialRampToValueAtTime(44, startAt + 0.13);
-
-  gain.gain.setValueAtTime(0.0001, startAt);
-  gain.gain.linearRampToValueAtTime(volume, startAt + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.16);
-
-  osc.connect(gain);
-  gain.connect(dest);
-  osc.start(startAt);
-  osc.stop(startAt + 0.18);
-}
-
-/** Synthesizes a warm stadium crowd roar swell */
-function scheduleCrowdSwell(
-  ctx: AudioContext,
-  dest: AudioNode,
-  startAt: number,
-  duration = 0.85,
-  volume = 0.24
-): void {
-  const src = ctx.createBufferSource();
-  src.buffer = createNoiseBuffer(ctx, duration + 0.1);
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(420, startAt);
-  filter.frequency.exponentialRampToValueAtTime(1450, startAt + duration * 0.55);
-  filter.frequency.exponentialRampToValueAtTime(680, startAt + duration);
-  filter.Q.setValueAtTime(0.95, startAt);
-
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, startAt);
-  gain.gain.linearRampToValueAtTime(volume, startAt + duration * 0.32);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-
-  src.connect(filter);
-  filter.connect(gain);
-  gain.connect(dest);
-  src.start(startAt);
-  src.stop(startAt + duration + 0.04);
-}
-
-/** Synthesizes a warm Mediterranean stadium brass note */
-function scheduleStadiumBrassNote(
-  ctx: AudioContext,
-  dest: AudioNode,
-  freq: number,
-  startAt: number,
-  duration: number,
-  volume = 0.16
-): void {
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(2400, startAt);
-  filter.frequency.exponentialRampToValueAtTime(980, startAt + duration);
-
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, startAt);
-  gain.gain.linearRampToValueAtTime(volume, startAt + 0.025);
-  gain.gain.setValueAtTime(volume * 0.82, startAt + Math.max(0.04, duration * 0.65));
-  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-
+  // Primary & secondary resonant whistle chambers
   const oscMain = ctx.createOscillator();
-  const oscDetune = ctx.createOscillator();
-  const oscSub = ctx.createOscillator();
-  oscMain.type = 'sawtooth';
-  oscDetune.type = 'sawtooth';
-  oscSub.type = 'triangle';
+  const oscUpper = ctx.createOscillator();
+  oscMain.type = 'sine';
+  oscUpper.type = 'sine';
 
-  oscMain.frequency.setValueAtTime(freq, startAt);
-  oscDetune.frequency.setValueAtTime(freq * 1.0055, startAt);
-  oscSub.frequency.setValueAtTime(freq * 0.5, startAt);
+  // Realistic breath pressure scoop at start + falloff at finish
+  const attackEnd = startAt + Math.min(0.028, duration * 0.25);
+  const tailStart = startAt + Math.max(0.04, duration - 0.05);
 
-  const subGain = ctx.createGain();
-  subGain.gain.setValueAtTime(0.45, startAt);
+  oscMain.frequency.setValueAtTime(baseFreq - 125, startAt);
+  oscMain.frequency.exponentialRampToValueAtTime(baseFreq, attackEnd);
+  oscMain.frequency.setValueAtTime(baseFreq, tailStart);
+  oscMain.frequency.exponentialRampToValueAtTime(Math.max(1200, baseFreq - endDropHz), startAt + duration);
 
-  oscMain.connect(filter);
-  oscDetune.connect(filter);
-  oscSub.connect(subGain);
-  subGain.connect(filter);
+  const upperFreq = baseFreq * 1.285; // Clean chamber overtone (~3570 Hz)
+  oscUpper.frequency.setValueAtTime(upperFreq - 140, startAt);
+  oscUpper.frequency.exponentialRampToValueAtTime(upperFreq, attackEnd);
+  oscUpper.frequency.setValueAtTime(upperFreq, tailStart);
+  oscUpper.frequency.exponentialRampToValueAtTime(
+    Math.max(1600, upperFreq - endDropHz * 1.15),
+    startAt + duration
+  );
 
-  filter.connect(gain);
-  gain.connect(dest);
+  peaFmDepth.connect(oscMain.frequency);
+  peaFmDepth.connect(oscUpper.frequency);
+
+  const upperGain = ctx.createGain();
+  upperGain.gain.setValueAtTime(0.28, startAt);
+
+  // Soft breath turbulence air hiss
+  const airSrc = ctx.createBufferSource();
+  airSrc.buffer = createNoiseBuffer(ctx, duration + 0.05, 'white');
+  const airFilter = ctx.createBiquadFilter();
+  airFilter.type = 'bandpass';
+  airFilter.frequency.setValueAtTime(4350, startAt);
+  airFilter.Q.setValueAtTime(3.2, startAt);
+  const airGain = ctx.createGain();
+  airGain.gain.setValueAtTime(0.16, startAt);
+
+  oscMain.connect(amGain);
+  oscUpper.connect(upperGain);
+  upperGain.connect(amGain);
+  airSrc.connect(airFilter);
+  airFilter.connect(airGain);
+  airGain.connect(amGain);
+
+  amGain.connect(envGain);
+  envGain.connect(dest);
+
+  // Open-air football stadium slapback reflection
+  if (withEcho) {
+    const delay1 = ctx.createDelay(0.4);
+    delay1.delayTime.setValueAtTime(0.115, startAt);
+    const echoFilter = ctx.createBiquadFilter();
+    echoFilter.type = 'lowpass';
+    echoFilter.frequency.setValueAtTime(2300, startAt);
+    const echoGain = ctx.createGain();
+    echoGain.gain.setValueAtTime(0.16, startAt);
+
+    envGain.connect(delay1);
+    delay1.connect(echoFilter);
+    echoFilter.connect(echoGain);
+    echoGain.connect(dest);
+  }
 
   oscMain.start(startAt);
-  oscDetune.start(startAt);
-  oscSub.start(startAt);
+  oscUpper.start(startAt);
+  peaLfo.start(startAt);
+  airSrc.start(startAt);
 
   const stopAt = startAt + duration + 0.03;
   oscMain.stop(stopAt);
-  oscDetune.stop(stopAt);
-  oscSub.stop(stopAt);
+  oscUpper.stop(stopAt);
+  peaLfo.stop(stopAt);
+  airSrc.stop(stopAt);
 }
 
-/** Synthesizes a clean TV sports-broadcast harmonic chime note */
-function scheduleBroadcastBell(
+/** Realistic football leather boot strike + optional nylon goal-net swish */
+function scheduleBallStrike(
+  ctx: AudioContext,
+  dest: AudioNode,
+  startAt: number,
+  options?: { volume?: number; withNetSwish?: boolean }
+): void {
+  const volume = options?.volume ?? 0.44;
+  const withNetSwish = options?.withNetSwish ?? false;
+
+  // Tight leather football thump
+  const thumpOsc = ctx.createOscillator();
+  const thumpGain = ctx.createGain();
+  thumpOsc.type = 'sine';
+  thumpOsc.frequency.setValueAtTime(148, startAt);
+  thumpOsc.frequency.exponentialRampToValueAtTime(46, startAt + 0.095);
+
+  thumpGain.gain.setValueAtTime(0.0001, startAt);
+  thumpGain.gain.linearRampToValueAtTime(volume, startAt + 0.005);
+  thumpGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.13);
+
+  thumpOsc.connect(thumpGain);
+  thumpGain.connect(dest);
+  thumpOsc.start(startAt);
+  thumpOsc.stop(startAt + 0.15);
+
+  // Short crisp leather boot slap transient
+  const slapSrc = ctx.createBufferSource();
+  slapSrc.buffer = createNoiseBuffer(ctx, 0.05, 'white');
+  const slapFilter = ctx.createBiquadFilter();
+  slapFilter.type = 'bandpass';
+  slapFilter.frequency.setValueAtTime(1050, startAt);
+  slapFilter.Q.setValueAtTime(1.4, startAt);
+  const slapGain = ctx.createGain();
+  slapGain.gain.setValueAtTime(0.0001, startAt);
+  slapGain.gain.linearRampToValueAtTime(volume * 0.45, startAt + 0.004);
+  slapGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.032);
+
+  slapSrc.connect(slapFilter);
+  slapFilter.connect(slapGain);
+  slapGain.connect(dest);
+  slapSrc.start(startAt);
+  slapSrc.stop(startAt + 0.045);
+
+  // Unmistakable football goal-net nylon swish right after the strike
+  if (withNetSwish) {
+    const swishAt = startAt + 0.085;
+    const swishDur = 0.24;
+    const swishSrc = ctx.createBufferSource();
+    swishSrc.buffer = createNoiseBuffer(ctx, swishDur + 0.04, 'white');
+    const swishFilter = ctx.createBiquadFilter();
+    swishFilter.type = 'bandpass';
+    swishFilter.frequency.setValueAtTime(2400, swishAt);
+    swishFilter.frequency.exponentialRampToValueAtTime(880, swishAt + swishDur);
+    swishFilter.Q.setValueAtTime(1.6, swishAt);
+
+    const swishGain = ctx.createGain();
+    swishGain.gain.setValueAtTime(0.0001, swishAt);
+    swishGain.gain.linearRampToValueAtTime(volume * 0.42, swishAt + 0.035);
+    swishGain.gain.exponentialRampToValueAtTime(0.0001, swishAt + swishDur);
+
+    swishSrc.connect(swishFilter);
+    swishFilter.connect(swishGain);
+    swishGain.connect(dest);
+    swishSrc.start(swishAt);
+    swishSrc.stop(swishAt + swishDur + 0.03);
+  }
+}
+
+/** Authentic Mediterranean / Turkish football tribune bass drum (davul) hit */
+function scheduleTerraceDrum(
+  ctx: AudioContext,
+  dest: AudioNode,
+  startAt: number,
+  volume = 0.34,
+  pitchHz = 86
+): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(pitchHz * 1.35, startAt);
+  osc.frequency.exponentialRampToValueAtTime(pitchHz * 0.62, startAt + 0.19);
+
+  gain.gain.setValueAtTime(0.0001, startAt);
+  gain.gain.linearRampToValueAtTime(volume, startAt + 0.007);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.26);
+
+  const lpf = ctx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.setValueAtTime(320, startAt);
+
+  osc.connect(lpf);
+  lpf.connect(gain);
+  gain.connect(dest);
+  osc.start(startAt);
+  osc.stop(startAt + 0.28);
+}
+
+/** Multi-formant European football stadium crowd eruption (warm terrace cheer, not wind whoosh) */
+function scheduleFootballCrowdRoar(
+  ctx: AudioContext,
+  dest: AudioNode,
+  startAt: number,
+  duration = 1.15,
+  volume = 0.26
+): void {
+  const noiseBuf = createNoiseBuffer(ctx, duration + 0.12, 'pink');
+
+  // Formant 1: Deep stadium terrace roar ("OOOOH!")
+  const lowSrc = ctx.createBufferSource();
+  lowSrc.buffer = noiseBuf;
+  const lowFilter = ctx.createBiquadFilter();
+  lowFilter.type = 'bandpass';
+  lowFilter.frequency.setValueAtTime(340, startAt);
+  lowFilter.frequency.exponentialRampToValueAtTime(520, startAt + duration * 0.35);
+  lowFilter.frequency.exponentialRampToValueAtTime(360, startAt + duration);
+  lowFilter.Q.setValueAtTime(1.3, startAt);
+
+  // Formant 2: Upper vocal stadium cheer ("GOOOOL!")
+  const midSrc = ctx.createBufferSource();
+  midSrc.buffer = noiseBuf;
+  const midFilter = ctx.createBiquadFilter();
+  midFilter.type = 'bandpass';
+  midFilter.frequency.setValueAtTime(980, startAt);
+  midFilter.frequency.exponentialRampToValueAtTime(1480, startAt + duration * 0.3);
+  midFilter.frequency.exponentialRampToValueAtTime(920, startAt + duration);
+  midFilter.Q.setValueAtTime(1.5, startAt);
+
+  // Formant 3: Stadium applause / terrace hand-claps sparkle
+  const clapSrc = ctx.createBufferSource();
+  clapSrc.buffer = createNoiseBuffer(ctx, duration + 0.12, 'white');
+  const clapFilter = ctx.createBiquadFilter();
+  clapFilter.type = 'bandpass';
+  clapFilter.frequency.setValueAtTime(2600, startAt);
+  clapFilter.Q.setValueAtTime(1.1, startAt);
+  const clapGain = ctx.createGain();
+  clapGain.gain.setValueAtTime(0.28, startAt);
+
+  const busGain = ctx.createGain();
+  busGain.gain.setValueAtTime(0.0001, startAt);
+  busGain.gain.linearRampToValueAtTime(volume, startAt + Math.min(0.22, duration * 0.22));
+  busGain.gain.setValueAtTime(volume * 0.88, startAt + duration * 0.58);
+  busGain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+
+  lowSrc.connect(lowFilter);
+  lowFilter.connect(busGain);
+  midSrc.connect(midFilter);
+  midFilter.connect(busGain);
+  clapSrc.connect(clapFilter);
+  clapFilter.connect(clapGain);
+  clapGain.connect(busGain);
+
+  busGain.connect(dest);
+
+  lowSrc.start(startAt);
+  midSrc.start(startAt);
+  clapSrc.start(startAt);
+
+  const stopAt = startAt + duration + 0.05;
+  lowSrc.stop(stopAt);
+  midSrc.stop(stopAt);
+  clapSrc.stop(stopAt);
+}
+
+/** Crisp European football broadcast crystal chime (clean glassy bell/marimba, zero brass horn) */
+function scheduleEuropeanChime(
   ctx: AudioContext,
   dest: AudioNode,
   freq: number,
@@ -425,30 +546,47 @@ function scheduleBroadcastBell(
   duration: number,
   volume = 0.18
 ): void {
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, startAt);
-  gain.gain.linearRampToValueAtTime(volume, startAt + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-  gain.connect(dest);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, startAt);
+  env.gain.linearRampToValueAtTime(volume, startAt + 0.008);
+  env.gain.exponentialRampToValueAtTime(volume * 0.32, startAt + Math.min(0.11, duration * 0.35));
+  env.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+  env.connect(dest);
 
+  // Pure crystalline fundamental + delicate 2nd & 3rd bell shimmer harmonics
   const osc1 = ctx.createOscillator();
   const osc2 = ctx.createOscillator();
-  osc1.type = 'triangle';
+  const osc3 = ctx.createOscillator();
+  osc1.type = 'sine';
   osc2.type = 'sine';
+  osc3.type = 'sine';
+
   osc1.frequency.setValueAtTime(freq, startAt);
   osc2.frequency.setValueAtTime(freq * 2, startAt);
+  osc3.frequency.setValueAtTime(freq * 3, startAt);
 
-  const overtoneGain = ctx.createGain();
-  overtoneGain.gain.setValueAtTime(0.28, startAt);
+  const g2 = ctx.createGain();
+  g2.gain.setValueAtTime(0.24, startAt);
+  g2.gain.exponentialRampToValueAtTime(0.001, startAt + duration * 0.65);
 
-  osc1.connect(gain);
-  osc2.connect(overtoneGain);
-  overtoneGain.connect(gain);
+  const g3 = ctx.createGain();
+  g3.gain.setValueAtTime(0.09, startAt);
+  g3.gain.exponentialRampToValueAtTime(0.001, startAt + Math.min(0.09, duration * 0.35));
+
+  osc1.connect(env);
+  osc2.connect(g2);
+  g2.connect(env);
+  osc3.connect(g3);
+  g3.connect(env);
 
   osc1.start(startAt);
   osc2.start(startAt);
-  osc1.stop(startAt + duration + 0.03);
-  osc2.stop(startAt + duration + 0.03);
+  osc3.start(startAt);
+
+  const stopAt = startAt + duration + 0.03;
+  osc1.stop(stopAt);
+  osc2.stop(stopAt);
+  osc3.stop(stopAt);
 }
 
 export function playMatchAlertSound(
@@ -495,112 +633,119 @@ export function playMatchAlertSound(
     compressor.release.setValueAtTime(0.18, now);
 
     const master = ctx.createGain();
-    master.gain.setValueAtTime(0.9, now);
+    master.gain.setValueAtTime(0.92, now);
     compressor.connect(master);
     master.connect(ctx.destination);
 
     const effectiveKind = kind === 'test' ? 'goal' : kind;
 
+    // 1) Saha Hakem Düdüğü — Pure realistic European football referee whistles & ball strike
     if (pack === 'referee-classic') {
       if (effectiveKind === 'kickoff') {
-        scheduleBallKickThump(ctx, compressor, now, 0.35);
-        scheduleRefereeWhistle(ctx, compressor, now + 0.05, 0.54, { baseFreq: 2860, volume: 0.24 });
+        scheduleSoccerWhistle(ctx, compressor, now, 0.48, { baseFreq: 2810, volume: 0.24 });
+        scheduleBallStrike(ctx, compressor, now + 0.44, { volume: 0.42 });
       } else if (effectiveKind === 'goal') {
-        scheduleBallKickThump(ctx, compressor, now, 0.48);
-        scheduleCrowdSwell(ctx, compressor, now + 0.04, 0.9, 0.28);
-        scheduleRefereeWhistle(ctx, compressor, now + 0.08, 0.22, { baseFreq: 2920, volume: 0.22 });
-        scheduleRefereeWhistle(ctx, compressor, now + 0.36, 0.42, { baseFreq: 3020, volume: 0.24 });
+        scheduleBallStrike(ctx, compressor, now, { volume: 0.5, withNetSwish: true });
+        scheduleSoccerWhistle(ctx, compressor, now + 0.26, 0.16, { baseFreq: 2880, volume: 0.21 });
+        scheduleSoccerWhistle(ctx, compressor, now + 0.48, 0.36, { baseFreq: 2940, volume: 0.23 });
       } else if (effectiveKind === 'halftime') {
-        scheduleRefereeWhistle(ctx, compressor, now, 0.18, { baseFreq: 2820, volume: 0.22 });
-        scheduleRefereeWhistle(ctx, compressor, now + 0.26, 0.46, {
-          baseFreq: 2790,
+        scheduleSoccerWhistle(ctx, compressor, now, 0.16, { baseFreq: 2780, volume: 0.22 });
+        scheduleSoccerWhistle(ctx, compressor, now + 0.25, 0.46, {
+          baseFreq: 2740,
           volume: 0.23,
-          endDropHz: 140,
+          endDropHz: 185,
         });
       } else if (effectiveKind === 'fulltime') {
-        scheduleRefereeWhistle(ctx, compressor, now, 0.16, { baseFreq: 2840, volume: 0.22 });
-        scheduleRefereeWhistle(ctx, compressor, now + 0.23, 0.16, { baseFreq: 2840, volume: 0.22 });
-        scheduleRefereeWhistle(ctx, compressor, now + 0.47, 0.62, {
-          baseFreq: 2810,
+        scheduleSoccerWhistle(ctx, compressor, now, 0.15, { baseFreq: 2800, volume: 0.22 });
+        scheduleSoccerWhistle(ctx, compressor, now + 0.23, 0.15, { baseFreq: 2800, volume: 0.22 });
+        scheduleSoccerWhistle(ctx, compressor, now + 0.47, 0.62, {
+          baseFreq: 2760,
           volume: 0.25,
-          endDropHz: 180,
+          endDropHz: 210,
         });
       } else {
-        scheduleBallKickThump(ctx, compressor, now, 0.32);
-        scheduleRefereeWhistle(ctx, compressor, now + 0.06, 0.22, { baseFreq: 2740, volume: 0.16 });
+        scheduleSoccerWhistle(ctx, compressor, now, 0.22, { baseFreq: 2760, volume: 0.18 });
+        scheduleBallStrike(ctx, compressor, now + 0.22, { volume: 0.32 });
       }
       return;
     }
 
+    // 2) Canlı Yayın Stüdyosu — Crisp European football broadcast & live-score crystal tones
     if (pack === 'broadcast-chime') {
       if (effectiveKind === 'goal') {
-        const notes = [392.0, 493.88, 587.33, 783.99, 987.77]; // G4 - B4 - D5 - G5 - B5
+        // Sparkling live-score "GOOOOL!" crystal ping + subtle net punch
+        scheduleBallStrike(ctx, compressor, now, { volume: 0.32, withNetSwish: true });
+        const notes = [587.33, 739.99, 880.0, 1174.66, 1479.98]; // D5 - F#5 - A5 - D6 - F#6
         notes.forEach((f, idx) => {
-          scheduleBroadcastBell(ctx, compressor, f, now + idx * 0.085, 0.45, 0.2);
+          scheduleEuropeanChime(ctx, compressor, f, now + 0.05 + idx * 0.075, 0.52, 0.19);
         });
-        scheduleStadiumBrassNote(ctx, compressor, 783.99, now + 0.34, 0.55, 0.13);
       } else if (effectiveKind === 'kickoff') {
-        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-          scheduleBroadcastBell(ctx, compressor, f, now + idx * 0.09, 0.35, 0.18);
+        // Clean European match-start score flash (D5 - A5 - D6)
+        scheduleBallStrike(ctx, compressor, now, { volume: 0.28 });
+        [587.33, 880.0, 1174.66].forEach((f, idx) => {
+          scheduleEuropeanChime(ctx, compressor, f, now + 0.04 + idx * 0.09, 0.42, 0.18);
         });
       } else if (effectiveKind === 'halftime') {
-        [659.25, 587.33, 493.88].forEach((f, idx) => {
-          scheduleBroadcastBell(ctx, compressor, f, now + idx * 0.12, 0.36, 0.17);
-        });
+        // Calm studio break 2-note interval chime (A5 -> E5)
+        scheduleEuropeanChime(ctx, compressor, 880.0, now, 0.38, 0.17);
+        scheduleEuropeanChime(ctx, compressor, 659.25, now + 0.15, 0.48, 0.18);
       } else if (effectiveKind === 'fulltime') {
-        [587.33, 493.88, 392.0, 587.33].forEach((f, idx) => {
-          scheduleBroadcastBell(ctx, compressor, f, now + idx * 0.11, 0.48, 0.19);
-        });
+        // Clean broadcast full-time closing cadence (A5 -> F#5 -> D5 + warm octave)
+        scheduleEuropeanChime(ctx, compressor, 880.0, now, 0.32, 0.17);
+        scheduleEuropeanChime(ctx, compressor, 739.99, now + 0.12, 0.32, 0.17);
+        scheduleEuropeanChime(ctx, compressor, 587.33, now + 0.24, 0.58, 0.2);
+        scheduleEuropeanChime(ctx, compressor, 1174.66, now + 0.24, 0.52, 0.11);
       } else {
-        [587.33, 739.99, 880.0].forEach((f, idx) => {
-          scheduleBroadcastBell(ctx, compressor, f, now + idx * 0.11, 0.32, 0.16);
-        });
+        // Gentle match reminder ping (G5 -> B5)
+        scheduleEuropeanChime(ctx, compressor, 783.99, now, 0.3, 0.16);
+        scheduleEuropeanChime(ctx, compressor, 987.77, now + 0.12, 0.4, 0.17);
       }
       return;
     }
 
-    // Default: 'cega-stadium' — CegaAjans Özel KKTC Stadyum İmzası
+    // 3) Default: 'cega-stadium' — CegaAjans Stadyum İmzası (100% Authentic Football / Soccer)
     if (effectiveKind === 'goal') {
-      // Ball strike + rising stadium crowd swell + bespoke 4-note brass victory fanfare
-      scheduleBallKickThump(ctx, compressor, now, 0.5);
-      scheduleCrowdSwell(ctx, compressor, now + 0.03, 0.98, 0.28);
-      scheduleStadiumBrassNote(ctx, compressor, 392.0, now + 0.07, 0.17, 0.17); // G4
-      scheduleStadiumBrassNote(ctx, compressor, 493.88, now + 0.21, 0.17, 0.18); // B4
-      scheduleStadiumBrassNote(ctx, compressor, 587.33, now + 0.35, 0.2, 0.19); // D5
-      scheduleStadiumBrassNote(ctx, compressor, 783.99, now + 0.51, 0.56, 0.21); // G5 triumphant hold
-      scheduleBroadcastBell(ctx, compressor, 1567.98, now + 0.51, 0.45, 0.1); // G6 shimmer
+      // Ball strike + net swish -> stadium crowd eruption + tribune davul double beat + bright goal chime
+      scheduleBallStrike(ctx, compressor, now, { volume: 0.52, withNetSwish: true });
+      scheduleFootballCrowdRoar(ctx, compressor, now + 0.08, 1.25, 0.32);
+      scheduleTerraceDrum(ctx, compressor, now + 0.16, 0.34, 88);
+      scheduleTerraceDrum(ctx, compressor, now + 0.34, 0.38, 94);
+      scheduleEuropeanChime(ctx, compressor, 659.25, now + 0.18, 0.34, 0.15); // E5
+      scheduleEuropeanChime(ctx, compressor, 830.61, now + 0.28, 0.36, 0.16); // G#5
+      scheduleEuropeanChime(ctx, compressor, 987.77, now + 0.38, 0.42, 0.17); // B5
+      scheduleEuropeanChime(ctx, compressor, 1318.51, now + 0.49, 0.65, 0.19); // E6
     } else if (effectiveKind === 'kickoff') {
-      // Crisp match-start referee whistle + opening kickoff ball strike + bright chime
-      scheduleRefereeWhistle(ctx, compressor, now, 0.46, { baseFreq: 2880, volume: 0.21 });
-      scheduleBallKickThump(ctx, compressor, now + 0.42, 0.42);
-      scheduleBroadcastBell(ctx, compressor, 783.99, now + 0.46, 0.34, 0.15);
-      scheduleBroadcastBell(ctx, compressor, 1046.5, now + 0.56, 0.38, 0.16);
+      // Authentic football kickoff whistle + center-circle ball strike + subtle stadium buzz
+      scheduleSoccerWhistle(ctx, compressor, now, 0.44, { baseFreq: 2820, volume: 0.23 });
+      scheduleBallStrike(ctx, compressor, now + 0.42, { volume: 0.44 });
+      scheduleTerraceDrum(ctx, compressor, now + 0.46, 0.24, 84);
+      scheduleEuropeanChime(ctx, compressor, 880.0, now + 0.48, 0.32, 0.13);
+      scheduleEuropeanChime(ctx, compressor, 1174.66, now + 0.58, 0.4, 0.14);
     } else if (effectiveKind === 'halftime') {
-      // Authentic double half-time whistle (short + long) + warm studio interval chime
-      scheduleRefereeWhistle(ctx, compressor, now, 0.17, { baseFreq: 2800, volume: 0.2 });
-      scheduleRefereeWhistle(ctx, compressor, now + 0.24, 0.42, {
-        baseFreq: 2760,
-        volume: 0.21,
-        endDropHz: 130,
+      // Authentic half-time double referee whistle (short + long) + soft stadium applause fade
+      scheduleSoccerWhistle(ctx, compressor, now, 0.16, { baseFreq: 2770, volume: 0.21 });
+      scheduleSoccerWhistle(ctx, compressor, now + 0.24, 0.44, {
+        baseFreq: 2730,
+        volume: 0.22,
+        endDropHz: 180,
       });
-      scheduleBroadcastBell(ctx, compressor, 659.25, now + 0.62, 0.26, 0.13);
-      scheduleBroadcastBell(ctx, compressor, 493.88, now + 0.76, 0.36, 0.14);
+      scheduleFootballCrowdRoar(ctx, compressor, now + 0.35, 0.7, 0.16);
     } else if (effectiveKind === 'fulltime') {
-      // Classic 3-blast full-time whistle (short-short-long) + stadium applause swell
-      scheduleRefereeWhistle(ctx, compressor, now, 0.15, { baseFreq: 2830, volume: 0.2 });
-      scheduleRefereeWhistle(ctx, compressor, now + 0.22, 0.15, { baseFreq: 2830, volume: 0.2 });
-      scheduleRefereeWhistle(ctx, compressor, now + 0.45, 0.56, {
-        baseFreq: 2790,
-        volume: 0.23,
-        endDropHz: 170,
+      // Authentic full-time triple referee whistle (short - short - long) + terrace cheer & drum
+      scheduleSoccerWhistle(ctx, compressor, now, 0.14, { baseFreq: 2790, volume: 0.21 });
+      scheduleSoccerWhistle(ctx, compressor, now + 0.22, 0.14, { baseFreq: 2790, volume: 0.21 });
+      scheduleSoccerWhistle(ctx, compressor, now + 0.45, 0.58, {
+        baseFreq: 2750,
+        volume: 0.24,
+        endDropHz: 205,
       });
-      scheduleCrowdSwell(ctx, compressor, now + 0.48, 0.65, 0.18);
+      scheduleFootballCrowdRoar(ctx, compressor, now + 0.5, 0.95, 0.26);
+      scheduleTerraceDrum(ctx, compressor, now + 0.62, 0.3, 86);
     } else {
-      // Matchday reminder: gentle ball thump + warm stadium tunnel triad (D5 - F#5 - A5)
-      scheduleBallKickThump(ctx, compressor, now, 0.32);
-      scheduleBroadcastBell(ctx, compressor, 587.33, now + 0.05, 0.28, 0.16);
-      scheduleBroadcastBell(ctx, compressor, 739.99, now + 0.17, 0.28, 0.17);
-      scheduleBroadcastBell(ctx, compressor, 880.0, now + 0.29, 0.42, 0.18);
+      // Matchday reminder: subtle football tap + crisp European 2-note stadium alert
+      scheduleBallStrike(ctx, compressor, now, { volume: 0.32 });
+      scheduleEuropeanChime(ctx, compressor, 880.0, now + 0.06, 0.3, 0.16);
+      scheduleEuropeanChime(ctx, compressor, 1174.66, now + 0.18, 0.42, 0.18);
     }
   } catch {
     // Ignore Web Audio API restrictions if not yet interacted

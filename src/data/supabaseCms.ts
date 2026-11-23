@@ -41,7 +41,7 @@ export interface SupabaseNewsRow {
   published_at: string | null;
 }
 
-export const NEWS_CATEGORIES = ['Maç Raporu', 'Transfer', 'Duyuru', 'Özel Haber'] as const;
+export const NEWS_CATEGORIES = ['Maç Raporu', 'Haber', 'Transfer', 'Duyuru', 'Özel Haber'] as const;
 
 export function sanitizeImageUrl(url: string | null | undefined): string {
   if (!url) return '';

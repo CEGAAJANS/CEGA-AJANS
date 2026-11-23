@@ -57,7 +57,12 @@ import {
 } from '../data/supabaseCms';
 import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
 import { getCyprusDateKey } from '../data/supabaseMatches';
-import { formatFileSize, processMatchPhotoForR2, processNewsCoverForR2 } from '../utils/watermark';
+import {
+  formatFileSize,
+  processMatchPhotoForR2,
+  processNewsCoverForR2,
+  supportsWebpEncoding,
+} from '../utils/watermark';
 import { TeamLogo } from './TeamLogo';
 
 interface AdminPanelProps {
@@ -429,11 +434,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         });
       }
 
+      const canEncodeWebp = await supportsWebpEncoding();
+      const targetMime: 'image/webp' | 'image/jpeg' = canEncodeWebp ? 'image/webp' : 'image/jpeg';
+      const targetExt = canEncodeWebp ? 'webp' : 'jpg';
+
       const folderSlug = slugifyTr(resolvedTitle) || targetAlbum.id.slice(0, 8);
       const jobs = filesToUpload.map((file, idx) => {
         const seqNum = startSeq + idx;
         const code = formatPhotoCode(seqNum);
-        const key = `albums/${targetAlbum.id}/${folderSlug}-${String(seqNum).padStart(4, '0')}.jpg`;
+        const key = `albums/${targetAlbum.id}/${folderSlug}-${String(seqNum).padStart(4, '0')}.${targetExt}`;
         return {
           file,
           idx,
@@ -450,12 +459,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       const signedMap = await requestR2SignedUrls(
         jobs.map((j) => j.key),
-        'image/jpeg'
+        targetMime
       );
 
       setUploadProgress((prev) => ({
         ...prev,
-        phase: 'Canvas filigranlama & 5’li paralel R2 yükleme devam ediyor...',
+        phase: '1200px WebP dönüştürme, filigranlama & 5’li paralel R2 yükleme devam ediyor...',
       }));
 
       let uploadedCount = 0;
@@ -486,8 +495,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         }
 
         try {
-          const processed = await processMatchPhotoForR2(job.file, job.code, 1400, 0.84);
-          await uploadBlobToR2(signed.uploadUrl, processed.blob, 'image/jpeg');
+          const processed = await processMatchPhotoForR2(job.file, job.code, 1200, 0.8, targetMime);
+          await uploadBlobToR2(signed.uploadUrl, processed.blob, processed.mimeType);
 
           if (!firstCoverUrl && job.idx === 0) {
             firstCoverUrl = signed.publicUrl;
@@ -614,10 +623,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setNewsError('');
     setUploadingNewsCover(true);
     try {
-      const { blob } = await processNewsCoverForR2(file, 1600, 0.86);
+      const canEncodeWebp = await supportsWebpEncoding();
+      const targetMime: 'image/webp' | 'image/jpeg' = canEncodeWebp ? 'image/webp' : 'image/jpeg';
+      const { blob, mimeType } = await processNewsCoverForR2(file, 1400, 0.84, targetMime);
+      const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
       const safeName = slugifyTr(file.name.replace(/\.[^.]+$/, '')) || 'haber-kapak';
-      const key = `news/${Date.now()}-${safeName}.jpg`;
-      const publicUrl = await uploadSingleFileToR2(key, blob, 'image/jpeg');
+      const key = `news/${Date.now()}-${safeName}.${ext}`;
+      const publicUrl = await uploadSingleFileToR2(key, blob, mimeType);
       setNewsCoverUrl(publicUrl);
       onNotify('Haber kapak fotoğrafı Cloudflare R2’ye yüklendi.');
     } catch (err) {
@@ -824,7 +836,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             Yönetim Paneli
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
-            500-800 fotoğraflık maç albümlerini otomatik filigran &amp; global sıra numarasıyla Cloudflare R2’ye yükleyin ve spor haberlerini yönetin.
+            Maç albümlerini otomatik filigran &amp; global sıra numarasıyla Cloudflare R2’ye yükleyin ve spor haberlerini yönetin.
           </p>
         </div>
 
@@ -1179,10 +1191,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <ImagePlus className="w-6 h-6" />
               </div>
               <h3 className="mt-3 font-display text-lg font-bold text-zinc-950 dark:text-white">
-                500-800 Adet Maç Fotoğrafını Seçin veya Buraya Sürükleyin
+                Maç Fotoğraflarını Seçin ve Buraya Sürükleyin
               </h3>
               <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto">
-                JPG / PNG dosyalarını tek seferde seçebilirsiniz. Yükleme sırasında tarayıcı belleğini koruyan 5’li paralel kuyrukla her kareye CegaAjans filigranı ve global sıra numarası basılır.
+                JPG / PNG dosyalarını tek seferde seçebilirsiniz. Yükleme sırasında fotoğraflar otomatik 1200px WebP formatına optimize edilir ve tarayıcı belleğini koruyan 5’li paralel kuyrukla her kareye CegaAjans filigranı ile global sıra numarası basılır.
               </p>
 
               {selectedFiles.length > 0 && (
