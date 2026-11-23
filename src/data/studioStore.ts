@@ -51,7 +51,7 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
   },
   {
     id: 'ad-hero-bottom',
-    name: 'Hero Altı / Canlı Skorlar Üstü Banner',
+    name: 'Albüm ve Haber Arası Banner',
     sizeLabel: '728 × 90',
     width: 728,
     height: 90,

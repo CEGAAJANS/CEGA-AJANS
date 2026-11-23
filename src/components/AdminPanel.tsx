@@ -98,6 +98,30 @@ function extractIsoDateFromMatch(match: KtffMatchItem): string {
   if (dotMatch) {
     return `${dotMatch[3]}-${dotMatch[2].padStart(2, '0')}-${dotMatch[1].padStart(2, '0')}`;
   }
+  const trMonths: Record<string, string> = {
+    ocak: '01',
+    subat: '02',
+    şubat: '02',
+    mart: '03',
+    nisan: '04',
+    mayis: '05',
+    mayıs: '05',
+    haziran: '06',
+    temmuz: '07',
+    agustos: '08',
+    ağustos: '08',
+    eylul: '09',
+    eylül: '09',
+    ekim: '10',
+    kasim: '11',
+    kasım: '11',
+    aralik: '12',
+    aralık: '12',
+  };
+  const trMatch = dateLabel.toLocaleLowerCase('tr-TR').match(/(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})/);
+  if (trMatch && trMonths[trMatch[2]]) {
+    return `${trMatch[3]}-${trMonths[trMatch[2]]}-${trMatch[1].padStart(2, '0')}`;
+  }
   return getCyprusDateKey(new Date());
 }
 
@@ -187,18 +211,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const loadNextSeq = useCallback(async () => {
     try {
-      const next = await getNextPhotoSeqNum();
+      const next = await getNextPhotoSeqNum(editingAlbumId);
       setNextSeqPreview(next);
     } catch {
-      setNextSeqPreview(null);
+      setNextSeqPreview(editingAlbumId ? null : 1);
     }
-  }, []);
+  }, [editingAlbumId]);
 
   useEffect(() => {
     if (session) {
       void loadNextSeq();
     }
-  }, [session, albums.length, loadNextSeq]);
+  }, [session, albums.length, editingAlbumId, loadNextSeq]);
 
   const sortedMatchesForDropdown = useMemo(() => {
     return [...supabaseMatches].sort((a, b) => {
@@ -398,7 +422,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const totalCount = filesToUpload.length;
     setUploadProgress({
       active: true,
-      phase: 'Global sıra numarası ve albüm hazırlanıyor...',
+      phase: 'Albüm sıra numarası (#0001...) ve kayıt hazırlanıyor...',
       uploaded: 0,
       total: totalCount,
       failed: 0,
@@ -406,7 +430,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     try {
-      const startSeq = await getNextPhotoSeqNum();
+      const startSeq = await getNextPhotoSeqNum(editingAlbumId);
 
       let targetAlbum: Album;
       if (editingAlbumId) {
@@ -915,7 +939,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {nextSeqPreview !== null && activeTab === 'albums' && (
           <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] text-xs">
             <Layers className="w-3.5 h-3.5 text-accent" />
-            <span className="text-zinc-600 dark:text-zinc-400">Sonraki Global Sıra No:</span>
+            <span className="text-zinc-600 dark:text-zinc-400">
+              {editingAlbumId ? 'Albümde Sıradaki No:' : 'Albüm Başlangıç No:'}
+            </span>
             <span className="font-mono font-extrabold text-accent tabular-nums">
               {formatPhotoCode(nextSeqPreview)}
             </span>
@@ -938,7 +964,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {editingAlbumId ? 'Albümü Düzenle / Yeni Fotoğraf Ekle' : 'Yeni Maç Albümü Yükle'}
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                  Her fotoğraf 1200px WebP formatına optimize edilir, %28 opaklıklı CegaAjans logosu tekrarlı basılır ve kesintisiz sıra numarası (#0001...) eklenir.
+                  Her fotoğraf 1200px WebP formatına optimize edilir, sıklaştırılmış CegaAjans logosu basılır ve her yeni albümde #0001’den başlayan sıra numarası eklenir.
                 </p>
               </div>
               {editingAlbumId && (
@@ -1193,7 +1219,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 Maç Fotoğraflarını Seçin ve Buraya Sürükleyin
               </h3>
               <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto">
-                JPG / PNG dosyalarını tek seferde seçebilirsiniz. Yükleme sırasında fotoğraflar otomatik 1200px WebP formatına optimize edilir ve tarayıcı belleğini koruyan 5’li paralel kuyrukla her kareye CegaAjans filigranı ile global sıra numarası basılır.
+                JPG / PNG dosyalarını tek seferde seçebilirsiniz. Yükleme sırasında fotoğraflar otomatik 1200px WebP formatına optimize edilir ve tarayıcı belleğini koruyan 5’li paralel kuyrukla her kareye CegaAjans filigranı ile albüm sıra numarası (#0001...) basılır.
               </p>
 
               {selectedFiles.length > 0 && (

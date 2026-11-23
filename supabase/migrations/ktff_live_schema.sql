@@ -105,6 +105,7 @@ ALTER TABLE public.match_notification_logs ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.leagues TO anon, authenticated;
 GRANT SELECT ON public.standings TO anon, authenticated;
 GRANT SELECT ON public.top_scorers TO anon, authenticated;
+GRANT SELECT ON public.match_notification_logs TO anon, authenticated;
 
 -- Edge Function (service_role) yazma izinleri
 GRANT ALL ON public.leagues TO service_role;
@@ -141,12 +142,18 @@ CREATE POLICY "Public read top_scorers"
   TO anon, authenticated
   USING (true);
 
+DROP POLICY IF EXISTS "Public read match_notification_logs" ON public.match_notification_logs;
+CREATE POLICY "Public read match_notification_logs"
+  ON public.match_notification_logs FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
 -- 7) Supabase Realtime yayınına tabloları güvenle ekle
 DO $$
 DECLARE
   tbl text;
 BEGIN
-  FOREACH tbl IN ARRAY ARRAY['matches', 'leagues', 'standings', 'top_scorers']
+  FOREACH tbl IN ARRAY ARRAY['matches', 'leagues', 'standings', 'top_scorers', 'match_notification_logs']
   LOOP
     IF EXISTS (
       SELECT 1 FROM information_schema.tables

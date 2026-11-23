@@ -280,9 +280,9 @@ export function drawWatermarkOnCanvas(
 
   if (config.pattern === 'cegaajans') {
     const scaleFactor = Math.max(0.6, Math.min(1.75, (config.fontSize || 30) / 30));
-    const tileW = Math.max(115, baseUnit * 0.145 * scaleFactor);
-    const stepX = tileW * 1.06;
-    const stepY = tileW * 0.54;
+    const tileW = Math.max(102, baseUnit * 0.125 * scaleFactor);
+    const stepX = tileW * 0.96;
+    const stepY = tileW * 0.44;
     const rad = ((config.angle || 0) * Math.PI) / 180;
 
     ctx.translate(width / 2, height / 2);
@@ -790,30 +790,30 @@ export async function processMatchPhotoForR2(
     bitmap = null;
     fallbackImg = null;
 
-    // 2) Full-surface horizontal + vertical tiled watermark at 28% opacity
+    // 2) Full-surface dense horizontal + vertical staggered logo matrix at 28% opacity
     ctx.save();
     ctx.globalAlpha = 0.28;
     const baseUnit = Math.max(targetW, targetH);
 
     if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
-      const tileW = Math.max(130, Math.round(baseUnit * 0.175));
-      const tileH = Math.max(40, Math.round((tileW * logoSource.height) / logoSource.width));
-      const stepX = Math.round(tileW * 1.38);
-      const stepY = Math.round(tileH * 2.15);
+      const tileW = Math.max(106, Math.round(baseUnit * 0.14));
+      const tileH = Math.max(34, Math.round((tileW * logoSource.height) / logoSource.width));
+      const stepX = Math.round(tileW * 1.22);
+      const stepY = Math.round(tileH * 1.62);
 
       ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
       ctx.shadowBlur = 2;
 
       let row = 0;
-      for (let y = Math.round(tileH * 0.65); y < targetH + tileH; y += stepY) {
+      for (let y = Math.round(tileH * 0.52); y < targetH + tileH; y += stepY) {
         const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
-        for (let x = -offsetX; x < targetW + tileW; x += stepX) {
+        for (let x = -stepX + offsetX; x < targetW + tileW; x += stepX) {
           ctx.drawImage(logoSource.element, x, y - tileH / 2, tileW, tileH);
         }
         row += 1;
       }
     } else {
-      const fontSize = Math.max(16, Math.round(baseUnit * 0.024));
+      const fontSize = Math.max(15, Math.round(baseUnit * 0.021));
       ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -823,13 +823,13 @@ export async function processMatchPhotoForR2(
 
       const brandText = 'CEGAAJANS PHOTOGRAPHY';
       const measured = ctx.measureText(brandText).width;
-      const stepX = Math.round(measured + fontSize * 3.2);
-      const stepY = Math.round(fontSize * 4.8);
+      const stepX = Math.round(measured + fontSize * 2.2);
+      const stepY = Math.round(fontSize * 3.4);
 
       let row = 0;
-      for (let y = Math.round(stepY * 0.45); y < targetH + stepY; y += stepY) {
+      for (let y = Math.round(stepY * 0.4); y < targetH + stepY; y += stepY) {
         const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
-        for (let x = offsetX; x < targetW + stepX; x += stepX) {
+        for (let x = -stepX + offsetX; x < targetW + stepX; x += stepX) {
           ctx.strokeText(brandText, x, y);
           ctx.fillText(brandText, x, y);
         }

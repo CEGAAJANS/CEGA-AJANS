@@ -15,6 +15,7 @@ import {
 import { TeamLogo } from './TeamLogo';
 import { requestNotificationPermissionNow } from '../lib/oneSignal';
 import { translateMatchStatus, useLanguage } from '../lib/i18n';
+import { isUnknownMatchTime } from '../data/supabaseMatches';
 
 interface LiveScoreBarProps {
   liveData: KtffLivePayload | null;
@@ -482,7 +483,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                 className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#0A0A0C] border border-zinc-200 dark:border-zinc-800/80"
               >
                 <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                  {rem.homeTeam} - {rem.awayTeam} ({rem.time})
+                  {rem.homeTeam} - {rem.awayTeam}
+                  {!isUnknownMatchTime(rem.time) ? ` (${rem.time})` : ''}
                 </span>
                 {onRemoveReminder && (
                   <button
@@ -528,7 +530,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                         ? `${t('liveBadge')} (${m.minute || t('playing')})`
                         : m.isPlayed
                           ? `${t('fullTimeShort')} (${m.scoreText})`
-                          : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${m.time}`}
+                          : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${isUnknownMatchTime(m.time) ? 'Saati belirsiz' : m.time}`}
                   </p>
                   <p className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">
                     {m.homeTeam} - {m.awayTeam}

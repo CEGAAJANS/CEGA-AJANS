@@ -30,6 +30,7 @@ import {
   extractNumericMinute,
   fetchMatchByIdFromSupabase,
   getMatchSortTimestamp,
+  isUnknownMatchTime,
 } from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
@@ -211,10 +212,12 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   const isLive = detail?.isLive ?? match.isLive;
   const isPlayed = detail?.isPlayed ?? match.isPlayed;
   const isHalfTime = Boolean(match.isHalfTime);
+  const displayTime = isUnknownMatchTime(match.time) ? '--:--' : match.time;
+  const displayTimeDetail = isUnknownMatchTime(match.time) ? 'Saati Belirlenecek' : match.time;
   const scoreDisplay =
     isPlayed || isLive
       ? `${detail?.homeScore || match.homeScore || '0'} - ${detail?.awayScore || match.awayScore || '0'}`
-      : match.time || 'vs';
+      : displayTime || 'vs';
   const statusText = isHalfTime
     ? `${t('halfTime')} (${t('halfTimeShort')})`
     : isLive
@@ -297,7 +300,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 {detail?.leagueLabel || match.leagueName || 'Karşılaşma Merkezi'}
               </p>
               <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                {detail?.dateTimeLabel || `${match.dateLabel || ''} ${match.time ? `· ${match.time}` : ''}`}
+                {detail?.dateTimeLabel ||
+                  [match.dateLabel || '', displayTimeDetail].filter(Boolean).join(' · ')}
               </p>
             </div>
           </div>
@@ -359,8 +363,11 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 </span>
               ) : (
                 <div className="px-4 sm:px-5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 flex flex-col items-center justify-center leading-none">
-                  <span className="font-mono text-lg sm:text-2xl font-bold tabular-nums text-zinc-900 dark:text-white whitespace-nowrap">
-                    {match.time || 'vs'}
+                  <span
+                    title={isUnknownMatchTime(match.time) ? 'Maç saati henüz açıklanmadı' : undefined}
+                    className="font-mono text-lg sm:text-2xl font-bold tabular-nums text-zinc-900 dark:text-white whitespace-nowrap"
+                  >
+                    {displayTime || 'vs'}
                   </span>
                   {(match.shortDate || match.dateLabel) && (
                     <span className="mt-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
@@ -587,7 +594,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                       label="Tarih / Saat"
                       value={
                         detail?.dateTimeLabel ||
-                        `${match.dateLabel || ''} ${match.time ? `· ${match.time}` : ''}`.trim()
+                        [match.dateLabel || '', displayTimeDetail].filter(Boolean).join(' · ')
                       }
                     />
                   )}

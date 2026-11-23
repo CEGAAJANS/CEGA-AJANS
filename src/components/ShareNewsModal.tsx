@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, ExternalLink, MessageCircle, Share2, X } from 'lucide-react';
 import type { NewsArticle } from '../types';
+import { getPublicShareOrigin } from '../utils/shareUrl';
 
 interface ShareNewsModalProps {
   article: NewsArticle | null;
@@ -17,7 +18,7 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
 
   if (!article) return null;
 
-  const shareUrl = `${window.location.origin}/?haber=${encodeURIComponent(article.slug)}`;
+  const shareUrl = `${getPublicShareOrigin()}/?haber=${encodeURIComponent(article.slug)}`;
   const shareMessage = `${article.title}\n\n${article.summary}\n\nHaberi oku: ${shareUrl}`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
   const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;

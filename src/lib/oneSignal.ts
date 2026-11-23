@@ -3,7 +3,8 @@ import OneSignal from 'react-onesignal';
 export const ONESIGNAL_APP_ID = '9108ee79-51c5-4806-831e-60f495242655';
 export const ONESIGNAL_SAFARI_WEB_ID =
   'web.onesignal.auto.062df339-1bd4-46c8-a38c-e44e38d5b29c';
-export const ONESIGNAL_SERVICE_WORKER_PATH = 'OneSignalSDKWorker.js';
+export const ONESIGNAL_SERVICE_WORKER_PATH = 'service-worker.js';
+export const ONESIGNAL_SERVICE_WORKER_SCOPE = '/';
 
 interface OneSignalLike {
   init?: (options: Record<string, unknown>) => Promise<void>;
@@ -123,6 +124,7 @@ export async function initOneSignal(): Promise<boolean> {
                       appId: ONESIGNAL_APP_ID,
                       safari_web_id: ONESIGNAL_SAFARI_WEB_ID,
                       serviceWorkerPath: ONESIGNAL_SERVICE_WORKER_PATH,
+                      serviceWorkerParam: { scope: ONESIGNAL_SERVICE_WORKER_SCOPE },
                       allowLocalhostAsSecureOrigin: true,
                     });
                   }
@@ -158,6 +160,7 @@ export async function initOneSignal(): Promise<boolean> {
           appId: ONESIGNAL_APP_ID,
           safari_web_id: ONESIGNAL_SAFARI_WEB_ID,
           serviceWorkerPath: ONESIGNAL_SERVICE_WORKER_PATH,
+          serviceWorkerParam: { scope: ONESIGNAL_SERVICE_WORKER_SCOPE },
           allowLocalhostAsSecureOrigin: true,
         });
         isInitialized = true;
@@ -280,8 +283,15 @@ export async function subscribeToMatchPush(matchId: string): Promise<{
     const ready = await initOneSignal();
     const sdk = getActiveOneSignalSdk();
 
-    if (ready && sdk?.User?.addTag) {
-      if (permResult.granted) {
+    if (ready && sdk?.User && permResult.granted) {
+      if (sdk.User.PushSubscription && !sdk.User.PushSubscription.optedIn) {
+        await withTimeout(
+          Promise.resolve(sdk.User.PushSubscription.optIn?.()),
+          3000,
+          undefined
+        );
+      }
+      if (sdk.User.addTag) {
         await withTimeout(
           Promise.resolve(sdk.User.addTag(tagKey, 'true')),
           2500,
@@ -432,4 +442,53 @@ export async function unsubscribeFromAllMatchesPush(matchIds: string[]): Promise
     console.warn('[OneSignal] Tüm maç bildirim etiketleri kaldırılamadı:', err);
   }
 }
+
+/**
+ * Quietly ensures existing granted subscribers stay opted-in to the unified
+ * service worker and have their match tags synced on OneSignal after app updates.
+ */
+export async function syncOneSignalTagsIfSubscribed(
+  allMatchesEnabled: boolean,
+  matchIds: string[]
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
+  if (Notification.permission !== 'granted') return;
+  if (!allMatchesEnabled && matchIds.length === 0) return;
+
+  try {
+    const ready = await initOneSignal();
+    const sdk = getActiveOneSignalSdk();
+    if (!ready || !sdk?.User) return;
+
+    if (sdk.User.PushSubscription && !sdk.User.PushSubscription.optedIn) {
+      await withTimeout(Promise.resolve(sdk.User.PushSubscription.optIn?.()), 3000, undefined);
+    }
+
+    const uniqueIds = Array.from(new Set(matchIds.filter(Boolean))).slice(0, 60);
+    const tagMap: Record<string, string> = {};
+    if (allMatchesEnabled) {
+      tagMap.all_matches = 'true';
+    }
+    for (const id of uniqueIds) {
+      tagMap[`match_${id}`] = 'true';
+    }
+
+    if (Object.keys(tagMap).length === 0) return;
+    if (sdk.User.addTags) {
+      await withTimeout(Promise.resolve(sdk.User.addTags(tagMap)), 3500, undefined);
+    } else if (sdk.User.addTag) {
+      const addTagFn = sdk.User.addTag;
+      await withTimeout(
+        Promise.allSettled(
+          Object.entries(tagMap).map(([k, v]) => Promise.resolve(addTagFn(k, v)))
+        ),
+        3500,
+        undefined
+      );
+    }
+  } catch {
+    // Non-blocking background sync
+  }
+}
+
 

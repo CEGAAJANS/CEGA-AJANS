@@ -1,4 +1,8 @@
-const CACHE_NAME = 'cegaajans-pwa-v24';
+importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
+
+const CACHE_NAME = 'cegaajans-pwa-v26';
+const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
+const SYNC_STATE_URL = '/_cega_sync_state.json';
 const CORE_ASSETS = [
   '/manifest.json',
   '/alaykoy-logo.jpg',
@@ -9,6 +13,184 @@ const CORE_ASSETS = [
   '/apple-touch-icon.png',
   '/favicon.ico',
 ];
+
+async function readSwSyncState() {
+  try {
+    const cache = await caches.open(SYNC_STATE_CACHE);
+    const res = await cache.match(SYNC_STATE_URL);
+    if (!res) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function writeSwSyncState(state) {
+  try {
+    const cache = await caches.open(SYNC_STATE_CACHE);
+    await cache.put(
+      SYNC_STATE_URL,
+      new Response(JSON.stringify(state), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+  } catch {
+    // Ignore cache write errors
+  }
+}
+
+function buildFiredKeySet(list) {
+  const out = new Set();
+  if (Array.isArray(list)) {
+    for (const item of list) {
+      if (typeof item === 'string' && item) out.add(item);
+    }
+  }
+  return out;
+}
+
+async function runSwBackgroundNotificationSync() {
+  const state = await readSwSyncState();
+  if (!state || !state.supabaseUrl || !state.supabaseAnonKey) return;
+  const tracked = Array.isArray(state.trackedMatches) ? state.trackedMatches : [];
+  if (!state.allMatchesEnabled && tracked.length === 0) return;
+
+  const headers = {
+    apikey: state.supabaseAnonKey,
+    Authorization: `Bearer ${state.supabaseAnonKey}`,
+  };
+
+  try {
+    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [logsRes, matchesRes] = await Promise.all([
+      fetch(
+        `${state.supabaseUrl}/rest/v1/match_notification_logs?select=event_key,match_id,event_type,sent_at&sent_at=gte.${encodeURIComponent(sinceIso)}&order=sent_at.desc&limit=120`,
+        { headers }
+      ).catch(() => null),
+      tracked.length > 0 && tracked.length <= 40
+        ? fetch(
+            `${state.supabaseUrl}/rest/v1/matches?select=id,home_team,away_team,home_score,away_score,status,minute,is_half_time,match_time,league&id=in.(${tracked.map((t) => encodeURIComponent(t.matchId)).join(',')})`,
+            { headers }
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const firedSet = buildFiredKeySet(state.firedKeys);
+
+    if (logsRes && logsRes.ok) {
+      const logs = await logsRes.json();
+      if (Array.isArray(logs)) {
+        for (const row of logs) {
+          if (row && typeof row.event_key === 'string') {
+            firedSet.add(row.event_key);
+          }
+        }
+      }
+    }
+
+    const updatedSnapshots = [...tracked];
+    if (matchesRes && matchesRes.ok) {
+      const rows = await matchesRes.json();
+      if (Array.isArray(rows)) {
+        const now = Date.now();
+        for (const row of rows) {
+          const id = String(row.id || '');
+          const idx = updatedSnapshots.findIndex((t) => t.matchId === id);
+          if (idx === -1) continue;
+          const snap = updatedSnapshots[idx];
+
+          const st = String(row.status || '').toLowerCase();
+          const min = String(row.minute || '').toLowerCase();
+          const isHT = Boolean(row.is_half_time) || st.includes('devre') || min === 'iy';
+          const isPlayed =
+            !isHT && (st.includes('sonucu') || st === 'ms' || st === 'ft' || st === 'bitti');
+          const isLive = isHT || (!isPlayed && (st.includes('canlı') || st.includes('canli') || /^\d+/.test(min)));
+          const scoreStr = `${row.home_score ?? 0} - ${row.away_score ?? 0}`;
+          const kickoffMs = row.match_time ? Date.parse(row.match_time) : snap.kickoffAt || NaN;
+
+          const pushLocalIfMissing = async (eventKey, title, body, tag) => {
+            if (firedSet.has(eventKey)) return;
+            firedSet.add(eventKey);
+            if (self.registration && self.registration.showNotification) {
+              await self.registration.showNotification(title, {
+                body,
+                icon: '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png',
+                badge: '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png',
+                tag,
+              });
+            }
+          };
+
+          if (isLive && !snap.kickoffNotified) {
+            await pushLocalIfMissing(
+              `${id}:kickoff`,
+              `🔴 CANLI · ${row.home_team} - ${row.away_team}`,
+              `${row.league || 'KTFF'} · Karşılaşma başladı`,
+              `cegaajans-sync-${id}-kickoff`
+            );
+            snap.kickoffNotified = true;
+          }
+
+          if (isLive && snap.kickoffNotified && snap.lastScore && snap.lastScore !== 'vs' && scoreStr !== snap.lastScore) {
+            await pushLocalIfMissing(
+              `${id}:goal:${scoreStr}`,
+              `⚽ GOL · ${row.home_team} ${scoreStr} ${row.away_team}`,
+              `${row.minute || 'CANLI'} · ${row.league || 'KTFF'}`,
+              `cegaajans-sync-${id}-goal-${scoreStr.replace(/\s+/g, '')}`
+            );
+          }
+
+          if (isHT && !snap.halfTimeNotified) {
+            await pushLocalIfMissing(
+              `${id}:halftime`,
+              `⏸️ İY · ${row.home_team} ${scoreStr} ${row.away_team}`,
+              `Devre Arası · ${row.league || 'KTFF'}`,
+              `cegaajans-sync-${id}-ht`
+            );
+            snap.halfTimeNotified = true;
+          }
+
+          const elapsedMin = Number.isFinite(kickoffMs) ? (now - kickoffMs) / 60000 : NaN;
+          if (
+            isPlayed &&
+            !isHT &&
+            !snap.finishedNotified &&
+            snap.kickoffNotified &&
+            (!Number.isFinite(elapsedMin) || elapsedMin >= 96)
+          ) {
+            await pushLocalIfMissing(
+              `${id}:fulltime`,
+              `🏁 MS · ${row.home_team} ${scoreStr} ${row.away_team}`,
+              `Maç Sonucu · ${row.league || 'KTFF'}`,
+              `cegaajans-sync-${id}-ft`
+            );
+            snap.finishedNotified = true;
+          }
+
+          snap.lastScore = isLive || isPlayed ? scoreStr : snap.lastScore;
+        }
+      }
+    }
+
+    const prunedKeys = Array.from(firedSet).slice(-250);
+    await writeSwSyncState({
+      ...state,
+      trackedMatches: updatedSnapshots,
+      firedKeys: prunedKeys,
+      lastBackgroundSyncAt: Date.now(),
+    });
+
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+      client.postMessage({
+        type: 'SW_MATCH_STATE_UPDATED',
+        firedKeys: prunedKeys,
+      });
+    }
+  } catch {
+    // Non-blocking background sync
+  }
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -28,7 +210,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) => {
-            if (key !== CACHE_NAME) {
+            if (key !== CACHE_NAME && key !== SYNC_STATE_CACHE) {
               return caches.delete(key);
             }
             return Promise.resolve();
@@ -40,8 +222,81 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+  if (event.data.type === 'SYNC_MATCH_STATE' && event.data.payload) {
+    event.waitUntil(
+      (async () => {
+        const existing = await readSwSyncState();
+        const incoming = event.data.payload;
+        const mergedFired = Array.from(
+          new Set([
+            ...(Array.isArray(existing?.firedKeys) ? existing.firedKeys : []),
+            ...(Array.isArray(incoming.firedKeys) ? incoming.firedKeys : []),
+          ])
+        ).slice(-250);
+        await writeSwSyncState({
+          ...incoming,
+          firedKeys: mergedFired,
+        });
+      })()
+    );
+    return;
+  }
+  if (event.data.type === 'RUN_BACKGROUND_SYNC') {
+    event.waitUntil(runSwBackgroundNotificationSync());
+  }
+});
+
+// Passive push listener: records OneSignal server push keys into sync state so client never duplicates alerts
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  event.waitUntil(
+    (async () => {
+      try {
+        const raw = event.data.json();
+        const customData = raw?.custom?.a || raw?.data || raw?.additionalData || {};
+        const matchId = customData.matchId ? String(customData.matchId) : '';
+        const phase = customData.statusPhase ? String(customData.statusPhase) : '';
+        const scoreText = customData.scoreText ? String(customData.scoreText) : '';
+        if (!matchId || !phase) return;
+
+        const eventKey =
+          phase === 'goal' && scoreText
+            ? `${matchId}:goal:${scoreText}`
+            : `${matchId}:${phase}`;
+
+        const state = await readSwSyncState();
+        if (state) {
+          const fired = buildFiredKeySet(state.firedKeys);
+          fired.add(eventKey);
+          const firedKeys = Array.from(fired).slice(-250);
+          await writeSwSyncState({ ...state, firedKeys, lastPushAt: Date.now() });
+        }
+
+        const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clients) {
+          client.postMessage({ type: 'PUSH_STATE_SYNCED', eventKey });
+        }
+      } catch {
+        // Ignore non-JSON push payloads
+      }
+    })()
+  );
+});
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'ktff-match-sync') {
+    event.waitUntil(runSwBackgroundNotificationSync());
+  }
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'ktff-match-sync') {
+    event.waitUntil(runSwBackgroundNotificationSync());
   }
 });
 
@@ -117,6 +372,11 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
+  const tag = String(event.notification?.tag || '');
+  // Only handle our local browser alerts; let OneSignal SDK handle its own push clicks
+  if (!tag.startsWith('alert-') && !tag.startsWith('cegaajans-')) {
+    return;
+  }
   event.notification.close();
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -126,7 +386,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('/');
+        return self.clients.openWindow('/?sayfa=ligler');
       }
       return undefined;
     })

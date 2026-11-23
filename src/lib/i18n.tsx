@@ -233,6 +233,8 @@ const translations = {
 
     // News
     newsBrandLabel: 'CegaAjans Spor Haberleri',
+    newsHeroTagline: 'Spor Haberleri',
+    featuredNews: 'Vitrindeki Haber',
     allNews: 'Tüm Haberler',
     readNews: 'Haberi Oku',
     share: 'Paylaş',
@@ -449,6 +451,8 @@ const translations = {
 
     // News
     newsBrandLabel: 'CegaAjans Sports News',
+    newsHeroTagline: 'Sports News',
+    featuredNews: 'Featured Story',
     allNews: 'All News',
     readNews: 'Read More',
     share: 'Share',

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Lock, Mail, MessageSquare, X } from 'lucide-react';
 import type { Album } from '../types';
+import { getPublicShareOrigin } from '../utils/shareUrl';
 
 interface ShareAlbumModalProps {
   album: Album | null;
@@ -20,7 +21,7 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
 
   if (!album) return null;
 
-  const shareUrl = `${window.location.origin}/?album=${encodeURIComponent(album.slug)}`;
+  const shareUrl = `${getPublicShareOrigin()}/?album=${encodeURIComponent(album.slug)}`;
   const inviteText = `Merhaba, CegaAjans Foto üzerinden "${album.title}" albümündeki ${photoCount} adet filigranlı kareyi sizinle paylaşıyorum.\n\nAlbümü incelemek ve lisanslamak için:\n${shareUrl}${
     album.visibility === 'pin' ? '\n\n(Bu albüm şifre korumalıdır; erişim PIN kodunu ayrıca ileteceğim.)' : ''
   }`;

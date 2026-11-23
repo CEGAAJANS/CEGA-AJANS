@@ -361,6 +361,12 @@ function isPlainTimeString(value?: string): boolean {
   return /^\d{1,2}:\d{2}(:\d{2})?$/.test(value.trim());
 }
 
+export function isUnknownMatchTime(time?: string): boolean {
+  if (!time) return true;
+  const trimmed = time.trim();
+  return !trimmed || trimmed === '--:--' || trimmed === '00:00' || trimmed === '0:00';
+}
+
 function parseDateAndTime(row: RawRow): {
   dateLabel?: string;
   shortDate?: string;
@@ -472,6 +478,12 @@ function parseDateAndTime(row: RawRow): {
     } else {
       time = '';
     }
+  }
+
+  // KTFF uses "00:00" as placeholder when a future match's kickoff hour is not scheduled yet
+  if (time === '00:00' || time === '0:00') {
+    time = '';
+    kickoffIso = undefined;
   }
 
   return {
@@ -1799,7 +1811,12 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
     id: match.id,
     matchNo: match.id,
     leagueLabel: match.leagueName || 'AKSA Süper Lig',
-    dateTimeLabel: `${match.dateLabel || ''}${match.time ? ` · ${match.time}` : ''}`.trim(),
+    dateTimeLabel: [
+      match.dateLabel || '',
+      isUnknownMatchTime(match.time) ? 'Saati Belirlenecek' : match.time,
+    ]
+      .filter(Boolean)
+      .join(' · '),
     statusLabel:
       match.status ||
       (match.isHalfTime
@@ -2291,6 +2308,93 @@ export function subscribeToKtffExtraTablesRealtime(onRefreshTables: () => void):
 
   return () => {
     if (debounceTimer) clearTimeout(debounceTimer);
+    void supabase.removeChannel(channel);
+  };
+}
+
+export interface ServerMatchNotificationLog {
+  eventKey: string;
+  matchId: string;
+  eventType: string;
+  sentAt: string;
+}
+
+export function getSupabaseConnectionConfig(): { url: string; anonKey: string } | null {
+  const clientAny = supabase as unknown as {
+    supabaseUrl?: string;
+    supabaseKey?: string;
+  };
+  if (
+    typeof clientAny.supabaseUrl === 'string' &&
+    clientAny.supabaseUrl &&
+    typeof clientAny.supabaseKey === 'string' &&
+    clientAny.supabaseKey
+  ) {
+    return { url: clientAny.supabaseUrl, anonKey: clientAny.supabaseKey };
+  }
+  return null;
+}
+
+export async function fetchRecentNotificationLogsFromSupabase(
+  matchIds?: string[]
+): Promise<ServerMatchNotificationLog[]> {
+  try {
+    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    let query = supabase
+      .from('match_notification_logs')
+      .select('event_key, match_id, event_type, sent_at')
+      .gte('sent_at', sinceIso)
+      .order('sent_at', { ascending: false })
+      .limit(120);
+
+    if (matchIds && matchIds.length > 0 && matchIds.length <= 40) {
+      query = query.in('match_id', matchIds);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    return data
+      .map((row) => {
+        const r = row as RawRow;
+        const eventKey = readString(r, ['event_key', 'eventKey']);
+        const matchId = readString(r, ['match_id', 'matchId']);
+        const eventType = readString(r, ['event_type', 'eventType']) || '';
+        const sentAt = readString(r, ['sent_at', 'sentAt']) || '';
+        if (!eventKey || !matchId) return null;
+        return { eventKey, matchId, eventType, sentAt };
+      })
+      .filter((x): x is ServerMatchNotificationLog => x !== null);
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeToNotificationLogsRealtime(
+  onLog: (log: ServerMatchNotificationLog) => void
+): () => void {
+  const channel = supabase
+    .channel('ktff-match-notification-logs')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'match_notification_logs' },
+      (payload) => {
+        const row = payload.new as RawRow | null;
+        if (!row) return;
+        const eventKey = readString(row, ['event_key', 'eventKey']);
+        const matchId = readString(row, ['match_id', 'matchId']);
+        const eventType = readString(row, ['event_type', 'eventType']) || '';
+        const sentAt = readString(row, ['sent_at', 'sentAt']) || new Date().toISOString();
+        if (eventKey && matchId) {
+          onLog({ eventKey, matchId, eventType, sentAt });
+        }
+      }
+    )
+    .subscribe();
+
+  return () => {
     void supabase.removeChannel(channel);
   };
 }

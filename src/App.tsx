@@ -23,6 +23,7 @@ import {
   WhatsAppLogo,
   type ActiveSection,
 } from './components/Navbar';
+import { NewsHeroSection } from './components/NewsHeroSection';
 import { NewsPage } from './components/NewsPage';
 import { NewsSection } from './components/NewsSection';
 import { NewsStripBar } from './components/NewsStripBar';
@@ -58,15 +59,20 @@ import {
   buildKtffLivePayloadFromMatches,
   fetchLeaguesFromSupabase,
   fetchMatchesFromSupabase,
+  fetchRecentNotificationLogsFromSupabase,
   fetchStandingsFromSupabase,
   fetchTopScorersFromSupabase,
+  getSupabaseConnectionConfig,
+  isUnknownMatchTime,
   subscribeToKtffExtraTablesRealtime,
   subscribeToMatchesRealtime,
+  subscribeToNotificationLogsRealtime,
 } from './data/supabaseMatches';
 import {
   initOneSignal,
   subscribeToAllMatchesPush,
   subscribeToMatchPush,
+  syncOneSignalTagsIfSubscribed,
   unsubscribeFromAllMatchesPush,
   unsubscribeFromMatchPush,
 } from './lib/oneSignal';
@@ -86,11 +92,15 @@ import {
   writeCachedTopScorers,
 } from './lib/swrCache';
 import {
+  getFiredMatchAlertKeys,
+  hasFiredMatchAlertKey,
   loadMatchReminders,
+  markMatchAlertKeyFired,
   parseTurkishMatchDateTime,
   playMatchAlertSound,
   saveMatchReminders,
   sendBrowserMatchNotification,
+  syncMatchStateToServiceWorker,
   type MatchAlertSoundKind,
 } from './utils/matchReminders';
 
@@ -206,6 +216,28 @@ export default function App() {
     saveMatchReminders(matchReminders);
   }, [matchReminders]);
 
+  // Synchronize tracked matches, reminder phases & fired keys to Service Worker for background sync
+  useEffect(() => {
+    const conn = getSupabaseConnectionConfig();
+    void syncMatchStateToServiceWorker({
+      supabaseUrl: conn?.url,
+      supabaseAnonKey: conn?.anonKey,
+      allMatchesEnabled: allMatchNotificationsEnabled,
+      trackedMatches: matchReminders.map((r) => ({
+        matchId: r.matchId,
+        homeTeam: r.homeTeam,
+        awayTeam: r.awayTeam,
+        leagueName: r.leagueName,
+        kickoffAt: r.kickoffAt,
+        kickoffNotified: r.kickoffNotified,
+        halfTimeNotified: r.halfTimeNotified,
+        finishedNotified: r.finishedNotified,
+        lastScore: r.lastScore,
+      })),
+      firedKeys: getFiredMatchAlertKeys(),
+    });
+  }, [matchReminders, allMatchNotificationsEnabled]);
+
   const reminderIds = useMemo(
     () => new Set(matchReminders.map((r) => r.matchId)),
     [matchReminders]
@@ -221,6 +253,9 @@ export default function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const reminderOpSeqRef = useRef<Record<string, number>>({});
+  const hasHydratedLiveSnapshotRef = useRef<boolean>(false);
+  const livePollInFlightRef = useRef<boolean>(false);
+  const lastLivePollAtRef = useRef<number>(0);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -311,19 +346,30 @@ export default function App() {
   const pushMatchAlert = useCallback(
     (
       alertData: Omit<MatchAlertNotification, 'id' | 'createdAt'>,
-      soundType: MatchAlertSoundKind = 'reminder'
+      soundType: MatchAlertSoundKind = 'reminder',
+      dedupeKey?: string
     ) => {
+      if (dedupeKey) {
+        if (hasFiredMatchAlertKey(dedupeKey)) return;
+        markMatchAlertKeyFired(dedupeKey);
+      }
+      const stableTag = dedupeKey
+        ? `alert-${dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+        : `alert-${alertData.matchId}-${Date.now()}`;
       const newAlert: MatchAlertNotification = {
         ...alertData,
-        id: `alert-${alertData.matchId}-${Date.now()}`,
+        id: stableTag,
         createdAt: Date.now(),
       };
       playMatchAlertSound(soundType);
-      sendBrowserMatchNotification(alertData.title, alertData.body, newAlert.id, {
+      sendBrowserMatchNotification(alertData.title, alertData.body, stableTag, {
         type: alertData.type,
         icon: alertData.homeLogo || alertData.awayLogo,
       });
-      setMatchAlerts((prev) => [newAlert, ...prev.slice(0, 4)]);
+      setMatchAlerts((prev) => {
+        if (prev.some((a) => a.id === stableTag)) return prev;
+        return [newAlert, ...prev.slice(0, 4)];
+      });
     },
     []
   );
@@ -573,6 +619,7 @@ export default function App() {
   // Check active match reminders every 8 seconds and whenever live matches update
   useEffect(() => {
     if (matchReminders.length === 0) return;
+    if (!ktffLive) return;
 
     const checkReminders = () => {
       const now = Date.now();
@@ -584,6 +631,15 @@ export default function App() {
         ...activeAndUpcomingMatches,
         ...(ktffLive?.recentResults || []),
       ];
+
+      if (allKnownMatches.length === 0) return;
+
+      // On the very first data load after cold app open, silently reconcile reminder
+      // snapshots with current live state so old/background events do not flood the UI.
+      const isInitialHydration = !hasHydratedLiveSnapshotRef.current;
+      if (isInitialHydration) {
+        hasHydratedLiveSnapshotRef.current = true;
+      }
 
       let changed = false;
       const nextReminders: MatchReminder[] = [];
@@ -597,31 +653,85 @@ export default function App() {
         );
 
         const isNowLive = Boolean(matchedItem?.isLive);
-        const isNowPlayed = Boolean(matchedItem?.isPlayed && !matchedItem?.isLive);
+        const isNowHalfTime = Boolean(matchedItem?.isHalfTime);
+        const isNowPlayed = Boolean(matchedItem?.isPlayed && !matchedItem?.isLive && !isNowHalfTime);
         const currentScore = matchedItem?.scoreText || rem.lastScore;
+        const parsedMatchKickoff = matchedItem?.kickoffIso
+          ? Date.parse(matchedItem.kickoffIso)
+          : Number.NaN;
+        const kickoffAt = Number.isFinite(parsedMatchKickoff)
+          ? parsedMatchKickoff
+          : rem.kickoffAt || parseTurkishMatchDateTime(rem.dateLabel, rem.time);
+
         let nextRem: MatchReminder = {
           ...rem,
+          kickoffAt,
+          time: !isUnknownMatchTime(matchedItem?.time)
+            ? matchedItem!.time
+            : isUnknownMatchTime(rem.time)
+              ? '--:--'
+              : rem.time,
           homeLogo: matchedItem?.homeLogo || rem.homeLogo,
           awayLogo: matchedItem?.awayLogo || rem.awayLogo,
         };
 
-        const kickoffAt =
-          rem.kickoffAt || parseTurkishMatchDateTime(rem.dateLabel, rem.time);
         const triggerAt = kickoffAt
           ? kickoffAt - rem.notifyBeforeMinutes * 60_000
           : undefined;
 
-        // Prune if match already finished and was notified, or if live data is loaded and match is played/expired
         if (rem.finishedNotified) {
           changed = true;
           continue;
         }
-        if (typeof kickoffAt === 'number' && now > kickoffAt + 120 * 60_000 && !isNowLive) {
+        if (typeof kickoffAt === 'number' && now > kickoffAt + 180 * 60_000 && !isNowLive) {
           changed = true;
           continue;
         }
+
+        // Initial cold-open hydration: align reminder state silently without flooding old alerts
+        if (isInitialHydration && matchedItem) {
+          if (isNowPlayed) {
+            markMatchAlertKeyFired(`${rem.matchId}:fulltime`);
+            changed = true;
+            continue;
+          }
+          const syncedRem: MatchReminder = {
+            ...nextRem,
+            notified: isNowLive ? true : nextRem.notified,
+            kickoffNotified: isNowLive ? true : nextRem.kickoffNotified,
+            halfTimeNotified: isNowHalfTime ? true : nextRem.halfTimeNotified,
+            lastScore:
+              currentScore && currentScore !== 'vs' ? currentScore : nextRem.lastScore,
+          };
+          if (isNowLive) markMatchAlertKeyFired(`${rem.matchId}:kickoff`);
+          if (isNowHalfTime) markMatchAlertKeyFired(`${rem.matchId}:halftime`);
+          if (isNowLive && currentScore && currentScore !== 'vs') {
+            markMatchAlertKeyFired(`${rem.matchId}:goal:${currentScore}`);
+          }
+          if (
+            syncedRem.notified !== rem.notified ||
+            syncedRem.kickoffNotified !== rem.kickoffNotified ||
+            syncedRem.halfTimeNotified !== rem.halfTimeNotified ||
+            syncedRem.lastScore !== rem.lastScore ||
+            syncedRem.kickoffAt !== rem.kickoffAt
+          ) {
+            changed = true;
+          }
+          nextReminders.push(syncedRem);
+          continue;
+        }
+
+        const isPlausibleClientFullTime =
+          Boolean(matchedItem) &&
+          isNowPlayed &&
+          !isNowLive &&
+          !isNowHalfTime &&
+          (typeof kickoffAt !== 'number' ||
+            now - kickoffAt >= 98 * 60_000 ||
+            matchedItem?.status === 'Maç Sonucu');
+
         if (
-          ktffLive &&
+          matchedItem &&
           activeAndUpcomingMatches.length > 0 &&
           !activeAndUpcomingMatches.some(
             (m) =>
@@ -629,10 +739,10 @@ export default function App() {
               (m.homeTeam.toLowerCase() === rem.homeTeam.toLowerCase() &&
                 m.awayTeam.toLowerCase() === rem.awayTeam.toLowerCase())
           ) &&
-          !isNowLive
+          !isNowLive &&
+          isPlausibleClientFullTime
         ) {
-          // Match is no longer in live or upcoming matches
-          if (isNowPlayed && rem.kickoffNotified && !rem.finishedNotified) {
+          if (rem.kickoffNotified && !rem.finishedNotified) {
             pushMatchAlert(
               {
                 matchId: rem.matchId,
@@ -646,7 +756,8 @@ export default function App() {
                 scoreText: currentScore,
                 leagueName: rem.leagueName,
               },
-              'fulltime'
+              'fulltime',
+              `${rem.matchId}:fulltime`
             );
           }
           changed = true;
@@ -655,40 +766,39 @@ export default function App() {
 
         const isPreMatchDue =
           !rem.notified &&
+          !rem.kickoffNotified &&
           !isNowLive &&
           !isNowPlayed &&
           typeof triggerAt === 'number' &&
           now >= triggerAt &&
-          now < (kickoffAt || triggerAt) + 15 * 60_000;
-
-        const isKickoffTimeReached =
-          typeof kickoffAt === 'number' &&
-          now >= kickoffAt &&
-          now <= kickoffAt + 115 * 60_000 &&
-          !isNowPlayed;
+          now < (kickoffAt || triggerAt) + 5 * 60_000;
 
         if (isPreMatchDue) {
           changed = true;
+          const timeLabel = !isUnknownMatchTime(nextRem.time) ? ` (${nextRem.time})` : '';
           pushMatchAlert(
             {
               matchId: rem.matchId,
               type: 'reminder',
               title: 'Maç Başlamak Üzere!',
-              body: `${rem.homeTeam} - ${rem.awayTeam} (${rem.time}) karşılaşmasının başlamasına az kaldı.`,
+              body: `${rem.homeTeam} - ${rem.awayTeam}${timeLabel} karşılaşmasının başlamasına az kaldı.`,
               homeTeam: rem.homeTeam,
               awayTeam: rem.awayTeam,
               homeLogo: nextRem.homeLogo,
               awayLogo: nextRem.awayLogo,
-              scoreText: rem.time,
+              scoreText: !isUnknownMatchTime(nextRem.time) ? nextRem.time : 'yakında',
               leagueName: rem.leagueName,
             },
-            'reminder'
+            'reminder',
+            `${rem.matchId}:reminder`
           );
           nextRem = { ...nextRem, notified: true };
         }
 
-        if (!rem.kickoffNotified && (isNowLive || isKickoffTimeReached)) {
+        // Trigger Kickoff ONLY when the match is actually LIVE in real KTFF data
+        if (!rem.kickoffNotified && isNowLive) {
           changed = true;
+          const liveScore = currentScore && currentScore !== 'vs' ? currentScore : '0 - 0';
           pushMatchAlert(
             {
               matchId: rem.matchId,
@@ -699,19 +809,20 @@ export default function App() {
               awayTeam: rem.awayTeam,
               homeLogo: nextRem.homeLogo,
               awayLogo: nextRem.awayLogo,
-              scoreText: currentScore && currentScore !== 'vs' ? currentScore : '0 - 0',
+              scoreText: liveScore,
               leagueName: rem.leagueName,
             },
-            'kickoff'
+            'kickoff',
+            `${rem.matchId}:kickoff`
           );
           nextRem = {
             ...nextRem,
             notified: true,
             kickoffNotified: true,
-            halfTimeNotified: matchedItem?.isHalfTime ? true : nextRem.halfTimeNotified,
-            lastScore: currentScore && currentScore !== 'vs' ? currentScore : '0 - 0',
+            halfTimeNotified: isNowHalfTime ? true : nextRem.halfTimeNotified,
+            lastScore: liveScore,
           };
-        } else if (isNowPlayed) {
+        } else if (isPlausibleClientFullTime) {
           if (!rem.finishedNotified && rem.kickoffNotified) {
             pushMatchAlert(
               {
@@ -726,7 +837,8 @@ export default function App() {
                 scoreText: currentScore,
                 leagueName: rem.leagueName,
               },
-              'fulltime'
+              'fulltime',
+              `${rem.matchId}:fulltime`
             );
           }
           changed = true;
@@ -752,12 +864,13 @@ export default function App() {
                 scoreText: currentScore,
                 leagueName: rem.leagueName,
               },
-              'goal'
+              'goal',
+              `${rem.matchId}:goal:${currentScore}`
             );
             nextRem = { ...nextRem, lastScore: currentScore };
           }
 
-          if (matchedItem?.isHalfTime && !rem.halfTimeNotified) {
+          if (isNowHalfTime && !rem.halfTimeNotified) {
             changed = true;
             pushMatchAlert(
               {
@@ -772,7 +885,8 @@ export default function App() {
                 scoreText: currentScore || 'İY',
                 leagueName: rem.leagueName,
               },
-              'halftime'
+              'halftime',
+              `${rem.matchId}:halftime`
             );
             nextRem = { ...nextRem, halfTimeNotified: true };
           }
@@ -815,12 +929,18 @@ export default function App() {
     void refreshSupabaseCms(false);
   }, [refreshSupabaseCms]);
 
-  // Defer OneSignal Web Push SDK initialization by 2 seconds after first paint
-  // so initial render stays instant (~0.2s)
+  // Defer OneSignal Web Push SDK initialization by 1.5 seconds after first paint
+  // and quietly re-sync tags for existing granted subscribers on the unified service worker
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void initOneSignal();
-    }, 2000);
+      void initOneSignal().then((ready) => {
+        if (ready) {
+          const savedAll = loadAllMatchNotificationsFlag();
+          const savedIds = loadMatchReminders().map((r) => r.matchId);
+          void syncOneSignalTagsIfSubscribed(savedAll, savedIds);
+        }
+      });
+    }, 1500);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -848,14 +968,62 @@ export default function App() {
     }
   }, []);
 
+  const syncServerNotificationLogs = useCallback(async (trackedIds?: string[]) => {
+    const logs = await fetchRecentNotificationLogsFromSupabase(trackedIds);
+    if (logs.length === 0) return;
+
+    const matchStatusUpdates = new Map<
+      string,
+      { kickoff?: boolean; halftime?: boolean; fulltime?: boolean }
+    >();
+    for (const log of logs) {
+      markMatchAlertKeyFired(log.eventKey);
+      const entry = matchStatusUpdates.get(log.matchId) || {};
+      if (log.eventType === 'kickoff') entry.kickoff = true;
+      if (log.eventType === 'halftime') entry.halftime = true;
+      if (log.eventType === 'fulltime') entry.fulltime = true;
+      matchStatusUpdates.set(log.matchId, entry);
+    }
+
+    setMatchReminders((prev) => {
+      let updated = false;
+      const next = prev.map((rem) => {
+        const flags = matchStatusUpdates.get(rem.matchId);
+        if (!flags) return rem;
+        const nextKickoff = rem.kickoffNotified || Boolean(flags.kickoff);
+        const nextHT = rem.halfTimeNotified || Boolean(flags.halftime);
+        const nextFT = rem.finishedNotified || Boolean(flags.fulltime);
+        if (
+          nextKickoff !== rem.kickoffNotified ||
+          nextHT !== rem.halfTimeNotified ||
+          nextFT !== rem.finishedNotified
+        ) {
+          updated = true;
+          return {
+            ...rem,
+            notified: rem.notified || nextKickoff,
+            kickoffNotified: nextKickoff,
+            halfTimeNotified: nextHT,
+            finishedNotified: nextFT,
+          };
+        }
+        return rem;
+      });
+      return updated ? next : prev;
+    });
+  }, []);
+
   const fetchKtffLive = useCallback(async () => {
     const hasCached = (readCachedMatches()?.length || 0) > 0;
     if (!hasCached) setKtffLiveLoading(true);
     try {
+      const trackedIds = loadMatchReminders().map((r) => r.matchId);
       const [rows] = await Promise.all([
         fetchMatchesFromSupabase(),
         fetchKtffExtraTables(),
+        syncServerNotificationLogs(trackedIds.length > 0 ? trackedIds : undefined),
       ]);
+      lastLivePollAtRef.current = Date.now();
       setSupabaseMatches(rows);
       setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
@@ -871,12 +1039,35 @@ export default function App() {
     } finally {
       setKtffLiveLoading(false);
     }
-  }, [fetchKtffExtraTables]);
+  }, [fetchKtffExtraTables, syncServerNotificationLogs]);
+
+  // Lightweight live-only poll (fetches only `matches` + recent notification logs, deduplicated)
+  const pollLiveMatchesLightweight = useCallback(async () => {
+    if (livePollInFlightRef.current) return;
+    livePollInFlightRef.current = true;
+    try {
+      const trackedIds = loadMatchReminders().map((r) => r.matchId);
+      const [rows] = await Promise.all([
+        fetchMatchesFromSupabase(),
+        syncServerNotificationLogs(trackedIds.length > 0 ? trackedIds : undefined),
+      ]);
+      lastLivePollAtRef.current = Date.now();
+      setSupabaseMatches(rows);
+      setSupabaseMatchesLoaded(true);
+      setKtffLiveError('');
+      writeCachedMatches(rows);
+    } catch {
+      // Non-blocking background poll error; Realtime or next cycle retries
+    } finally {
+      livePollInFlightRef.current = false;
+    }
+  }, [syncServerNotificationLogs]);
 
   useEffect(() => {
     void fetchKtffLive();
 
     const unsubscribeMatches = subscribeToMatchesRealtime((payload) => {
+      lastLivePollAtRef.current = Date.now();
       setSupabaseMatches((prev) => {
         const next = applyRealtimeMatchChange(prev, payload);
         writeCachedMatches(next);
@@ -890,28 +1081,59 @@ export default function App() {
       void fetchKtffExtraTables();
     });
 
+    const unsubscribeNotifLogs = subscribeToNotificationLogsRealtime((log) => {
+      markMatchAlertKeyFired(log.eventKey);
+    });
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as { eventKey?: string; firedKeys?: string[]; type?: string } | null;
+      if (!data) return;
+      if (data.type === 'PUSH_STATE_SYNCED' && data.eventKey) {
+        markMatchAlertKeyFired(data.eventKey);
+      } else if (data.type === 'SW_MATCH_STATE_UPDATED' && Array.isArray(data.firedKeys)) {
+        for (const key of data.firedKeys) {
+          markMatchAlertKeyFired(key);
+        }
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
     return () => {
       unsubscribeMatches();
       unsubscribeExtras();
+      unsubscribeNotifLogs();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
   }, [fetchKtffLive, fetchKtffExtraTables]);
 
-  // Automatic background refresh fallback (60s during live matches, 5 min otherwise)
-  const hasAnyLiveMatch = useMemo(
-    () => supabaseMatches.some((m) => m.isLive),
-    [supabaseMatches]
-  );
+  // Server-load-optimized live polling: 15s during live matches or imminent kickoffs (<= 15m), 5m idle; paused on hidden tabs
+  const hasActiveOrImminentMatch = useMemo(() => {
+    const now = Date.now();
+    return supabaseMatches.some((m) => {
+      if (m.isLive) return true;
+      if (m.isPlayed || !m.kickoffIso) return false;
+      const kickoffMs = Date.parse(m.kickoffIso);
+      return Number.isFinite(kickoffMs) && kickoffMs - now <= 15 * 60_000 && kickoffMs - now >= -15 * 60_000;
+    });
+  }, [supabaseMatches]);
 
   useEffect(() => {
-    const intervalMs = hasAnyLiveMatch ? 60_000 : 300_000;
+    const intervalMs = hasActiveOrImminentMatch ? 15_000 : 300_000;
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void fetchKtffLive();
+      void pollLiveMatchesLightweight();
     }, intervalMs);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void fetchKtffLive();
+        // 4s debounce on tab/app return so rapid switching never hammers Supabase
+        if (Date.now() - lastLivePollAtRef.current >= 4_000) {
+          void pollLiveMatchesLightweight();
+        }
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -920,7 +1142,7 @@ export default function App() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [hasAnyLiveMatch, fetchKtffLive]);
+  }, [hasActiveOrImminentMatch, pollLiveMatchesLightweight]);
 
   // Keep open match modal synchronized with live Supabase updates
   const activeSelectedKtffMatch = useMemo(() => {
@@ -1351,7 +1573,7 @@ export default function App() {
 
             return (
               <>
-                {/* Sayfa Başı Üst Reklam Alanı (Menü Altı / Hero Üstü) */}
+                {/* Sayfa Başı Üst Reklam Alanı (Menü Altı / Albüm Vitrini Üstü) */}
                 {heroTopAd && (
                   <div className="bg-[#F4F4F5] dark:bg-[#050505]">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5">
@@ -1366,6 +1588,7 @@ export default function App() {
                   </div>
                 )}
 
+                {/* Büyük Ekran Görselli Albüm Vitrini */}
                 <HeroSection
                   albums={cmsAlbums}
                   photos={allLoadedPhotos}
@@ -1376,7 +1599,7 @@ export default function App() {
                   onSelectAlbum={handleSelectAlbum}
                 />
 
-                {/* Hero Altı / Canlı Skorlar Üstü Reklam Alanı (EMEL Shipping) */}
+                {/* Albümler ile Haberler Arası Reklam Alanı (EMEL Shipping) */}
                 {heroBottomAd && (
                   <div className="border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
@@ -1390,6 +1613,13 @@ export default function App() {
                     </div>
                   </div>
                 )}
+
+                {/* Büyük Ekran Görselli Haber Vitrini */}
+                <NewsHeroSection
+                  news={cmsNews}
+                  onReadArticle={handleOpenNewsArticle}
+                  onOpenAllNews={() => handleNavigateView('news')}
+                />
 
                 {/* Ana Sayfa Canlı Skorlar ve Maç Sonuçları */}
                 <HomeLiveScoresSection

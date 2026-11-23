@@ -18,7 +18,11 @@ import type {
   KtffStandingRow,
 } from '../types';
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
-import { computeStandingsFromMatches } from '../data/supabaseMatches';
+import {
+  computeStandingsFromMatches,
+  getCyprusDateKey,
+  getMatchSortTimestamp,
+} from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
@@ -109,10 +113,26 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   const todayMatches = liveData?.todayMatches || [];
   const recentResults = liveData?.recentResults || [];
 
-  // Home screen shows ONLY live and upcoming (not yet played) matches; past results live in Ligler & Puan Durumu
+  // Include matches completed today (same Cyprus local day or within last 16h) so MS cards + scorers stay visible on matchdays
+  const todayFinishedMatches = useMemo(() => {
+    const todayKey = getCyprusDateKey(new Date(nowTick));
+    return recentResults.filter((m) => {
+      if (m.kickoffIso) {
+        const ts = Date.parse(m.kickoffIso);
+        if (Number.isFinite(ts)) {
+          if (getCyprusDateKey(new Date(ts)) === todayKey) return true;
+          if (nowTick - ts >= 0 && nowTick - ts <= 16 * 60 * 60 * 1000) return true;
+        }
+      }
+      const sortTs = getMatchSortTimestamp(m);
+      return sortTs > 0 && nowTick - sortTs >= 0 && nowTick - sortTs <= 16 * 60 * 60 * 1000;
+    });
+  }, [recentResults, nowTick]);
+
+  // Home screen shows live, upcoming, and today's completed matches; older weeks live in Ligler & Puan Durumu
   const homeActiveMatches = useMemo(
-    () => [...liveMatches, ...todayMatches],
-    [liveMatches, todayMatches]
+    () => [...liveMatches, ...todayMatches, ...todayFinishedMatches],
+    [liveMatches, todayMatches, todayFinishedMatches]
   );
 
   const matchCountByLeague = useMemo(() => {
@@ -238,11 +258,14 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
 
   const visibleLive = filterMatches(liveMatches);
   const visibleUpcoming = filterMatches(todayMatches);
+  const visibleTodayFinished = filterMatches(todayFinishedMatches);
 
-  const totalAllMatchesCount = liveMatches.length + todayMatches.length;
+  const totalAllMatchesCount =
+    liveMatches.length + todayMatches.length + todayFinishedMatches.length;
 
   const totalReminderCount = reminderIds.size;
-  const hasAnyFilteredMatches = visibleLive.length > 0 || visibleUpcoming.length > 0;
+  const hasAnyFilteredMatches =
+    visibleLive.length > 0 || visibleUpcoming.length > 0 || visibleTodayFinished.length > 0;
   const hasStartingSoonReminder = todayMatches.some(
     (m) => reminderIds.has(m.id) && isMatchWithinMinutesOfStarting(m, 30, nowTick)
   );
@@ -754,7 +777,40 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               </div>
             )}
 
-            {recentResults.length > 0 && (visibleLive.length > 0 || visibleUpcoming.length > 0) && (
+            {/* Today's Finished Matches (MS) */}
+            {visibleTodayFinished.length > 0 && (
+              <div className="pt-1">
+                <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-3 flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-mono text-[10px] font-extrabold">
+                    MS
+                  </span>
+                  <span>Bugün Tamamlanan Karşılaşmalar ({visibleTodayFinished.length})</span>
+                </p>
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
+                    mobileDensity === 'mini'
+                      ? 'gap-2 sm:gap-2.5'
+                      : mobileDensity === 'compact'
+                        ? 'gap-2.5 sm:gap-3'
+                        : 'gap-4'
+                  }`}
+                >
+                  {visibleTodayFinished.slice(0, matchesExpanded ? undefined : 6).map((m) => (
+                    <MatchCard
+                      key={`fin-${m.leagueSlug || 'lig'}-${m.id}`}
+                      match={m}
+                      mobileDensity={mobileDensity}
+                      hasReminder={reminderIds.has(m.id)}
+                      isStartingSoon={false}
+                      onToggleReminder={onToggleReminder}
+                      onSelectMatch={onSelectMatch}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {recentResults.length > 0 && hasAnyFilteredMatches && (
               <div className="pt-2 flex justify-center">
                 <button
                   type="button"
@@ -771,7 +827,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               </div>
             )}
 
-            {loading && visibleLive.length === 0 && visibleUpcoming.length === 0 ? (
+            {loading && !hasAnyFilteredMatches ? (
               <div
                 aria-label="Maçlar yükleniyor"
                 className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4"
@@ -805,7 +861,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                   </div>
                 ))}
               </div>
-            ) : !loading && visibleLive.length === 0 && visibleUpcoming.length === 0 ? (
+            ) : !loading && !hasAnyFilteredMatches ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] px-6 py-10 text-center max-w-xl mx-auto">
                 <p className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {t('noMatchesListed')}
@@ -832,6 +888,25 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   );
 };
 
+function formatCompactPlayerName(raw?: string, shorten = false): string {
+  const cleaned = (raw || '').trim();
+  if (!cleaned) return '';
+  if (!shorten) return cleaned;
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return cleaned;
+  const first = parts[0];
+  const last = parts.slice(1).join(' ');
+  return `${first.charAt(0)}. ${last}`;
+}
+
+function getGoalTag(detail?: string): string {
+  if (!detail) return '';
+  const lower = detail.toLocaleLowerCase('tr-TR');
+  if (lower.includes('penalt') || lower.includes('(p)')) return ' (P)';
+  if (lower.includes('kendi') || lower.includes('(kk)')) return ' (KK)';
+  return '';
+}
+
 const MatchCard: React.FC<{
   match: KtffMatchItem;
   mobileDensity: MobileCardDensity;
@@ -851,6 +926,10 @@ const MatchCard: React.FC<{
   const shortDate =
     match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
   const fullShortDate = match.dateLabel ? match.dateLabel.split(',')[0].trim() : shortDate;
+
+  const isHalfTime = Boolean(match.isHalfTime);
+  const isActivelyPlaying = match.isLive && !isHalfTime;
+  const isFinished = match.isPlayed && !match.isLive && !isHalfTime;
 
   const cardPadding =
     mobileDensity === 'mini'
@@ -887,6 +966,17 @@ const MatchCard: React.FC<{
         ? 'px-2.5 py-1 rounded-lg text-xs sm:text-sm'
         : 'px-3.5 py-2 rounded-xl text-base sm:text-lg';
 
+  const allEvents = (match.events || []).filter((e) => e.type !== 'status');
+  const goals = allEvents.filter((e) => e.type === 'goal');
+  const homeGoals = goals.filter((e) => e.side !== 'away');
+  const awayGoals = goals.filter((e) => e.side === 'away');
+  const yellows = allEvents.filter((e) => e.type === 'yellow-card');
+  const reds = allEvents.filter(
+    (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
+  );
+  const subs = allEvents.filter((e) => e.type === 'substitution');
+  const maxGoalsPerCol = mobileDensity === 'normal' ? 5 : 3;
+
   return (
     <div
       role="button"
@@ -899,18 +989,22 @@ const MatchCard: React.FC<{
         }
       }}
       className={`relative overflow-hidden w-full text-left border transition-all duration-200 cursor-pointer group flex flex-col justify-between shadow-xs ${cardPadding} ${
-        match.isLive
-          ? 'border-red-500/65 bg-red-50/75 dark:bg-gradient-to-b dark:from-[#2A141A] dark:via-[#1E0F14] dark:to-[#150A0E] hover:border-red-500 dark:hover:border-red-400 dark:shadow-[inset_0_1px_0_rgba(255,190,190,0.18),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
-          : 'border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-gradient-to-b dark:from-[#1E2027] dark:via-[#17181E] dark:to-[#121318] hover:border-red-500/65 dark:hover:border-red-400/70 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
+        isHalfTime
+          ? 'border-amber-500/70 bg-amber-50/70 dark:bg-gradient-to-b dark:from-[#261D0D] dark:via-[#1B140A] dark:to-[#120E08] hover:border-amber-500 dark:hover:border-amber-400 dark:shadow-[inset_0_1px_0_rgba(251,191,36,0.18),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
+          : isActivelyPlaying
+            ? 'border-red-500/75 bg-red-50/75 dark:bg-gradient-to-b dark:from-[#2C1319] dark:via-[#1E0E13] dark:to-[#140A0D] hover:border-red-500 dark:hover:border-red-400 dark:shadow-[inset_0_1px_0_rgba(255,190,190,0.2),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
+            : 'border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-gradient-to-b dark:from-[#1E2027] dark:via-[#17181E] dark:to-[#121318] hover:border-red-500/65 dark:hover:border-red-400/70 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_26px_-14px_rgba(0,0,0,0.85)]'
       }`}
     >
       {/* Subtle soft top ambient light inside dark-mode match cards */}
       <div
         aria-hidden="true"
         className={`pointer-events-none hidden dark:block absolute inset-x-0 top-0 h-20 ${
-          match.isLive
-            ? 'bg-[radial-gradient(ellipse_at_top,rgba(248,113,113,0.16),transparent_72%)]'
-            : 'bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.09),transparent_72%)]'
+          isHalfTime
+            ? 'bg-[radial-gradient(ellipse_at_top,rgba(245,158,11,0.16),transparent_72%)]'
+            : isActivelyPlaying
+              ? 'bg-[radial-gradient(ellipse_at_top,rgba(248,113,113,0.18),transparent_72%)]'
+              : 'bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.09),transparent_72%)]'
         }`}
       />
 
@@ -935,27 +1029,42 @@ const MatchCard: React.FC<{
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className={`shrink-0 rounded-md border font-mono font-bold tabular-nums ${
+              className={`inline-flex items-center gap-1.5 shrink-0 rounded-md border font-mono font-extrabold tracking-wide tabular-nums ${
                 mobileDensity === 'mini'
                   ? 'px-1.5 py-0.5 text-[9.5px] sm:text-[10px]'
                   : mobileDensity === 'compact'
                     ? 'px-2 py-0.5 text-[10px]'
                     : 'px-2.5 py-0.5 text-[11px]'
               } ${
-                match.isHalfTime
-                  ? 'border-amber-500/60 bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                  : match.isLive
-                    ? 'border-red-500/60 bg-red-600/15 dark:bg-red-600/25 text-red-600 dark:text-red-300'
-                    : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252E] text-red-600 dark:text-red-400'
+                isHalfTime
+                  ? 'border-amber-400 bg-amber-500 text-zinc-950 shadow-xs'
+                  : isActivelyPlaying
+                    ? 'border-red-400 bg-red-600 text-white shadow-[0_0_10px_rgba(220,38,38,0.4)]'
+                    : isFinished
+                      ? 'border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
+                      : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252E] text-red-600 dark:text-red-400'
               }`}
             >
-              {match.isHalfTime
-                ? t('halfTime').toUpperCase()
-                : match.isLive
-                  ? `${t('liveBadge')} · ${match.minute || t('playing')}`
-                  : match.isPlayed
+              {isActivelyPlaying && (
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
+              )}
+              {isHalfTime ? (
+                <span>
+                  {mobileDensity === 'mini'
+                    ? t('halfTimeShort')
+                    : `${t('halfTimeShort')} · ${t('halfTime').toUpperCase()}`}
+                </span>
+              ) : isActivelyPlaying ? (
+                <span>{`${t('liveBadge')} · ${match.minute || t('playing')}`}</span>
+              ) : isFinished ? (
+                <span>
+                  {mobileDensity === 'mini'
                     ? t('fullTimeShort')
-                    : translateMatchStatus(match.status, lang)}
+                    : `${t('fullTimeShort')} · ${lang === 'en' ? 'FT' : 'BİTTİ'}`}
+                </span>
+              ) : (
+                <span>{translateMatchStatus(match.status, lang)}</span>
+              )}
             </span>
 
             {mobileDensity === 'mini' && !match.isPlayed && (
@@ -1016,15 +1125,24 @@ const MatchCard: React.FC<{
           </div>
 
           {match.isPlayed || match.isLive ? (
-            <span
-              className={`font-mono font-extrabold tabular-nums whitespace-nowrap ${scoreBoxSize} ${
-                match.isLive
-                  ? 'bg-red-600 text-white border border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
-                  : 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/45'
-              }`}
-            >
-              {`${match.homeScore} - ${match.awayScore}`}
-            </span>
+            <div className="flex flex-col items-center">
+              <span
+                className={`font-mono font-extrabold tabular-nums whitespace-nowrap border ${scoreBoxSize} ${
+                  isHalfTime
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/60'
+                    : isActivelyPlaying
+                      ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
+                      : 'bg-zinc-100 dark:bg-zinc-800/90 text-zinc-950 dark:text-white border-zinc-300 dark:border-zinc-700'
+                }`}
+              >
+                {`${match.homeScore} - ${match.awayScore}`}
+              </span>
+              {isFinished && match.halfTimeScore && mobileDensity !== 'mini' && (
+                <span className="mt-0.5 font-mono text-[9.5px] font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                  İY {match.halfTimeScore}
+                </span>
+              )}
+            </div>
           ) : (
             <div
               className={`flex flex-col items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252F] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-center leading-none ${
@@ -1077,53 +1195,122 @@ const MatchCard: React.FC<{
           </div>
         </div>
 
-        {/* Compact Match Events Strip (Goals, Cards, Substitutions) */}
-        {(() => {
-          const events = (match.events || []).filter((e) => e.type !== 'status');
-          if (events.length === 0) return null;
+        {/* Detailed Goal Scorers & Cards Summary */}
+        {allEvents.length > 0 && (
+          <div
+            className={`mt-2.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 space-y-2 ${
+              mobileDensity === 'mini' ? 'hidden' : 'block'
+            }`}
+          >
+            {/* Goal Scorers Split Under Home & Away Teams */}
+            {goals.length > 0 && (
+              <div className="grid grid-cols-2 gap-2.5 text-[10.5px] sm:text-[11px]">
+                <div className="space-y-1 min-w-0">
+                  {homeGoals.slice(0, maxGoalsPerCol).map((g, idx) => (
+                    <div
+                      key={`hg-${idx}-${g.minute}-${g.player || ''}`}
+                      className="flex items-center gap-1 text-zinc-800 dark:text-zinc-200 min-w-0"
+                    >
+                      <SoccerBallIcon className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      {g.minute && (
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                          {g.minute}
+                        </span>
+                      )}
+                      <span className="truncate font-medium">
+                        {formatCompactPlayerName(g.player || 'Gol', mobileDensity === 'compact')}
+                        {getGoalTag(g.detail)}
+                      </span>
+                    </div>
+                  ))}
+                  {homeGoals.length > maxGoalsPerCol && (
+                    <span className="block text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                      +{homeGoals.length - maxGoalsPerCol} gol daha
+                    </span>
+                  )}
+                </div>
 
-          const goals = events.filter((e) => e.type === 'goal');
-          const yellows = events.filter((e) => e.type === 'yellow-card');
-          const reds = events.filter(
-            (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
-          );
-          const subs = events.filter((e) => e.type === 'substitution');
+                <div className="space-y-1 min-w-0 text-right">
+                  {awayGoals.slice(0, maxGoalsPerCol).map((g, idx) => (
+                    <div
+                      key={`ag-${idx}-${g.minute}-${g.player || ''}`}
+                      className="flex items-center justify-end gap-1 text-zinc-800 dark:text-zinc-200 min-w-0"
+                    >
+                      <span className="truncate font-medium">
+                        {formatCompactPlayerName(g.player || 'Gol', mobileDensity === 'compact')}
+                        {getGoalTag(g.detail)}
+                      </span>
+                      {g.minute && (
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                          {g.minute}
+                        </span>
+                      )}
+                      <SoccerBallIcon className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    </div>
+                  ))}
+                  {awayGoals.length > maxGoalsPerCol && (
+                    <span className="block text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                      +{awayGoals.length - maxGoalsPerCol} gol daha
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
-          return (
-            <div
-              className={`mt-2.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 ${
-                mobileDensity === 'mini' ? 'hidden' : 'block'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold">
-                {goals.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
-                    <SoccerBallIcon className="w-3 h-3" />
-                    <span>{goals.length}</span>
+            {/* Cards & Substitutions Summary Row */}
+            {(yellows.length > 0 || reds.length > 0 || subs.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                {reds.map((r, idx) => (
+                  <span
+                    key={`rc-${idx}-${r.minute}-${r.player || ''}`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 font-semibold max-w-full"
+                    title={`${r.detail || 'Kırmızı Kart'} · ${r.player || ''}`}
+                  >
+                    <span className="w-2 h-2.5 rounded-[1px] bg-red-500 inline-block shrink-0" />
+                    <span className="truncate">
+                      {r.minute ? `${r.minute} ` : ''}
+                      {formatCompactPlayerName(r.player || 'Kırmızı Kart', true)}
+                      {r.type === 'yellow-red-card' ? ' (2S)' : ''}
+                    </span>
                   </span>
-                )}
+                ))}
+
                 {yellows.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-400/15 border border-yellow-500/40 text-yellow-800 dark:text-yellow-300">
-                    <span className="w-2 h-2.5 rounded-[1px] bg-yellow-400 inline-block" />
-                    <span>{yellows.length}</span>
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-400/15 border border-yellow-500/40 text-yellow-800 dark:text-yellow-300 font-semibold max-w-full"
+                    title={yellows
+                      .map((y) => `${y.minute ? `${y.minute} ` : ''}${y.player || ''}`.trim())
+                      .join(', ')}
+                  >
+                    <span className="w-2 h-2.5 rounded-[1px] bg-yellow-400 inline-block shrink-0" />
+                    {mobileDensity === 'normal' || yellows.length <= 2 ? (
+                      <span className="truncate">
+                        {yellows
+                          .slice(0, 4)
+                          .map((y) =>
+                            `${y.minute ? `${y.minute} ` : ''}${formatCompactPlayerName(y.player || 'Sarı', true)}`.trim()
+                          )
+                          .join(', ')}
+                        {yellows.length > 4 ? ` +${yellows.length - 4}` : ''}
+                      </span>
+                    ) : (
+                      <span className="font-mono font-bold">
+                        {yellows.length} Sarı
+                      </span>
+                    )}
                   </span>
                 )}
-                {reds.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300">
-                    <span className="w-2 h-2.5 rounded-[1px] bg-red-500 inline-block" />
-                    <span>{reds.length}</span>
-                  </span>
-                )}
+
                 {subs.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300">
-                    <ArrowLeftRight className="w-2.5 h-2.5" />
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300 font-mono font-bold">
+                    <ArrowLeftRight className="w-2.5 h-2.5 shrink-0" />
                     <span>{subs.length}</span>
                   </span>
                 )}
               </div>
-            </div>
-          );
-        })()}
+            )}
+          </div>
+        )}
       </div>
 
       <div
@@ -1174,7 +1361,7 @@ const MatchCard: React.FC<{
             )}
           </button>
         ) : (
-          <span className="text-zinc-500 dark:text-zinc-300 font-semibold shrink-0">
+          <span className="text-zinc-600 dark:text-zinc-300 font-bold shrink-0">
             {t('fullTime')}
           </span>
         )}

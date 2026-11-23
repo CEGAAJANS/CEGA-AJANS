@@ -61,8 +61,11 @@ export function parseTurkishMatchDateTime(
     return undefined;
   }
 
-  const hour = timeMatch ? Number.parseInt(timeMatch[1], 10) : 14;
-  const minute = timeMatch ? Number.parseInt(timeMatch[2], 10) : 0;
+  const parsedHour = timeMatch ? Number.parseInt(timeMatch[1], 10) : 14;
+  const parsedMinute = timeMatch ? Number.parseInt(timeMatch[2], 10) : 0;
+  const isUnscheduledMidnight = parsedHour === 0 && parsedMinute === 0;
+  const hour = isUnscheduledMidnight ? 14 : parsedHour;
+  const minute = isUnscheduledMidnight ? 0 : parsedMinute;
 
   // KKTC resmi saat dilimi: Ekim son Pazar – Mart son Pazar UTC+2, yaz saati UTC+3
   const tzOffset = getCyprusOffsetStringForLocal(year, month, day, hour);
@@ -433,6 +436,46 @@ const BROWSER_PHASE_PREFIX: Record<string, string> = {
   test: '🔴 CANLI · ',
 };
 
+const FIRED_ALERTS_STORAGE_KEY = 'cegaajans_fired_match_alerts_v1';
+const FIRED_ALERT_TTL_MS = 36 * 60 * 60 * 1000;
+
+function readFiredAlertMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(FIRED_ALERTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const now = Date.now();
+    const cleaned: Record<string, number> = {};
+    for (const [k, ts] of Object.entries(parsed)) {
+      if (typeof ts === 'number' && now - ts < FIRED_ALERT_TTL_MS) {
+        cleaned[k] = ts;
+      }
+    }
+    return cleaned;
+  } catch {
+    return {};
+  }
+}
+
+export function hasFiredMatchAlertKey(eventKey: string): boolean {
+  if (!eventKey) return false;
+  const map = readFiredAlertMap();
+  return Boolean(map[eventKey]);
+}
+
+export function markMatchAlertKeyFired(eventKey: string): void {
+  if (!eventKey || typeof window === 'undefined') return;
+  try {
+    const map = readFiredAlertMap();
+    map[eventKey] = Date.now();
+    window.localStorage.setItem(FIRED_ALERTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function sendBrowserMatchNotification(
   title: string,
   body: string,
@@ -455,32 +498,96 @@ export function sendBrowserMatchNotification(
       : '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
   const badgeIcon = '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
 
+  const triggerWindowNotification = () => {
+    try {
+      new Notification(formattedTitle, {
+        body,
+        icon: resolvedIcon,
+        badge: badgeIcon,
+        tag: resolvedTag,
+      });
+    } catch {
+      // iOS Safari standalone requires ServiceWorkerRegistration.showNotification
+    }
+  };
+
+  // Use ONLY ServiceWorker showNotification when SW controls the page so we never fire duplicate OS banners
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.ready
+      .then((reg) =>
+        reg.showNotification(formattedTitle, {
+          body,
+          icon: resolvedIcon,
+          badge: badgeIcon,
+          tag: resolvedTag,
+        })
+      )
+      .catch(() => {
+        triggerWindowNotification();
+      });
+    return true;
+  }
+
+  triggerWindowNotification();
+  return true;
+}
+
+export function getFiredMatchAlertKeys(): string[] {
+  return Object.keys(readFiredAlertMap());
+}
+
+export interface ServiceWorkerSyncPayload {
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  allMatchesEnabled: boolean;
+  trackedMatches: Array<{
+    matchId: string;
+    homeTeam: string;
+    awayTeam: string;
+    leagueName?: string;
+    kickoffAt?: number;
+    kickoffNotified?: boolean;
+    halfTimeNotified?: boolean;
+    finishedNotified?: boolean;
+    lastScore?: string;
+  }>;
+  firedKeys: string[];
+}
+
+export async function syncMatchStateToServiceWorker(
+  payload: ServiceWorkerSyncPayload
+): Promise<void> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.ready
-        .then((reg) =>
-          reg.showNotification(formattedTitle, {
-            body,
-            icon: resolvedIcon,
-            badge: badgeIcon,
-            tag: resolvedTag,
-          })
-        )
+    const message = {
+      type: 'SYNC_MATCH_STATE',
+      payload: {
+        ...payload,
+        updatedAt: Date.now(),
+      },
+    };
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage(message);
+    }
+    const reg = await navigator.serviceWorker.ready;
+    reg.active?.postMessage(message);
+
+    // Best-effort Periodic Background Sync (60s minimum interval request on supported browsers)
+    const regWithSync = reg as ServiceWorkerRegistration & {
+      periodicSync?: {
+        register: (tag: string, opts?: { minInterval?: number }) => Promise<void>;
+      };
+    };
+    if (
+      (payload.allMatchesEnabled || payload.trackedMatches.length > 0) &&
+      regWithSync.periodicSync?.register
+    ) {
+      await regWithSync.periodicSync
+        .register('ktff-match-sync', { minInterval: 60_000 })
         .catch(() => {});
     }
   } catch {
-    // Ignore SW notification fallback
-  }
-
-  try {
-    new Notification(formattedTitle, {
-      body,
-      icon: resolvedIcon,
-      badge: badgeIcon,
-      tag: resolvedTag,
-    });
-    return true;
-  } catch {
-    return false;
+    // Non-blocking background sync registration
   }
 }
+

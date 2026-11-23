@@ -340,18 +340,23 @@ export async function deleteAlbumFromSupabase(albumId: string): Promise<{
 }
 
 // ============================================================================
-// PHOTOS CRUD + CONTINUOUS GLOBAL SEQUENCE
+// PHOTOS CRUD + PER-ALBUM SEQUENCE (#0001...)
 // ============================================================================
 
-export async function getNextPhotoSeqNum(): Promise<number> {
+export async function getNextPhotoSeqNum(albumId?: string | null): Promise<number> {
+  if (!albumId) {
+    return 1;
+  }
+
   const { data, error } = await supabase
     .from('photos')
     .select('seq_num')
+    .eq('album_id', albumId)
     .order('seq_num', { ascending: false })
     .limit(1);
 
   if (error) {
-    console.error('[Supabase photos] Maksimum seq_num okuma hatası:', error);
+    console.error('[Supabase photos] Albüm sıra numarası okuma hatası:', error);
     throw new Error(`Sıra numarası alınamadı: ${error.message}`);
   }
 

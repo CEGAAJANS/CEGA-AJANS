@@ -1,5 +1,5 @@
 // Supabase Edge Function: ktff-sync
-// 5 dakikada bir https://ktff.org/ üzerinden canlı veri çeker:
+// 1 dakikada bir https://ktff.org/ üzerinden canlı veri çeker:
 // 1. https://ktff.org/sezon-ligleri ve https://ktff.org/kupalar sayfalarından
 //    TÜM aktif ve gelecekte yeni eklenecek KTFF lig & kupalarını otomatik keşfeder (public.leagues)
 // 2. https://ktff.org/canli-maclar + tüm liglerin /fikstur sayfalarından canlı skor, dakika,
@@ -96,6 +96,7 @@ interface ScrapedMatch {
   // Internal phase flags (stripped before DB upsert so only real public.matches columns are sent)
   _isLive: boolean;
   _isPlayed: boolean;
+  _hasExplicitTime: boolean;
 }
 
 interface ScrapedStanding {
@@ -468,23 +469,43 @@ function discoverLeaguesAndCups(sezonHtml: string, kupalarHtml: string): LeagueS
  * Converts Turkish fixture day heading ("20 Kasım 2026, Cuma") + "19:00"
  * into Cyprus ISO timestamptz ("2026-11-20T19:00:00+02:00").
  */
-function parseTurkishDateToCyprusIso(dayHeading: string, timeStr: string): string | null {
+function isCyprusMidnightIso(iso?: string | null): boolean {
+  if (!iso || typeof iso !== 'string') return false;
+  const trimmed = iso.trim();
+  if (!trimmed) return false;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const offsetHours = getCyprusUtcOffsetHours(parsed.getTime());
+  const localMs = parsed.getTime() + offsetHours * 60 * 60 * 1000;
+  const d = new Date(localMs);
+  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+}
+
+function parseTurkishDateToCyprusIso(
+  dayHeading: string,
+  timeStr: string
+): { iso: string | null; hasExplicitTime: boolean } {
   const norm = normalizeTr(dayHeading);
   const dateMatch = norm.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
-  if (!dateMatch) return null;
+  if (!dateMatch) return { iso: null, hasExplicitTime: false };
 
   const day = Number.parseInt(dateMatch[1], 10);
   const month = TR_MONTHS_MAP[dateMatch[2]];
   const year = Number.parseInt(dateMatch[3], 10);
-  if (!day || !month || !year) return null;
+  if (!day || !month || !year) return { iso: null, hasExplicitTime: false };
 
   const tm = timeStr.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-  const hh = tm ? tm[1].padStart(2, '0') : '14';
+  const hh = tm ? tm[1].padStart(2, '0') : '00';
   const mm = tm ? tm[2].padStart(2, '0') : '00';
+  // KTFF uses "00:00" when match hour is not yet scheduled
+  const hasExplicitTime = Boolean(tm) && !(hh === '00' && mm === '00');
 
   // KKTC resmi saat dilimi: Ekim son Pazar – Mart son Pazar UTC+2 (TR'den 1 saat geri), yaz saati UTC+3
   const tzOffset = getCyprusOffsetStringForLocal(year, month, day, Number.parseInt(hh, 10));
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${hh}:${mm}:00${tzOffset}`;
+  return {
+    iso: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${hh}:${mm}:00${tzOffset}`,
+    hasExplicitTime,
+  };
 }
 
 interface FixtureRoundLink {
@@ -641,7 +662,7 @@ function parseFixturesFromHtml(
               : 'Programda';
 
       const minute = isHalfTime ? 'İY' : minuteMatch ? `${minuteMatch[1]}'` : '';
-      const matchTimeIso = parseTurkishDateToCyprusIso(dayHeading, timeText);
+      const parsedMatchTime = parseTurkishDateToCyprusIso(dayHeading, timeText);
       const finalId =
         matchId || `${league.slug}-${slugifyTr(homeTeam)}-${slugifyTr(awayTeam)}`;
 
@@ -659,7 +680,7 @@ function parseFixturesFromHtml(
         minute,
         is_half_time: isHalfTime,
         half_time_score: isHalfTime && hasScore ? `${homeScore} - ${awayScore}` : null,
-        match_time: matchTimeIso,
+        match_time: parsedMatchTime.iso,
         stadium: null,
         match_url: matchUrl,
         events: [],
@@ -668,6 +689,7 @@ function parseFixturesFromHtml(
         updated_at: nowIso,
         _isLive: isLive,
         _isPlayed: isPlayed,
+        _hasExplicitTime: parsedMatchTime.hasExplicitTime,
       });
     }
   }
@@ -847,18 +869,22 @@ function parseMatchDetailHtml(html: string): {
   events: ParsedMatchEvent[];
   stadium: string | null;
   startDate: string | null;
+  eventStatus: string | null;
   heroStatus: string | null;
   homeScore: number | null;
   awayScore: number | null;
+  hasTimelineHalfTime: boolean;
+  hasTimelineFullTime: boolean;
 } {
   const events: ParsedMatchEvent[] = [];
   let stadium: string | null = null;
   let startDate: string | null = null;
+  let eventStatus: string | null = null;
   let heroStatus: string | null = null;
   let homeScore: number | null = null;
   let awayScore: number | null = null;
 
-  // 1) SportsEvent JSON-LD for stadium and startDate
+  // 1) SportsEvent JSON-LD for stadium, exact startDate, and official eventStatus
   const ldRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   let ldMatch: RegExpExecArray | null;
   while ((ldMatch = ldRegex.exec(html)) !== null) {
@@ -870,6 +896,9 @@ function parseMatchDetailHtml(html: string): {
         }
         if (typeof j?.startDate === 'string' && j.startDate.trim()) {
           startDate = j.startDate.trim();
+        }
+        if (typeof j?.eventStatus === 'string' && j.eventStatus.trim()) {
+          eventStatus = j.eventStatus.trim();
         }
       }
     } catch {
@@ -894,6 +923,14 @@ function parseMatchDetailHtml(html: string): {
       awayScore = Number.parseInt(scorePair[2], 10);
     }
   }
+
+  // 2b) Timeline milestone markers (DEVRE ARASI / MAÇ SONUCU banners inside .match-timeline)
+  const timelineBlockMatch = html.match(
+    /<[^>]*class=["'][^"']*match-timeline[^"']*["'][^>]*>([\s\S]*?)(?:<\/section>|<footer|<script)/i
+  );
+  const timelinePlain = timelineBlockMatch ? normalizeTr(stripTags(timelineBlockMatch[1])) : '';
+  const hasTimelineHalfTime = /\bdevre\s+arasi\b/.test(timelinePlain);
+  const hasTimelineFullTime = /\bmac\s+sonucu\b/.test(timelinePlain);
 
   // 3) Parse .match-timeline__row blocks
   const rowChunks = html.split(/<div[^>]*class=["'][^"']*match-timeline__row[^"']*["'][^>]*>/i).slice(1);
@@ -1024,7 +1061,17 @@ function parseMatchDetailHtml(html: string): {
     parseSideBlock(awayBlock, 'away');
   }
 
-  return { events, stadium, startDate, heroStatus, homeScore, awayScore };
+  return {
+    events,
+    stadium,
+    startDate,
+    eventStatus,
+    heroStatus,
+    homeScore,
+    awayScore,
+    hasTimelineHalfTime,
+    hasTimelineFullTime,
+  };
 }
 
 /**
@@ -1054,18 +1101,50 @@ function parseMatchOfficialsHtml(html: string): {
   return { referees, stadium };
 }
 
-/**
- * Checks whether stored lineups already contain structured İlk 11 / Yedekler / Teknik Ekip data.
- * Legacy empty objects (`{"home":[],"away":[]}`) or flat string arrays return false so they get upgraded.
- */
-function hasRichLineups(raw: unknown): boolean {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+function getLineupStats(raw: unknown): {
+  homeStarting: number;
+  awayStarting: number;
+  total: number;
+} {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { homeStarting: 0, awayStarting: 0, total: 0 };
+  }
   const obj = raw as Record<string, unknown>;
   const home = obj.home as Record<string, unknown> | undefined;
   const away = obj.away as Record<string, unknown> | undefined;
-  const homeCount = Array.isArray(home?.starting) ? home.starting.length : 0;
-  const awayCount = Array.isArray(away?.starting) ? away.starting.length : 0;
-  return homeCount > 0 || awayCount > 0;
+  const homeStarting = Array.isArray(home?.starting) ? home.starting.length : 0;
+  const awayStarting = Array.isArray(away?.starting) ? away.starting.length : 0;
+  const homeSubs = Array.isArray(home?.substitutes) ? home.substitutes.length : 0;
+  const awaySubs = Array.isArray(away?.substitutes) ? away.substitutes.length : 0;
+  const homeStaff = Array.isArray(home?.staff) ? home.staff.length : 0;
+  const awayStaff = Array.isArray(away?.staff) ? away.staff.length : 0;
+  return {
+    homeStarting,
+    awayStarting,
+    total: homeStarting + awayStarting + homeSubs + awaySubs + homeStaff + awayStaff,
+  };
+}
+
+function hasAnyLineups(raw: unknown): boolean {
+  return getLineupStats(raw).total > 0;
+}
+
+/**
+ * Only consider lineups complete when BOTH teams have their full starting XI (11+11),
+ * preventing partial pre-match entries (e.g. 7 home players, 0 away) from freezing forever.
+ */
+function hasCompleteLineups(raw: unknown): boolean {
+  const stats = getLineupStats(raw);
+  return stats.homeStarting >= 11 && stats.awayStarting >= 11;
+}
+
+function countGoalEvents(events: ParsedMatchEvent[]): number {
+  return events.filter((e) => e.type === 'goal').length;
+}
+
+function hasMissingGoalEvents(m: ScrapedMatch): boolean {
+  const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
+  return totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
 }
 
 /**
@@ -1234,6 +1313,11 @@ async function sendOneSignalNotification(
   const resolvedIcon =
     meta?.iconUrl && /^https?:\/\//i.test(meta.iconUrl) ? meta.iconUrl : ONESIGNAL_BRAND_ICON;
 
+  const scoreCollapseSuffix =
+    phase === 'goal' && meta?.scoreText
+      ? `_${meta.scoreText.replace(/[^0-9a-zA-Z]+/g, '-')}`
+      : '';
+
   const res = await fetch('https://api.onesignal.com/notifications', {
     method: 'POST',
     headers: {
@@ -1244,12 +1328,17 @@ async function sendOneSignalNotification(
       app_id: ONESIGNAL_APP_ID,
       headings: { tr: headingTr, en: headingEn },
       contents: { tr: contentTr, en: contentEn },
+      priority: 10,
+      ttl: 3600,
+      apns_push_type_override: 'alert',
+      ios_badgeType: 'Increase',
+      ios_badgeCount: 1,
       chrome_web_icon: resolvedIcon,
       chrome_web_badge: ONESIGNAL_BRAND_ICON,
       firefox_icon: resolvedIcon,
       large_icon: resolvedIcon,
       android_accent_color: style.accentHex,
-      collapse_id: `match_${matchId}_${phase}`,
+      collapse_id: `match_${matchId}_${phase}${scoreCollapseSuffix}`,
       filters: [
         { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
         { operator: 'OR' },
@@ -1369,7 +1458,7 @@ Deno.serve(async (req) => {
       if (lgErr) dbErrors.push(`upsert leagues: ${lgErr.message}`);
     }
 
-    // Sync Standings & Top Scorers every 30 min (minute 0-5 or 30-35) OR when force=true OR if tables are empty
+    // Sync Standings & Top Scorers every 30 min (minute 0 or 30 for 1-min cron) OR when force=true OR if tables are empty
     const minuteNow = new Date().getUTCMinutes();
     const { count: standingsCount } = await supabase
       .from('standings')
@@ -1377,8 +1466,8 @@ Deno.serve(async (req) => {
     const shouldSyncTables =
       forceFull ||
       (standingsCount ?? 0) === 0 ||
-      minuteNow < 6 ||
-      (minuteNow >= 30 && minuteNow < 36);
+      minuteNow === 0 ||
+      minuteNow === 30;
 
     const matchesById = new Map<string, ScrapedMatch>();
     const standingsById = new Map<string, ScrapedStanding>();
@@ -1422,7 +1511,7 @@ Deno.serve(async (req) => {
               const isImmediatePrev = idx === effActiveIdx - 1;
               const isMissingInDb = !storedWeeks || !storedWeeks.has(r.weekNumber);
               const isIncomplete = incompleteLeagueWeeks.has(`${league.slug}:${r.weekNumber}`);
-              const isHourlySweep = minuteNow < 5;
+              const isHourlySweep = minuteNow === 5;
               if (forceFull || isImmediatePrev || isMissingInDb || isIncomplete || isHourlySweep) {
                 extraRoundTasks.push({ league, round: r });
               }
@@ -1480,10 +1569,19 @@ Deno.serve(async (req) => {
 
     const allScrapedMatches = Array.from(matchesById.values());
 
-    // Preserve cached events/referees/stadium/lineups from DB before enriching
+    // Preserve cached events/referees/stadium/lineups & exact kickoff time from DB before enriching
     for (const match of allScrapedMatches) {
       const prev = prevById.get(match.id);
       if (prev) {
+        // Never overwrite a real kickoff time (e.g. 19:00) with unscheduled 00:00 while match is live ("26'") or unannounced
+        if (
+          !match._hasExplicitTime &&
+          typeof prev.match_time === 'string' &&
+          prev.match_time.trim() &&
+          !isCyprusMidnightIso(prev.match_time)
+        ) {
+          match.match_time = prev.match_time;
+        }
         if (Array.isArray(prev.events) && prev.events.length > 0) {
           match.events = prev.events as ParsedMatchEvent[];
         }
@@ -1496,47 +1594,126 @@ Deno.serve(async (req) => {
         if (!match.half_time_score && typeof prev.half_time_score === 'string') {
           match.half_time_score = prev.half_time_score;
         }
-        if (hasRichLineups(prev.lineups)) {
+        if (hasAnyLineups(prev.lineups)) {
           match.lineups = prev.lineups as ParsedLineups;
         }
       }
     }
 
-    // 4. Enrich ALL live matches + played matches still missing full events/referees/stadium/lineups
-    //    + upcoming matches kicking off within 2 hours (lineups are published ~45m before kickoff)
+    // 4. Enrich ALL active-window matches (live, previously live/HT, or within kickoff..+3h window),
+    //    score/state transitions, upcoming matches kicking off within 2h, and played matches
+    //    missing goals (events < score), complete 11v11 lineups, referees, or stadium.
     const nowMs = Date.now();
-    const liveTargets = allScrapedMatches.filter((m) => m.match_url && m._isLive);
+    const getElapsedMin = (m: ScrapedMatch): number => {
+      if (!m.match_time || isCyprusMidnightIso(m.match_time)) return Number.NaN;
+      const kickoffMs = Date.parse(m.match_time);
+      return Number.isFinite(kickoffMs) ? (nowMs - kickoffMs) / 60_000 : Number.NaN;
+    };
+
+    const isPlaceholderStadium = (s: string | null) =>
+      !s || /^belirtilmedi$/i.test(s.trim());
+
+    const activeWindowTargets = allScrapedMatches.filter((m) => {
+      if (!m.match_url) return false;
+      const prev = prevById.get(m.id);
+      const prevPhase = prev ? derivePrevPhase(prev) : null;
+      const elapsedMin = getElapsedMin(m);
+      if (m._isLive) return true;
+      if (prevPhase?.wasLive || prevPhase?.wasHT) return true;
+      if (
+        Number.isFinite(elapsedMin) &&
+        elapsedMin >= -15 &&
+        elapsedMin <= 190 &&
+        (!prevPhase?.wasPlayed || hasMissingGoalEvents(m) || !hasCompleteLineups(m.lineups))
+      ) {
+        return true;
+      }
+      return false;
+    });
+
+    const changedTargets = allScrapedMatches.filter((m) => {
+      if (!m.match_url) return false;
+      const prev = prevById.get(m.id);
+      if (!prev) return false;
+      const prevHome = prev.home_score !== null && prev.home_score !== undefined ? Number(prev.home_score) : 0;
+      const prevAway = prev.away_score !== null && prev.away_score !== undefined ? Number(prev.away_score) : 0;
+      const prevPhase = derivePrevPhase(prev);
+      return (
+        m.home_score !== prevHome ||
+        m.away_score !== prevAway ||
+        (!prevPhase.wasPlayed && m._isPlayed)
+      );
+    });
+
     const upcomingSoonTargets = allScrapedMatches.filter((m) => {
-      if (!m.match_url || m._isLive || m._isPlayed || hasRichLineups(m.lineups) || !m.match_time) {
+      if (
+        !m.match_url ||
+        m._isLive ||
+        m._isPlayed ||
+        hasCompleteLineups(m.lineups) ||
+        !m.match_time ||
+        isCyprusMidnightIso(m.match_time)
+      ) {
         return false;
       }
       const kickoffMs = Date.parse(m.match_time);
-      return Number.isFinite(kickoffMs) && kickoffMs - nowMs <= 2 * 60 * 60 * 1000 && kickoffMs - nowMs >= -30 * 60 * 1000;
+      return (
+        Number.isFinite(kickoffMs) &&
+        kickoffMs - nowMs <= 2 * 60 * 60 * 1000 &&
+        kickoffMs - nowMs >= -30 * 60 * 1000
+      );
     });
-    const isPlaceholderStadium = (s: string | null) =>
-      !s || /^belirtilmedi$/i.test(s.trim());
+
     const playedNeedingDetail = allScrapedMatches
       .filter(
         (m) =>
           m.match_url &&
           m._isPlayed &&
-          (!hasRichLineups(m.lineups) ||
+          (hasMissingGoalEvents(m) ||
+            !hasCompleteLineups(m.lineups) ||
             m.events.length === 0 ||
             m.referees.length === 0 ||
             isPlaceholderStadium(m.stadium))
       )
       .sort((a, b) => {
+        // Prioritize matches missing goal scorers first, then newest matches
+        const aMissingGoals = hasMissingGoalEvents(a) ? 1 : 0;
+        const bMissingGoals = hasMissingGoalEvents(b) ? 1 : 0;
+        if (aMissingGoals !== bMissingGoals) return bMissingGoals - aMissingGoals;
         const ta = a.match_time ? Date.parse(a.match_time) || 0 : 0;
         const tb = b.match_time ? Date.parse(b.match_time) || 0 : 0;
         return tb - ta;
       });
-    const detailTargets = [...liveTargets, ...upcomingSoonTargets, ...playedNeedingDetail].slice(0, 18);
 
-    await runWithConcurrency(detailTargets, 5, async (match) => {
+    const detailTargetsMap = new Map<string, ScrapedMatch>();
+    // Always enrich ALL active-window matches without truncation
+    for (const item of activeWindowTargets) {
+      if (!detailTargetsMap.has(item.id)) {
+        detailTargetsMap.set(item.id, item);
+      }
+    }
+    for (const bucket of [
+      changedTargets,
+      upcomingSoonTargets,
+      playedNeedingDetail,
+    ]) {
+      for (const item of bucket) {
+        if (!detailTargetsMap.has(item.id)) {
+          detailTargetsMap.set(item.id, item);
+        }
+        if (detailTargetsMap.size >= 36) break;
+      }
+      if (detailTargetsMap.size >= 36) break;
+    }
+    const detailTargets = Array.from(detailTargetsMap.values());
+
+    await runWithConcurrency(detailTargets, 6, async (match) => {
       if (!match.match_url) return;
+      const prev = prevById.get(match.id);
+      const prevPhase = prev ? derivePrevPhase(prev) : null;
       const cleanMatchUrl = stripUrlHash(match.match_url);
       const needOfficials = match.referees.length === 0 || isPlaceholderStadium(match.stadium);
-      const needLineups = !hasRichLineups(match.lineups);
+      const needLineups = !hasCompleteLineups(match.lineups);
       const [detailRes, infoRes, lineupsRes] = await Promise.all([
         fetchHtml(cleanMatchUrl, false),
         needOfficials
@@ -1549,38 +1726,127 @@ Deno.serve(async (req) => {
 
       if (detailRes.html) {
         const parsed = parseMatchDetailHtml(detailRes.html);
-        if (parsed.events.length > 0) match.events = parsed.events;
+        if (parsed.events.length > 0 && parsed.events.length >= match.events.length) {
+          match.events = parsed.events;
+        }
         if (parsed.stadium) match.stadium = parsed.stadium;
-        if (parsed.startDate && !match.match_time) match.match_time = parsed.startDate;
+        // SportsEvent JSON-LD startDate is authoritative when non-midnight (prevents 00:00 fallback drift)
+        if (
+          parsed.startDate &&
+          (!match._hasExplicitTime || !match.match_time || isCyprusMidnightIso(match.match_time)) &&
+          (!isCyprusMidnightIso(parsed.startDate) || !match.match_time)
+        ) {
+          match.match_time = parsed.startDate;
+        }
         if (parsed.homeScore !== null && parsed.awayScore !== null) {
           match.home_score = parsed.homeScore;
           match.away_score = parsed.awayScore;
         }
-        if (parsed.heroStatus) {
-          const hsNorm = normalizeTr(parsed.heroStatus);
-          if (hsNorm.includes('devre') || hsNorm === 'iy' || hsNorm === 'ht') {
-            match.status = 'Devre Arası';
-            match.minute = 'İY';
-            match.is_half_time = true;
-            match.half_time_score = `${match.home_score} - ${match.away_score}`;
+
+        const elapsedMin = getElapsedMin(match);
+        const hsNorm = parsed.heroStatus ? normalizeTr(parsed.heroStatus) : '';
+        const isHeroHalfTime =
+          hsNorm.includes('devre') || hsNorm === 'iy' || hsNorm === 'ht';
+        const isHeroFullTime =
+          hsNorm.includes('mac sonucu') ||
+          hsNorm.includes('uzatma sonucu') ||
+          hsNorm.includes('penalti') ||
+          hsNorm === 'ms' ||
+          hsNorm === 'ft' ||
+          hsNorm === 'bitti' ||
+          hsNorm === 'tamamlandi';
+        const minM = parsed.heroStatus
+          ? parsed.heroStatus.match(/(\d{1,3}(?:\+\d{1,2})?)\s*['’]/)
+          : null;
+        const isHeroLiveText =
+          Boolean(minM) ||
+          hsNorm.includes('canli') ||
+          hsNorm.includes('oynaniyor') ||
+          hsNorm.includes('1. yari') ||
+          hsNorm.includes('2. yari') ||
+          hsNorm.includes('1. devre') ||
+          hsNorm.includes('2. devre') ||
+          hsNorm.includes('uzatma');
+
+        if (isHeroHalfTime) {
+          match.status = 'Devre Arası';
+          match.minute = 'İY';
+          match.is_half_time = true;
+          match.half_time_score = `${match.home_score} - ${match.away_score}`;
+          match._isLive = true;
+          match._isPlayed = false;
+        } else if (isHeroLiveText) {
+          match.status = 'Canlı';
+          match.minute = minM ? `${minM[1]}'` : match.minute || 'CANLI';
+          match.is_half_time = false;
+          match._isLive = true;
+          match._isPlayed = false;
+        } else if (isHeroFullTime || parsed.hasTimelineFullTime) {
+          // Guard against premature Full Time during Half Time or 2nd half (< 100 min elapsed without explicit timeline MS banner)
+          const isTooEarlyForFullTime =
+            !prevPhase?.wasPlayed &&
+            !parsed.hasTimelineFullTime &&
+            Number.isFinite(elapsedMin) &&
+            elapsedMin >= 20 &&
+            elapsedMin < 100;
+          if (isTooEarlyForFullTime) {
+            const keepAsHT = elapsedMin < 64 && (prevPhase?.wasHT || parsed.hasTimelineHalfTime);
+            match.status = keepAsHT ? 'Devre Arası' : 'Canlı';
+            match.minute = keepAsHT ? 'İY' : (typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY' ? prev.minute : 'CANLI');
+            match.is_half_time = keepAsHT;
+            if (keepAsHT) {
+              match.half_time_score = `${match.home_score} - ${match.away_score}`;
+            }
             match._isLive = true;
             match._isPlayed = false;
-          } else if (hsNorm.includes('mac sonucu') || hsNorm === 'ms' || hsNorm === 'ft') {
+          } else {
             match.status = 'Maç Sonucu';
             match.minute = '';
             match.is_half_time = false;
             match._isLive = false;
             match._isPlayed = true;
-          } else {
-            const minM = parsed.heroStatus.match(/(\d{1,3}(?:\+\d{1,2})?)\s*['’]/);
-            if (minM) {
-              match.status = 'Canlı';
-              match.minute = `${minM[1]}'`;
-              match.is_half_time = false;
-              match._isLive = true;
-              match._isPlayed = false;
-            }
           }
+        } else if (
+          (prevPhase?.wasLive || prevPhase?.wasHT || parsed.hasTimelineHalfTime) &&
+          Number.isFinite(elapsedMin) &&
+          elapsedMin >= 0 &&
+          elapsedMin < 118
+        ) {
+          // KTFF detail page had no FT/minute label yet while inside match window -> keep alive as HT/2nd half, never fake MS!
+          const keepAsHT =
+            elapsedMin < 64 &&
+            (parsed.hasTimelineHalfTime || prevPhase?.wasHT || (elapsedMin >= 42 && elapsedMin <= 64));
+          match.status = keepAsHT ? 'Devre Arası' : 'Canlı';
+          match.minute = keepAsHT
+            ? 'İY'
+            : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
+              ? prev.minute
+              : 'CANLI';
+          match.is_half_time = keepAsHT;
+          if (keepAsHT) {
+            match.half_time_score = `${match.home_score} - ${match.away_score}`;
+          }
+          match._isLive = true;
+          match._isPlayed = false;
+        }
+      } else {
+        // Detail page fetch failed temporarily: never flip an active live/HT match to Maç Sonucu prematurely
+        const elapsedMin = getElapsedMin(match);
+        if (
+          (prevPhase?.wasLive || prevPhase?.wasHT) &&
+          Number.isFinite(elapsedMin) &&
+          elapsedMin < 120
+        ) {
+          const keepAsHT = prevPhase.wasHT && elapsedMin < 64;
+          match.status = keepAsHT ? 'Devre Arası' : 'Canlı';
+          match.minute = keepAsHT
+            ? 'İY'
+            : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
+              ? prev.minute
+              : 'CANLI';
+          match.is_half_time = keepAsHT;
+          match._isLive = true;
+          match._isPlayed = false;
         }
       }
 
@@ -1592,7 +1858,13 @@ Deno.serve(async (req) => {
 
       if (lineupsRes.html) {
         const parsedLineups = parseMatchLineupsHtml(lineupsRes.html);
-        if (parsedLineups) match.lineups = parsedLineups;
+        if (parsedLineups) {
+          const prevStats = getLineupStats(match.lineups);
+          const nextStats = getLineupStats(parsedLineups);
+          if (nextStats.total >= prevStats.total) {
+            match.lineups = parsedLineups;
+          }
+        }
       }
     });
 
@@ -1714,9 +1986,9 @@ Deno.serve(async (req) => {
         );
       }
 
-      // B) Goal / Score Change (GOL · CANLI)
+      // B) Goal / Score Change (GOL · CANLI) — also catch late goals scored right before FT
       if (
-        next._isLive &&
+        (next._isLive || (wasLive && next._isPlayed)) &&
         (next.home_score !== prevHome || next.away_score !== prevAway)
       ) {
         const latestGoal = [...next.events].reverse().find((e) => e.type === 'goal');
@@ -1749,11 +2021,17 @@ Deno.serve(async (req) => {
         );
       }
 
-      // D) Full Time (MS · Maç Sonucu) — skip stale notifications for historical backfilled matches older than 18h
-      const matchKickoffMs = next.match_time ? Date.parse(next.match_time) : Number.NaN;
+      // D) Full Time (MS · Maç Sonucu) — skip historical matches >18h AND block premature <92m FT pushes
+      const hasKnownKickoff = Boolean(next.match_time) && !isCyprusMidnightIso(next.match_time);
+      const matchKickoffMs = hasKnownKickoff && next.match_time ? Date.parse(next.match_time) : Number.NaN;
+      const elapsedSinceKickoffMin = Number.isFinite(matchKickoffMs)
+        ? (nowMs - matchKickoffMs) / 60_000
+        : Number.NaN;
       const isRecentMatch =
         !Number.isFinite(matchKickoffMs) || nowMs - matchKickoffMs < 18 * 60 * 60 * 1000;
-      if (!wasPlayed && next._isPlayed && isRecentMatch) {
+      const isPlausibleFullTime =
+        !Number.isFinite(elapsedSinceKickoffMin) || elapsedSinceKickoffMin >= 92;
+      if (!wasPlayed && next._isPlayed && !next.is_half_time && isRecentMatch && isPlausibleFullTime) {
         await dispatchOnce(
           `${next.id}:fulltime`,
           next.id,
