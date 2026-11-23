@@ -4,17 +4,30 @@ import {
   ArrowRight,
   Bell,
   BellRing,
+  ChevronDown,
+  ChevronUp,
+  LayoutGrid,
+  ListOrdered,
   RefreshCw,
   Trophy,
 } from 'lucide-react';
-import type { KtffLeagueOption, KtffLivePayload, KtffMatchItem } from '../types';
+import type {
+  KtffLeagueOption,
+  KtffLivePayload,
+  KtffMatchItem,
+  KtffStandingRow,
+} from '../types';
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
+import { computeStandingsFromMatches } from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
+import { SoccerBallIcon } from './SoccerBallIcon';
 import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
 interface HomeLiveScoresSectionProps {
   liveData: KtffLivePayload | null;
+  supabaseLeagues?: KtffLeagueOption[];
+  supabaseStandings?: Record<string, KtffStandingRow[]>;
   loading: boolean;
   error?: string;
   reminderIds: Set<string>;
@@ -24,12 +37,23 @@ interface HomeLiveScoresSectionProps {
   onOpenKtffPage: (leagueSlug?: string) => void;
 }
 
+type HomeScoresTab = 'leagues' | 'standings';
+
 type MobileCardDensity = 'mini' | 'compact' | 'normal';
 
 const MOBILE_DENSITY_STORAGE_KEY = 'cegaajans_mobile_scores_density';
 
+const PRIMARY_HOME_LEAGUE_SLUGS = new Set([
+  'aksa-super-lig-163',
+  'aksa-1lig-164',
+  'aksa-a2-super-lig-165',
+  'aksa-a2-1lig-166',
+]);
+
 export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   liveData,
+  supabaseLeagues = [],
+  supabaseStandings = {},
   loading,
   error,
   reminderIds,
@@ -39,8 +63,15 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   onOpenKtffPage,
 }) => {
   const { t } = useLanguage();
+  // Ligler sekmesi varsayılan ve öncelikli olarak ilk sırada açılır
+  const [activeTab, setActiveTab] = useState<HomeScoresTab>('leagues');
   const [leagueFilter, setLeagueFilter] = useState<string>('all');
+  const [standingsLeagueSlug, setStandingsLeagueSlug] = useState<string>('aksa-super-lig-163');
   const [onlyReminders, setOnlyReminders] = useState(false);
+  const [matchesExpanded, setMatchesExpanded] = useState(false);
+  const [isLargeDesktop, setIsLargeDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
+  );
   const [mobileDensity, setMobileDensity] = useState<MobileCardDensity>(() => {
     try {
       const saved = localStorage.getItem(MOBILE_DENSITY_STORAGE_KEY);
@@ -51,6 +82,15 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
     return 'compact';
   });
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = () => setIsLargeDesktop(mq.matches);
+    handleChange();
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
 
   useEffect(() => {
     try {
@@ -69,28 +109,124 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   const todayMatches = liveData?.todayMatches || [];
   const recentResults = liveData?.recentResults || [];
 
+  // Home screen shows ONLY live and upcoming (not yet played) matches; past results live in Ligler & Puan Durumu
+  const homeActiveMatches = useMemo(
+    () => [...liveMatches, ...todayMatches],
+    [liveMatches, todayMatches]
+  );
+
+  const matchCountByLeague = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of homeActiveMatches) {
+      if (!m.leagueSlug) continue;
+      counts.set(m.leagueSlug, (counts.get(m.leagueSlug) || 0) + 1);
+    }
+    return counts;
+  }, [homeActiveMatches]);
+
   const allLeagueOptions = useMemo<KtffLeagueOption[]>(() => {
     const map = new Map<string, KtffLeagueOption>();
     for (const lg of KTFF_LEAGUES) {
       map.set(lg.slug, lg);
     }
-    for (const m of [...liveMatches, ...todayMatches, ...recentResults]) {
+    for (const lg of supabaseLeagues) {
+      if (!lg.slug) continue;
+      if (!map.has(lg.slug)) {
+        map.set(lg.slug, lg);
+      } else {
+        const existing = map.get(lg.slug)!;
+        map.set(lg.slug, {
+          slug: lg.slug,
+          name: lg.name || existing.name,
+          shortName: lg.shortName || existing.shortName,
+        });
+      }
+    }
+    for (const m of homeActiveMatches) {
       if (m.leagueSlug && !map.has(m.leagueSlug)) {
         const name = m.leagueName || m.leagueSlug;
         map.set(m.leagueSlug, { slug: m.leagueSlug, name, shortName: name });
       }
     }
-    return Array.from(map.values());
-  }, [liveMatches, todayMatches, recentResults]);
+    // Always keep the 4 primary AKSA leagues visible alongside any other league with live/upcoming matches
+    return Array.from(map.values()).filter(
+      (lg) => (matchCountByLeague.get(lg.slug) || 0) > 0 || PRIMARY_HOME_LEAGUE_SLUGS.has(lg.slug)
+    );
+  }, [supabaseLeagues, homeActiveMatches, matchCountByLeague]);
 
-  const matchCountByLeague = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of [...liveMatches, ...todayMatches, ...recentResults]) {
-      if (!m.leagueSlug) continue;
-      counts.set(m.leagueSlug, (counts.get(m.leagueSlug) || 0) + 1);
+  // All known leagues (used for Standings league picker so every league with standings is accessible)
+  const standingsLeagueOptions = useMemo<KtffLeagueOption[]>(() => {
+    const map = new Map<string, KtffLeagueOption>();
+    for (const lg of KTFF_LEAGUES) {
+      map.set(lg.slug, lg);
     }
-    return counts;
-  }, [liveMatches, todayMatches, recentResults]);
+    for (const lg of supabaseLeagues) {
+      if (!lg.slug) continue;
+      if (!map.has(lg.slug)) {
+        map.set(lg.slug, lg);
+      } else {
+        const existing = map.get(lg.slug)!;
+        map.set(lg.slug, {
+          slug: lg.slug,
+          name: lg.name || existing.name,
+          shortName: lg.shortName || existing.shortName,
+        });
+      }
+    }
+    for (const [slug, rows] of Object.entries(supabaseStandings)) {
+      if (slug && rows.length > 0 && !map.has(slug)) {
+        map.set(slug, { slug, name: slug, shortName: slug });
+      }
+    }
+    return Array.from(map.values()).filter((lg) => {
+      const official = supabaseStandings[lg.slug];
+      if (official && official.length > 0) return true;
+      return (
+        liveMatches.some((m) => m.leagueSlug === lg.slug) ||
+        todayMatches.some((m) => m.leagueSlug === lg.slug) ||
+        recentResults.some((m) => m.leagueSlug === lg.slug)
+      );
+    });
+  }, [supabaseLeagues, supabaseStandings, liveMatches, todayMatches, recentResults]);
+
+  useEffect(() => {
+    if (leagueFilter !== 'all' && !allLeagueOptions.some((lg) => lg.slug === leagueFilter)) {
+      setLeagueFilter('all');
+    }
+  }, [leagueFilter, allLeagueOptions]);
+
+  useEffect(() => {
+    setMatchesExpanded(false);
+  }, [leagueFilter, onlyReminders]);
+
+  useEffect(() => {
+    if (
+      standingsLeagueOptions.length > 0 &&
+      !standingsLeagueOptions.some((lg) => lg.slug === standingsLeagueSlug)
+    ) {
+      setStandingsLeagueSlug(standingsLeagueOptions[0].slug);
+    }
+  }, [standingsLeagueOptions, standingsLeagueSlug]);
+
+  const activeStandingsLeague = useMemo(
+    () =>
+      standingsLeagueOptions.find((lg) => lg.slug === standingsLeagueSlug) ||
+      standingsLeagueOptions[0],
+    [standingsLeagueOptions, standingsLeagueSlug]
+  );
+
+  const activeStandingsResult = useMemo(() => {
+    const slug = activeStandingsLeague?.slug;
+    if (!slug) return { rows: [] as KtffStandingRow[], isOfficial: false };
+    const official = supabaseStandings[slug];
+    if (official && official.length > 0) {
+      return { rows: official, isOfficial: true };
+    }
+    const allKnown = [...liveMatches, ...todayMatches, ...recentResults].filter(
+      (m) => m.leagueSlug === slug
+    );
+    return { rows: computeStandingsFromMatches(allKnown), isOfficial: false };
+  }, [activeStandingsLeague, supabaseStandings, liveMatches, todayMatches, recentResults]);
 
   const filterMatches = (items: KtffMatchItem[]) =>
     items.filter((m) => {
@@ -101,67 +237,114 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
     });
 
   const visibleLive = filterMatches(liveMatches);
-  const filteredToday = filterMatches(todayMatches);
-  const filteredResults = filterMatches(recentResults);
+  const visibleUpcoming = filterMatches(todayMatches);
 
-  const totalAllMatchesCount =
-    liveMatches.length + todayMatches.length + recentResults.length;
-
-  // Combine upcoming and completed matches without any date/week/count restriction
-  const combinedNonLive = [...filteredToday, ...filteredResults];
+  const totalAllMatchesCount = liveMatches.length + todayMatches.length;
 
   const totalReminderCount = reminderIds.size;
-  const hasAnyFilteredMatches = visibleLive.length > 0 || combinedNonLive.length > 0;
+  const hasAnyFilteredMatches = visibleLive.length > 0 || visibleUpcoming.length > 0;
   const hasStartingSoonReminder = todayMatches.some(
     (m) => reminderIds.has(m.id) && isMatchWithinMinutesOfStarting(m, 30, nowTick)
   );
 
+  const initialUpcomingLimit = isLargeDesktop ? 6 : 4;
+  const hiddenUpcomingCount = Math.max(0, visibleUpcoming.length - initialUpcomingLimit);
+  const displayedUpcoming = matchesExpanded
+    ? visibleUpcoming
+    : visibleUpcoming.slice(0, initialUpcomingLimit);
+
   return (
     <section
       id="canli-skorlar"
-      className="border-b border-zinc-200 dark:border-zinc-800/80 bg-[#EEEEF1] dark:bg-[#08080A] py-12 sm:py-16"
+      className="border-b border-zinc-200 dark:border-zinc-800/80 bg-[#EEEEF1] dark:bg-[#08080A] py-7 sm:py-16"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-zinc-200 dark:border-zinc-800/80">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-5 pb-4 sm:pb-6 border-b border-zinc-200 dark:border-zinc-800/80">
           <div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-red-600 dark:text-red-500">
               <Trophy className="w-4 h-4 shrink-0 text-red-600 dark:text-red-500" />
               <span>{t('liveScoreCenter')}</span>
             </div>
-            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
+            <h2 className="mt-1 sm:mt-2 font-display text-xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
               {t('liveScoresAndAllMatches')}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              aria-pressed={onlyReminders}
-              onClick={() => setOnlyReminders((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                onlyReminders
-                  ? 'border-red-500 bg-red-600 text-white shadow-sm'
-                  : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-400'
-              }`}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {/* Primary Section Tabs: Ligler (first/default) -> Puan Durumu (second) */}
+            <div
+              role="tablist"
+              aria-label={t('standingsAndLeagues')}
+              className="inline-flex items-center p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]"
             >
-              {onlyReminders || totalReminderCount > 0 ? (
-                <BellRing
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                  }`}
-                />
-              ) : (
-                <Bell
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                  }`}
-                />
-              )}
-              <span>
-                {t('reminders')}
-                {totalReminderCount > 0 ? ` · ${totalReminderCount}` : ''}
-              </span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'leagues'}
+                onClick={() => setActiveTab('leagues')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'leagues'
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('leagues')}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'standings'}
+                onClick={() => {
+                  if (
+                    leagueFilter !== 'all' &&
+                    standingsLeagueOptions.some((lg) => lg.slug === leagueFilter)
+                  ) {
+                    setStandingsLeagueSlug(leagueFilter);
+                  }
+                  setActiveTab('standings');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'standings'
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <ListOrdered className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('standings')}</span>
+              </button>
+            </div>
+
+            {activeTab === 'leagues' && (
+              <button
+                type="button"
+                aria-pressed={onlyReminders}
+                onClick={() => setOnlyReminders((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  onlyReminders
+                    ? 'border-red-500 bg-red-600 text-white shadow-sm'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 hover:border-red-500 hover:text-red-600 dark:hover:text-red-400'
+                }`}
+              >
+                {onlyReminders || totalReminderCount > 0 ? (
+                  <BellRing
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
+                    }`}
+                  />
+                ) : (
+                  <Bell
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
+                    }`}
+                  />
+                )}
+                <span>
+                  {t('reminders')}
+                  {totalReminderCount > 0 ? ` · ${totalReminderCount}` : ''}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -175,7 +358,13 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
             <button
               type="button"
               onClick={() =>
-                onOpenKtffPage(leagueFilter === 'all' ? 'aksa-super-lig-163' : leagueFilter)
+                onOpenKtffPage(
+                  activeTab === 'standings'
+                    ? activeStandingsLeague?.slug || 'aksa-super-lig-163'
+                    : leagueFilter === 'all'
+                      ? 'aksa-super-lig-163'
+                      : leagueFilter
+                )
               }
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
             >
@@ -185,64 +374,229 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
           </div>
         </div>
 
-        {/* All KTFF & Supabase League Filter Strip */}
+        {/* Prioritized League Selection Strip (immediately accessible at top for both Ligler & Puan Durumu) */}
         <div className="mt-4 overflow-x-auto lg:overflow-visible no-scrollbar pb-1">
-          <div className="inline-flex lg:flex lg:flex-wrap items-center gap-1.5 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] min-w-max lg:min-w-0 lg:w-full">
-            <button
-              type="button"
-              onClick={() => setLeagueFilter('all')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                leagueFilter === 'all'
-                  ? 'bg-red-600 text-white shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-              }`}
-            >
-              <span>{t('all')}</span>
-              {totalAllMatchesCount > 0 && (
-                <span
-                  className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
-                    leagueFilter === 'all'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
-                  }`}
-                >
-                  {totalAllMatchesCount}
-                </span>
-              )}
-            </button>
-            {allLeagueOptions.map((lg) => {
-              const count = matchCountByLeague.get(lg.slug) || 0;
-              const active = leagueFilter === lg.slug;
-              return (
-                <button
-                  key={lg.slug}
-                  type="button"
-                  onClick={() => setLeagueFilter(lg.slug)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-red-600 text-white shadow-sm'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                  }`}
-                >
-                  <span>{lg.name}</span>
-                  {count > 0 && (
-                    <span
-                      className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
-                        active
-                          ? 'bg-white/20 text-white'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {activeTab === 'leagues' ? (
+            <div className="inline-flex lg:flex lg:flex-wrap items-center gap-1.5 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] min-w-max lg:min-w-0 lg:w-full">
+              <button
+                type="button"
+                onClick={() => setLeagueFilter('all')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  leagueFilter === 'all'
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <span>{t('all')}</span>
+                {totalAllMatchesCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
+                      leagueFilter === 'all'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {totalAllMatchesCount}
+                  </span>
+                )}
+              </button>
+              {allLeagueOptions.map((lg) => {
+                const count = matchCountByLeague.get(lg.slug) || 0;
+                const active = leagueFilter === lg.slug;
+                return (
+                  <button
+                    key={lg.slug}
+                    type="button"
+                    onClick={() => setLeagueFilter(lg.slug)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-red-600 text-white shadow-sm'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                    }`}
+                  >
+                    <span>{lg.name}</span>
+                    {count > 0 && (
+                      <span
+                        className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="inline-flex lg:flex lg:flex-wrap items-center gap-1.5 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] min-w-max lg:min-w-0 lg:w-full">
+              {standingsLeagueOptions.map((lg) => {
+                const active = activeStandingsLeague?.slug === lg.slug;
+                const teamCount = supabaseStandings[lg.slug]?.length || 0;
+                return (
+                  <button
+                    key={lg.slug}
+                    type="button"
+                    onClick={() => setStandingsLeagueSlug(lg.slug)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-red-600 text-white shadow-sm'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                    }`}
+                  >
+                    <span>{lg.name}</span>
+                    {teamCount > 0 && (
+                      <span
+                        className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                        }`}
+                      >
+                        {teamCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {error && !liveData ? (
+        {activeTab === 'standings' ? (
+          <div className="mt-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+                  {activeStandingsLeague?.name || t('leagues')} · {t('standings')}
+                </h3>
+                {activeStandingsResult.rows.length > 0 && (
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {activeStandingsResult.isOfficial
+                      ? t('officialStandings')
+                      : t('computedStandings')}
+                    {' · '}
+                    {activeStandingsResult.rows.length} {t('teams')}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenKtffPage(activeStandingsLeague?.slug || 'aksa-super-lig-163')
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181B] text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+              >
+                <span>{t('fixturesAndResults')} &amp; {t('topScorers')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {loading && activeStandingsResult.rows.length === 0 ? (
+              <div className="p-5 space-y-2.5">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div
+                    key={n}
+                    className="h-9 rounded bg-zinc-200 dark:bg-zinc-900 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : activeStandingsResult.rows.length === 0 ? (
+              <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Bu lig için henüz puan durumu verisi bulunmuyor.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <th className="py-2.5 px-3 sm:px-4 font-semibold w-10">#</th>
+                      <th className="py-2.5 px-2 sm:px-3 font-semibold">{t('colTeam')}</th>
+                      <th className="py-2.5 px-2 text-center font-semibold">{t('colPlayed')}</th>
+                      <th className="py-2.5 px-2 text-center font-semibold">{t('colWon')}</th>
+                      <th className="py-2.5 px-2 text-center font-semibold">{t('colDrawn')}</th>
+                      <th className="py-2.5 px-2 text-center font-semibold">{t('colLost')}</th>
+                      <th className="py-2.5 px-2 text-center font-semibold hidden sm:table-cell">
+                        {t('colGF')}
+                      </th>
+                      <th className="py-2.5 px-2 text-center font-semibold hidden sm:table-cell">
+                        {t('colGA')}
+                      </th>
+                      <th className="py-2.5 px-2 text-center font-semibold">{t('colGD')}</th>
+                      <th className="py-2.5 px-3 sm:px-4 text-right font-semibold text-zinc-900 dark:text-red-400">
+                        {t('colPts')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/70 text-xs sm:text-sm">
+                    {activeStandingsResult.rows.map((row) => (
+                      <tr
+                        key={row.team}
+                        className="hover:bg-zinc-100/70 dark:hover:bg-zinc-900/50 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 sm:px-4 font-mono font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
+                          <span
+                            className="inline-flex items-center justify-center w-6 h-6 rounded text-xs"
+                            style={
+                              row.zoneColor
+                                ? {
+                                    backgroundColor: `${row.zoneColor}26`,
+                                    color: row.zoneColor,
+                                    border: `1px solid ${row.zoneColor}55`,
+                                  }
+                                : undefined
+                            }
+                          >
+                            {row.rank}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 sm:px-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <TeamLogo
+                              src={row.logoUrl}
+                              alt={row.team}
+                              imgClassName="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                              shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0"
+                            />
+                            <span className="font-medium text-zinc-950 dark:text-white truncate max-w-[140px] sm:max-w-none">
+                              {row.team}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {row.played}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {row.won}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {row.drawn}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {row.lost}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-500 dark:text-zinc-400 tabular-nums hidden sm:table-cell">
+                          {row.gf}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-500 dark:text-zinc-400 tabular-nums hidden sm:table-cell">
+                          {row.ga}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {row.gd}
+                        </td>
+                        <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-bold text-zinc-950 dark:text-red-400 tabular-nums">
+                          {row.points}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : error && !liveData ? (
           <div className="mt-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
             <p>{error}</p>
             <button
@@ -282,14 +636,14 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
           </div>
         ) : (
           <div className="mt-4 md:mt-6 space-y-5 md:space-y-6">
-            {/* Mobile-only card size selector */}
-            <div className="md:hidden flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            {/* Card size selector (mobile & desktop) */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
                 Kart Boyutu
               </span>
               <div
                 role="group"
-                aria-label="Mobil maç kartı boyutu"
+                aria-label="Maç kartı boyutu"
                 className="inline-flex items-center p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]"
               >
                 {(
@@ -306,7 +660,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setMobileDensity(opt.id)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                         active
                           ? 'bg-red-600 text-white shadow-xs'
                           : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
@@ -327,11 +681,11 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                   <span>Şu An Oynanan Canlı Karşılaşmalar ({visibleLive.length})</span>
                 </p>
                 <div
-                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 md:gap-4 ${
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
                     mobileDensity === 'mini'
-                      ? 'gap-2'
+                      ? 'gap-2 sm:gap-2.5'
                       : mobileDensity === 'compact'
-                        ? 'gap-2.5'
+                        ? 'gap-2.5 sm:gap-3'
                         : 'gap-4'
                   }`}
                 >
@@ -350,32 +704,74 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               </div>
             )}
 
-            {/* Today / Upcoming + Completed Results (All matches from Supabase without truncation) */}
-            {combinedNonLive.length > 0 && (
-              <div
-                className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 md:gap-4 ${
-                  mobileDensity === 'mini'
-                    ? 'gap-2'
-                    : mobileDensity === 'compact'
-                      ? 'gap-2.5'
-                      : 'gap-4'
-                }`}
-              >
-                {combinedNonLive.map((m) => (
-                  <MatchCard
-                    key={`${m.isPlayed ? 'res' : 'up'}-${m.leagueSlug || 'lig'}-${m.id}`}
-                    match={m}
-                    mobileDensity={mobileDensity}
-                    hasReminder={reminderIds.has(m.id)}
-                    isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
-                    onToggleReminder={onToggleReminder}
-                    onSelectMatch={onSelectMatch}
-                  />
-                ))}
+            {/* Upcoming / Scheduled Matches only */}
+            {visibleUpcoming.length > 0 && (
+              <div className="space-y-3">
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
+                    mobileDensity === 'mini'
+                      ? 'gap-2 sm:gap-2.5'
+                      : mobileDensity === 'compact'
+                        ? 'gap-2.5 sm:gap-3'
+                        : 'gap-4'
+                  }`}
+                >
+                  {displayedUpcoming.map((m) => (
+                    <MatchCard
+                      key={`up-${m.leagueSlug || 'lig'}-${m.id}`}
+                      match={m}
+                      mobileDensity={mobileDensity}
+                      hasReminder={reminderIds.has(m.id)}
+                      isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
+                      onToggleReminder={onToggleReminder}
+                      onSelectMatch={onSelectMatch}
+                    />
+                  ))}
+                </div>
+
+                {/* Compact expand/collapse bar (mobile & desktop) so home screen never scrolls endlessly */}
+                {hiddenUpcomingCount > 0 && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setMatchesExpanded((prev) => !prev)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-xs sm:text-sm font-bold text-zinc-900 dark:text-white hover:border-red-500/60 active:scale-[0.99] transition-all cursor-pointer shadow-xs"
+                    >
+                      {matchesExpanded ? (
+                        <>
+                          <ChevronUp className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                          <span>Daha Az Göster</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                          <span>Tüm Maçları Göster (+{hiddenUpcomingCount} Maç)</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            {loading && visibleLive.length === 0 && combinedNonLive.length === 0 ? (
+            {recentResults.length > 0 && (visibleLive.length > 0 || visibleUpcoming.length > 0) && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenKtffPage(leagueFilter === 'all' ? 'aksa-super-lig-163' : leagueFilter)
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+                >
+                  <span>
+                    Oynanan {recentResults.length} geçmiş maç sonucu, puan durumu ve gol kralları için Fikstürler &amp; Puan Durumu
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
+            )}
+
+            {loading && visibleLive.length === 0 && visibleUpcoming.length === 0 ? (
               <div
                 aria-label="Maçlar yükleniyor"
                 className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4"
@@ -409,7 +805,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                   </div>
                 ))}
               </div>
-            ) : !loading && visibleLive.length === 0 && combinedNonLive.length === 0 ? (
+            ) : !loading && visibleLive.length === 0 && visibleUpcoming.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] px-6 py-10 text-center max-w-xl mx-auto">
                 <p className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {t('noMatchesListed')}
@@ -417,6 +813,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                   {t('noMatchesSubtext')}
                 </p>
+                {leagueFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenKtffPage(leagueFilter)}
+                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-500 transition-colors cursor-pointer"
+                  >
+                    <span>{t('standingsAndLeagues')}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             ) : null}
           </div>
@@ -448,37 +854,37 @@ const MatchCard: React.FC<{
 
   const cardPadding =
     mobileDensity === 'mini'
-      ? 'px-2.5 py-2 rounded-xl md:p-4 md:rounded-2xl'
+      ? 'px-2.5 py-2 rounded-xl'
       : mobileDensity === 'compact'
-        ? 'p-2.5 rounded-xl md:p-4 md:rounded-2xl'
+        ? 'p-2.5 sm:p-3 rounded-xl'
         : 'p-4 rounded-2xl';
 
   const logoSize =
     mobileDensity === 'mini'
-      ? 'w-5 h-5 md:w-8 md:h-8'
+      ? 'w-5 h-5'
       : mobileDensity === 'compact'
-        ? 'w-6 h-6 md:w-8 md:h-8'
+        ? 'w-6 h-6'
         : 'w-8 h-8';
 
   const fallbackLogoSize =
     mobileDensity === 'mini'
-      ? 'w-4 h-4 md:w-7 md:h-7'
+      ? 'w-4 h-4'
       : mobileDensity === 'compact'
-        ? 'w-5 h-5 md:w-7 md:h-7'
+        ? 'w-5 h-5'
         : 'w-7 h-7';
 
   const teamNameSize =
     mobileDensity === 'mini'
-      ? 'text-[11px] truncate md:whitespace-normal md:text-sm md:line-clamp-2'
+      ? 'text-[11px] sm:text-xs truncate'
       : mobileDensity === 'compact'
-        ? 'text-[11.5px] leading-snug line-clamp-2 md:text-sm'
+        ? 'text-[11.5px] sm:text-xs leading-snug line-clamp-2'
         : 'text-[13px] sm:text-sm leading-tight line-clamp-2';
 
   const scoreBoxSize =
     mobileDensity === 'mini'
-      ? 'px-2 py-0.5 rounded-lg text-xs md:px-3.5 md:py-2 md:rounded-xl md:text-lg'
+      ? 'px-2 py-0.5 rounded-lg text-xs'
       : mobileDensity === 'compact'
-        ? 'px-2.5 py-1 rounded-lg text-xs sm:text-sm md:px-3.5 md:py-2 md:rounded-xl md:text-lg'
+        ? 'px-2.5 py-1 rounded-lg text-xs sm:text-sm'
         : 'px-3.5 py-2 rounded-xl text-base sm:text-lg';
 
   return (
@@ -512,16 +918,16 @@ const MatchCard: React.FC<{
         <div
           className={`flex items-center justify-between gap-2 ${
             mobileDensity === 'mini'
-              ? 'text-[10px] md:text-xs'
+              ? 'text-[10px] sm:text-[11px]'
               : mobileDensity === 'compact'
-                ? 'text-[11px] md:text-xs'
+                ? 'text-[11px]'
                 : 'text-xs'
           }`}
         >
           <span className="truncate font-bold text-red-600 dark:text-red-400">
             {match.leagueName || 'AKSA Süper Lig'}
             {mobileDensity === 'mini' && shortDate ? (
-              <span className="md:hidden font-normal text-zinc-500 dark:text-zinc-300/80">
+              <span className="font-normal text-zinc-500 dark:text-zinc-300/80">
                 {' '}
                 · {shortDate}
               </span>
@@ -531,9 +937,9 @@ const MatchCard: React.FC<{
             <span
               className={`shrink-0 rounded-md border font-mono font-bold tabular-nums ${
                 mobileDensity === 'mini'
-                  ? 'px-1.5 py-0.5 text-[9.5px] md:px-2.5 md:text-[11px]'
+                  ? 'px-1.5 py-0.5 text-[9.5px] sm:text-[10px]'
                   : mobileDensity === 'compact'
-                    ? 'px-2 py-0.5 text-[10px] md:px-2.5 md:text-[11px]'
+                    ? 'px-2 py-0.5 text-[10px]'
                     : 'px-2.5 py-0.5 text-[11px]'
               } ${
                 match.isHalfTime
@@ -560,7 +966,7 @@ const MatchCard: React.FC<{
                   e.stopPropagation();
                   onToggleReminder(match, 15);
                 }}
-                className={`md:hidden inline-flex items-center justify-center w-7 h-7 rounded-md active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                className={`inline-flex items-center justify-center w-7 h-7 rounded-md active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
                   hasReminder
                     ? 'bg-emerald-600 text-white'
                     : 'bg-red-600/15 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white'
@@ -583,18 +989,18 @@ const MatchCard: React.FC<{
         <div
           className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center ${
             mobileDensity === 'mini'
-              ? 'mt-1.5 gap-1.5 md:mt-3.5 md:gap-3'
+              ? 'mt-1.5 gap-1.5'
               : mobileDensity === 'compact'
-                ? 'mt-2 gap-1.5 md:mt-3.5 md:gap-3'
+                ? 'mt-2 gap-1.5 sm:gap-2'
                 : 'mt-3.5 gap-2.5 sm:gap-3'
           }`}
         >
           <div
             className={`flex items-center min-w-0 ${
               mobileDensity === 'mini'
-                ? 'gap-1.5 md:gap-2.5'
+                ? 'gap-1.5'
                 : mobileDensity === 'compact'
-                  ? 'gap-1.5 md:gap-2.5'
+                  ? 'gap-1.5 sm:gap-2'
                   : 'gap-2.5'
             }`}
           >
@@ -623,18 +1029,18 @@ const MatchCard: React.FC<{
             <div
               className={`flex flex-col items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#23252F] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-center leading-none ${
                 mobileDensity === 'mini'
-                  ? 'px-2 py-1 md:px-3 md:py-1.5'
+                  ? 'px-2 py-1'
                   : mobileDensity === 'compact'
-                    ? 'px-2.5 py-1 md:px-3.5 md:py-1.5'
+                    ? 'px-2.5 py-1'
                     : 'px-3.5 py-1.5'
               }`}
             >
               <span
                 className={`font-mono font-extrabold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap ${
                   mobileDensity === 'mini'
-                    ? 'text-[11px] md:text-sm'
+                    ? 'text-[11px] sm:text-xs'
                     : mobileDensity === 'compact'
-                      ? 'text-xs md:text-sm'
+                      ? 'text-xs'
                       : 'text-sm sm:text-base'
                 }`}
               >
@@ -651,9 +1057,9 @@ const MatchCard: React.FC<{
           <div
             className={`flex items-center justify-end min-w-0 ${
               mobileDensity === 'mini'
-                ? 'gap-1.5 md:gap-2.5'
+                ? 'gap-1.5'
                 : mobileDensity === 'compact'
-                  ? 'gap-1.5 md:gap-2.5'
+                  ? 'gap-1.5 sm:gap-2'
                   : 'gap-2.5'
             }`}
           >
@@ -682,30 +1088,29 @@ const MatchCard: React.FC<{
             (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
           );
           const subs = events.filter((e) => e.type === 'substitution');
-          const latestEvent = events[events.length - 1];
 
           return (
             <div
-              className={`mt-2.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 space-y-1.5 ${
-                mobileDensity === 'mini' ? 'hidden md:block' : 'block'
+              className={`mt-2.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 ${
+                mobileDensity === 'mini' ? 'hidden' : 'block'
               }`}
             >
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold">
                 {goals.length > 0 && (
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
-                    <span>⚽</span>
+                    <SoccerBallIcon className="w-3 h-3" />
                     <span>{goals.length}</span>
                   </span>
                 )}
                 {yellows.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300">
-                    <span className="w-2 h-2.5 rounded-[1px] bg-amber-400 inline-block" />
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-400/15 border border-yellow-500/40 text-yellow-800 dark:text-yellow-300">
+                    <span className="w-2 h-2.5 rounded-[1px] bg-yellow-400 inline-block" />
                     <span>{yellows.length}</span>
                   </span>
                 )}
                 {reds.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300">
-                    <span className="w-2 h-2.5 rounded-[1px] bg-rose-500 inline-block" />
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300">
+                    <span className="w-2 h-2.5 rounded-[1px] bg-red-500 inline-block" />
                     <span>{reds.length}</span>
                   </span>
                 )}
@@ -716,33 +1121,6 @@ const MatchCard: React.FC<{
                   </span>
                 )}
               </div>
-
-              {latestEvent && (
-                <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate flex items-center gap-1.5">
-                  <span className="font-mono font-bold text-zinc-800 dark:text-zinc-200 shrink-0">
-                    {latestEvent.minute || '·'}
-                  </span>
-                  <span className="shrink-0">
-                    {latestEvent.type === 'goal' ? (
-                      '⚽'
-                    ) : latestEvent.type === 'yellow-card' ? (
-                      <span className="w-2 h-2.5 rounded-[1px] bg-amber-400 inline-block align-middle" />
-                    ) : latestEvent.type === 'red-card' ||
-                      latestEvent.type === 'yellow-red-card' ? (
-                      <span className="w-2 h-2.5 rounded-[1px] bg-rose-500 inline-block align-middle" />
-                    ) : (
-                      <ArrowLeftRight className="w-3 h-3 text-sky-500 inline-block align-middle" />
-                    )}
-                  </span>
-                  <span className="truncate">
-                    {latestEvent.type === 'substitution'
-                      ? `${latestEvent.playerIn || 'Giren'}${
-                          latestEvent.playerOut ? ` ↔ ${latestEvent.playerOut}` : ''
-                        }`
-                      : latestEvent.player || latestEvent.detail || 'Maç olayı'}
-                  </span>
-                </p>
-              )}
             </div>
           );
         })()}
@@ -751,9 +1129,9 @@ const MatchCard: React.FC<{
       <div
         className={`relative z-10 border-t border-zinc-200 dark:border-white/10 items-center justify-between gap-2 ${
           mobileDensity === 'mini'
-            ? 'hidden md:flex md:mt-3.5 md:pt-3 md:text-[11px]'
+            ? 'hidden'
             : mobileDensity === 'compact'
-              ? 'flex mt-2 pt-2 text-[10px] md:mt-3.5 md:pt-3 md:text-[11px]'
+              ? 'flex mt-2 pt-2 text-[10px] sm:text-[10.5px]'
               : 'flex mt-3.5 pt-3 text-[11px]'
         }`}
       >
@@ -771,7 +1149,7 @@ const MatchCard: React.FC<{
             }}
             className={`inline-flex items-center gap-1 rounded-lg font-bold active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer whitespace-nowrap shrink-0 ${
               mobileDensity === 'compact'
-                ? 'px-2.5 py-1 text-[10px] md:px-3 md:text-[11px]'
+                ? 'px-2.5 py-1 text-[10px] sm:text-[10.5px]'
                 : 'px-3 py-1'
             } ${
               hasReminder

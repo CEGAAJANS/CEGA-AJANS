@@ -6,6 +6,7 @@ interface AdBannerProps {
   slot: AdSlot;
   contactSettings: ContactSettings;
   desktopWide?: boolean;
+  naturalFullWidth?: boolean;
   priority?: boolean;
 }
 
@@ -13,6 +14,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
   slot,
   contactSettings,
   desktopWide = false,
+  naturalFullWidth = false,
   priority = false,
 }) => {
   const cleanPhone = (contactSettings.whatsappPhone || '905338889018').replace(/[^0-9]/g, '');
@@ -22,10 +24,15 @@ export const AdBanner: React.FC<AdBannerProps> = ({
 
   const hasCreative = Boolean(slot.imageUrl);
   const cleanLinkUrl = slot.linkUrl?.trim() || '';
-  const useDesktopWide = desktopWide && hasCreative;
-  const imageClassName = `w-full h-full ${
-    slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
-  }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
+  const useNaturalFullWidth = naturalFullWidth && hasCreative;
+  const useDesktopWide = !useNaturalFullWidth && desktopWide && hasCreative;
+  const imageClassName = useNaturalFullWidth
+    ? `w-full h-auto block${
+        cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''
+      }`
+    : `w-full h-full ${
+        slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
+      }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
 
   const creativeContent = (
     <img
@@ -43,22 +50,28 @@ export const AdBanner: React.FC<AdBannerProps> = ({
     <div className="w-full flex flex-col items-center">
       <div
         style={
-          useDesktopWide
-            ? {
-                backgroundColor: slot.backgroundColor || undefined,
-              }
-            : {
-                width: `min(100%, ${slot.width}px)`,
-                aspectRatio: `${slot.width} / ${slot.height}`,
-                minHeight: hasCreative ? undefined : `${Math.min(slot.height, 84)}px`,
-                backgroundColor:
-                  hasCreative && slot.backgroundColor ? slot.backgroundColor : undefined,
-              }
+          useNaturalFullWidth
+            ? undefined
+            : useDesktopWide
+              ? {
+                  backgroundColor: slot.backgroundColor || undefined,
+                }
+              : {
+                  width: `min(100%, ${slot.width}px)`,
+                  aspectRatio: `${slot.width} / ${slot.height}`,
+                  minHeight: hasCreative ? undefined : `${Math.min(slot.height, 84)}px`,
+                  backgroundColor:
+                    hasCreative && slot.backgroundColor ? slot.backgroundColor : undefined,
+                }
         }
-        className={`relative rounded-xl overflow-hidden transition-colors flex items-center justify-center ${
-          useDesktopWide
-            ? 'w-full max-w-[728px] h-[78px] sm:h-[90px] py-1 md:max-w-none md:h-[156px] lg:h-[190px] md:py-2'
-            : ''
+        className={`relative rounded-xl overflow-hidden transition-colors ${
+          useNaturalFullWidth
+            ? 'block w-full'
+            : useDesktopWide
+              ? `flex items-center justify-center w-full max-w-[728px] h-[78px] sm:h-[90px] md:max-w-none md:h-[156px] lg:h-[190px]${
+                  slot.objectFit === 'contain' ? ' py-1 md:py-2' : ''
+                }`
+              : 'flex items-center justify-center'
         } ${
           hasCreative
             ? 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0B]'
@@ -72,7 +85,11 @@ export const AdBanner: React.FC<AdBannerProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={slot.sponsorTitle || slot.name}
-              className="flex items-center justify-center w-full h-full group"
+              className={
+                useNaturalFullWidth
+                  ? 'block w-full group'
+                  : 'flex items-center justify-center w-full h-full group'
+              }
             >
               {creativeContent}
             </a>
@@ -80,7 +97,11 @@ export const AdBanner: React.FC<AdBannerProps> = ({
             <div
               role="img"
               aria-label={slot.sponsorTitle || slot.name}
-              className="flex items-center justify-center w-full h-full"
+              className={
+                useNaturalFullWidth
+                  ? 'block w-full'
+                  : 'flex items-center justify-center w-full h-full'
+              }
             >
               {creativeContent}
             </div>

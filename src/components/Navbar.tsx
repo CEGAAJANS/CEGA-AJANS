@@ -183,7 +183,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-zinc-800/90 bg-white/92 dark:bg-[#050505]/92 backdrop-blur-md">
+    <>
+      <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-zinc-800/90 bg-white/92 dark:bg-[#050505]/92 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-2.5 sm:gap-6">
         {/* Zone 1: Official brand logo */}
         <a
@@ -238,19 +239,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             type="button"
-            onClick={() => handleLink('ktff')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
-              activeView === 'ktff'
-                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
-                : 'text-zinc-700 dark:text-zinc-300'
-            }`}
-          >
-            <Trophy className="w-4 h-4 text-accent" />
-            <span>{t('navLeaguesStandings')}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => handleLink('news')}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
               activeView === 'news'
@@ -260,6 +248,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Newspaper className="w-4 h-4 text-accent" />
             <span>{t('navNews')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleLink('ktff')}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
+              activeView === 'ktff'
+                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
+                : 'text-zinc-700 dark:text-zinc-300'
+            }`}
+          >
+            <Trophy className="w-4 h-4 text-accent" />
+            <span>{t('navLeaguesStandings')}</span>
           </button>
         </nav>
 
@@ -309,41 +310,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Mobile dedicated install strip (visible immediately on phones when not installed) */}
-      {!isInstalled && !mobileBarDismissed && (
-        <div className="md:hidden border-t border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-[#0D0D11]/95 px-3.5 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <img
-              src="/icon-192x192.png"
-              alt="CegaAjans"
-              className="w-6 h-6 rounded-md object-cover border border-zinc-300 dark:border-zinc-700 shrink-0"
-            />
-            <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 truncate">
-              {lang === 'en' ? 'CegaAjans Mobile App' : 'CegaAjans Mobil Uygulama'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-[11px] font-bold tracking-tight hover:bg-accent-hover active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap cursor-pointer shadow-xs"
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('navInstallApp')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileBarDismissed(true)}
-              aria-label={t('close')}
-              className="p-1 rounded-md text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="md:hidden border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0B] px-6 py-4 flex flex-col gap-2">
@@ -365,19 +331,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => handleLink('ktff')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-          >
-            <Trophy className="w-4 h-4 text-accent" />
-            <span>{t('navLeaguesStandingsFull')}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => handleLink('news')}
             className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
           >
             <Newspaper className="w-4 h-4 text-accent" />
             <span>{t('navNews')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleLink('ktff')}
+            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+          >
+            <Trophy className="w-4 h-4 text-accent" />
+            <span>{t('navLeaguesStandingsFull')}</span>
           </button>
 
           <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2">
@@ -586,5 +552,41 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       )}
     </header>
+
+      {/* Mobile dedicated install strip (non-sticky: scrolls away naturally so only the main navbar stays fixed) */}
+      {!isInstalled && !mobileBarDismissed && (
+        <div className="md:hidden border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-[#0D0D11]/95 px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src="/icon-192x192.png"
+              alt="CegaAjans"
+              className="w-6 h-6 rounded-md object-cover border border-zinc-300 dark:border-zinc-700 shrink-0"
+            />
+            <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 truncate">
+              {lang === 'en' ? 'CegaAjans Mobile App' : 'CegaAjans Mobil Uygulama'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-[11px] font-bold tracking-tight hover:bg-accent-hover active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap cursor-pointer shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('navInstallApp')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileBarDismissed(true)}
+              aria-label={t('close')}
+              className="p-1 rounded-md text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

@@ -1,0 +1,1798 @@
+// Supabase Edge Function: ktff-sync
+// 5 dakikada bir https://ktff.org/ üzerinden canlı veri çeker:
+// 1. https://ktff.org/sezon-ligleri ve https://ktff.org/kupalar sayfalarından
+//    TÜM aktif ve gelecekte yeni eklenecek KTFF lig & kupalarını otomatik keşfeder (public.leagues)
+// 2. https://ktff.org/canli-maclar + tüm liglerin /fikstur sayfalarından canlı skor, dakika,
+//    devre arası (İY) ve maç sonucu durumlarını günceller (public.matches)
+// 3. Canlı ve yeni biten maçların /maclar/<id> + ?tab=information sayfalarından
+//    Goller (Penaltı / KK / skor), Sarı Kartlar, Kırmızı / Çift Sarı Kartlar,
+//    Oyuncu Değişiklikleri (çıkan/giren), Stat ve Hakem bilgilerini çeker
+// 4. Resmi Puan Durumu (/puan-durumu -> public.standings) ve
+//    Resmi Gol Krallığı (/gol-kralligi -> public.top_scorers) tablolarını günceller
+// 5. Maç Başlangıcı, Gol, Devre Arası (İY) ve Maç Sonu (MS) geçişlerinde
+//    OneSignal REST API ile match_<id>="true" veya all_matches="true" abonelerine bildirim gönderir.
+//
+// ÖNCELİK: Önce doğrudan native fetch() kullanır (0 Browserless kredisi!).
+// Yalnızca Cloudflare/WAF engeli görülürse ve BROWSERLESS_API_KEY tanımlıysa aktif maç saatlerinde yedek kullanır.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+
+const KTFF_BASE = 'https://ktff.org';
+const ONESIGNAL_APP_ID = '9108ee79-51c5-4806-831e-60f495242655';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+
+interface LeagueSeed {
+  slug: string;
+  name: string;
+  short_name: string;
+  category: 'league' | 'cup';
+  ktff_id?: string;
+  ktff_url: string;
+  fixtures_url: string;
+  standings_url: string;
+  top_scorers_url: string;
+  display_order: number;
+}
+
+interface ParsedMatchEvent {
+  minute: string;
+  side: 'home' | 'away' | 'neutral';
+  type: 'goal' | 'yellow-card' | 'red-card' | 'yellow-red-card' | 'substitution' | 'status';
+  player?: string;
+  playerIn?: string;
+  playerOut?: string;
+  detail?: string;
+  scoreSnapshot?: string;
+}
+
+interface MatchOfficial {
+  role: string;
+  name: string;
+}
+
+interface ParsedLineupPlayer {
+  number: string;
+  name: string;
+  badges: string[];
+}
+
+interface ParsedTeamLineup {
+  starting: ParsedLineupPlayer[];
+  substitutes: ParsedLineupPlayer[];
+  staff: ParsedLineupPlayer[];
+}
+
+interface ParsedLineups {
+  home: ParsedTeamLineup;
+  away: ParsedTeamLineup;
+}
+
+interface ScrapedMatch {
+  id: string;
+  league: string;
+  league_slug: string;
+  home_team: string;
+  away_team: string;
+  home_logo: string | null;
+  away_logo: string | null;
+  home_score: number;
+  away_score: number;
+  status: string;
+  minute: string;
+  is_half_time: boolean;
+  half_time_score: string | null;
+  match_time: string | null;
+  stadium: string | null;
+  match_url: string | null;
+  events: ParsedMatchEvent[];
+  referees: MatchOfficial[];
+  lineups: ParsedLineups | null;
+  updated_at: string;
+  // Internal phase flags (stripped before DB upsert so only real public.matches columns are sent)
+  _isLive: boolean;
+  _isPlayed: boolean;
+}
+
+interface ScrapedStanding {
+  id: string;
+  league_slug: string;
+  league_name: string;
+  rank: number;
+  team: string;
+  logo_url: string | null;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  gd: string;
+  points: number;
+  zone_color: string | null;
+  updated_at: string;
+}
+
+interface ScrapedTopScorer {
+  id: string;
+  league_slug: string;
+  league_name: string;
+  rank: number;
+  player_name: string;
+  team_name: string;
+  team_logo: string | null;
+  goals: number;
+  penalties: number;
+  matches_played: number | null;
+  updated_at: string;
+}
+
+const FALLBACK_LEAGUES: LeagueSeed[] = [
+  makeLeagueSeed('aksa-super-lig-163', 'AKSA Süper Lig', 'league', 1),
+  makeLeagueSeed('aksa-1lig-164', 'AKSA 1. Lig', 'league', 2),
+  makeLeagueSeed('aksa-a2-super-lig-165', 'AKSA A2 Süper Lig', 'league', 3),
+  makeLeagueSeed('aksa-a2-1lig-166', 'AKSA A2 1. Lig', 'league', 4),
+  makeLeagueSeed('digiturk-kibris-btm-1lig-kirmizi-grup', 'BTM 1. Lig Kırmızı Grup', 'league', 5),
+  makeLeagueSeed('digiturk-kibris-btm-1lig-beyaz-grup', 'BTM 1. Lig Beyaz Grup', 'league', 6),
+  makeLeagueSeed('u17-elit-lig-245', 'Digiturk Kıbrıs U17 Elit Lig', 'league', 7),
+];
+
+const TR_MONTHS_MAP: Record<string, number> = {
+  ocak: 1,
+  subat: 2,
+  mart: 3,
+  nisan: 4,
+  mayis: 5,
+  haziran: 6,
+  temmuz: 7,
+  agustos: 8,
+  eylul: 9,
+  ekim: 10,
+  kasim: 11,
+  aralik: 12,
+};
+
+function normalizeTr(raw: string): string {
+  return raw
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .trim();
+}
+
+function slugifyTr(raw: string): string {
+  return normalizeTr(raw)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripTags(html: string): string {
+  return decodeHtmlEntities(html.replace(/<[^>]+>/g, ' '));
+}
+
+function toAbsoluteUrl(href: string): string {
+  if (!href) return KTFF_BASE;
+  if (/^https?:\/\//i.test(href)) return href;
+  return `${KTFF_BASE}${href.startsWith('/') ? href : `/${href}`}`;
+}
+
+function formatShortLeagueName(name: string): string {
+  return name
+    .replace(/^DIGITURK\s+KIBRIS\s+/i, '')
+    .replace(/^Digiturk\s+Kıbrıs\s+/i, '')
+    .replace(/^AKSA\s+/i, '')
+    .replace(/1\.Lig/g, '1. Lig')
+    .replace(/(\d)\.Grup/g, '$1. Grup')
+    .trim()
+    .slice(0, 28);
+}
+
+function cleanLeagueDisplayName(name: string): string {
+  return name
+    .replace(/^DIGITURK\s+KIBRIS\s+/i, 'Digiturk Kıbrıs ')
+    .replace(/1\.Lig/g, '1. Lig')
+    .replace(/(\d)\.Grup/g, '$1. Grup')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function makeLeagueSeed(
+  slug: string,
+  rawName: string,
+  category: 'league' | 'cup',
+  displayOrder: number
+): LeagueSeed {
+  const baseSegment = category === 'cup' ? 'kupalar' : 'ligler';
+  const baseUrl = `${KTFF_BASE}/${baseSegment}/${slug}`;
+  const idMatch = slug.match(/-(\d+)$/);
+  const name = cleanLeagueDisplayName(rawName);
+  return {
+    slug,
+    name,
+    short_name: formatShortLeagueName(name),
+    category,
+    ktff_id: idMatch ? idMatch[1] : undefined,
+    ktff_url: `${baseUrl}/fikstur`,
+    fixtures_url: `${baseUrl}/fikstur`,
+    standings_url: `${baseUrl}/puan-durumu`,
+    top_scorers_url: `${baseUrl}/gol-kralligi`,
+    display_order: displayOrder,
+  };
+}
+
+function getLastSundayOfMonthUtcDay(year: number, month1Based: number): number {
+  const lastDayDate = new Date(Date.UTC(year, month1Based, 0));
+  return lastDayDate.getUTCDate() - lastDayDate.getUTCDay();
+}
+
+function getCyprusUtcOffsetHours(utcMs: number): 2 | 3 {
+  const year = new Date(utcMs).getUTCFullYear();
+  const dstStartUtc = Date.UTC(year, 2, getLastSundayOfMonthUtcDay(year, 3), 1, 0, 0);
+  const dstEndUtc = Date.UTC(year, 9, getLastSundayOfMonthUtcDay(year, 10), 1, 0, 0);
+  return utcMs >= dstStartUtc && utcMs < dstEndUtc ? 3 : 2;
+}
+
+function getCyprusOffsetStringForLocal(
+  year: number,
+  month1Based: number,
+  day: number,
+  hour = 14
+): '+02:00' | '+03:00' {
+  if (month1Based < 3 || month1Based > 10) return '+02:00';
+  if (month1Based > 3 && month1Based < 10) return '+03:00';
+  if (month1Based === 3) {
+    const lastSun = getLastSundayOfMonthUtcDay(year, 3);
+    return day > lastSun || (day === lastSun && hour >= 3) ? '+03:00' : '+02:00';
+  }
+  const lastSun = getLastSundayOfMonthUtcDay(year, 10);
+  return day < lastSun || (day === lastSun && hour < 3) ? '+03:00' : '+02:00';
+}
+
+function isWithinCyprusMatchWindow(): boolean {
+  const now = new Date();
+  const offsetHours = getCyprusUtcOffsetHours(now.getTime());
+  const cyprusHour = (now.getUTCHours() + offsetHours) % 24;
+  return cyprusHour >= 8 && cyprusHour <= 23;
+}
+
+let browserlessUsedThisRun = 0;
+const MAX_BROWSERLESS_PER_RUN = 2;
+
+async function fetchHtml(
+  url: string,
+  allowBrowserless: boolean
+): Promise<{ html: string; via: 'direct' | 'browserless' | 'failed' }> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Cache-Control': 'no-cache',
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    if (res.ok) {
+      const text = await res.text();
+      const blocked =
+        text.length < 400 ||
+        /cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare/i.test(text);
+      if (!blocked) {
+        return { html: text, via: 'direct' };
+      }
+    }
+  } catch (err) {
+    console.warn(`[ktff-sync] Direct fetch failed for ${url}:`, err);
+  }
+
+  const browserlessKey = Deno.env.get('BROWSERLESS_API_KEY')?.trim();
+  if (
+    allowBrowserless &&
+    browserlessKey &&
+    browserlessUsedThisRun < MAX_BROWSERLESS_PER_RUN &&
+    isWithinCyprusMatchWindow()
+  ) {
+    try {
+      browserlessUsedThisRun += 1;
+      const bRes = await fetch(
+        `https://production-sfo.browserless.io/content?token=${encodeURIComponent(browserlessKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            gotoOptions: { waitUntil: 'networkidle2', timeout: 25000 },
+          }),
+        }
+      );
+      if (bRes.ok) {
+        const html = await bRes.text();
+        if (html.length > 400) {
+          return { html, via: 'browserless' };
+        }
+      }
+    } catch (err) {
+      console.warn(`[ktff-sync] Browserless fallback failed for ${url}:`, err);
+    }
+  }
+
+  return { html: '', via: 'failed' };
+}
+
+/**
+ * Controlled concurrency helper so 14+ leagues sync in ~4-8 seconds.
+ */
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+/**
+ * Auto-discovers ALL active KTFF leagues from /sezon-ligleri JSON-LD & links,
+ * plus ALL active cups from /kupalar so any new league/cup added by KTFF is integrated automatically.
+ */
+function discoverLeaguesAndCups(sezonHtml: string, kupalarHtml: string): LeagueSeed[] {
+  const bySlug = new Map<string, LeagueSeed>();
+  let orderCounter = 1;
+
+  // 1) Parse JSON-LD CollectionPage ItemList from https://ktff.org/sezon-ligleri
+  const ldRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let ldMatch: RegExpExecArray | null;
+  while ((ldMatch = ldRegex.exec(sezonHtml)) !== null) {
+    try {
+      const parsed = JSON.parse(ldMatch[1]);
+      const items = parsed?.mainEntity?.itemListElement;
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const itemUrl = typeof item?.url === 'string' ? item.url : '';
+          const itemName = typeof item?.name === 'string' ? decodeHtmlEntities(item.name) : '';
+          const slugMatch = itemUrl.match(/\/ligler\/([^/?#]+)/i);
+          if (!slugMatch || !itemName) continue;
+          const slug = slugMatch[1].trim();
+          if (!bySlug.has(slug)) {
+            const pos = typeof item?.position === 'number' ? item.position : orderCounter;
+            bySlug.set(slug, makeLeagueSeed(slug, itemName, 'league', pos));
+            orderCounter = Math.max(orderCounter + 1, pos + 1);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed JSON-LD blocks
+    }
+  }
+
+  // 2) Fallback link scan on /sezon-ligleri in case JSON-LD omits a league
+  const leagueLinkRegex =
+    /<a[^>]+href=["']https?:\/\/(?:www\.)?ktff\.org\/ligler\/([^/"'?#]+)(?:\/fikstur)?["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let lMatch: RegExpExecArray | null;
+  while ((lMatch = leagueLinkRegex.exec(sezonHtml)) !== null) {
+    const slug = lMatch[1].trim();
+    const label = stripTags(lMatch[2]);
+    if (!slug || bySlug.has(slug)) continue;
+    if (!label || label.length < 4 || /^(fikstür|puan durumu|gol krallığı|haberler)$/i.test(label)) {
+      continue;
+    }
+    bySlug.set(slug, makeLeagueSeed(slug, label, 'league', orderCounter++));
+  }
+
+  // 3) Auto-discover active cups from https://ktff.org/kupalar
+  const cupSlugNames = new Map<string, string>();
+  const cupLinkRegex =
+    /<a[^>]+href=["']https?:\/\/(?:www\.)?ktff\.org\/kupalar\/([^/"'?#]+)(?:\/([^"'?#]+))?["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let cMatch: RegExpExecArray | null;
+  while ((cMatch = cupLinkRegex.exec(kupalarHtml)) !== null) {
+    const slug = cMatch[1].trim();
+    const subPath = (cMatch[2] || '').trim().toLowerCase();
+    const label = stripTags(cMatch[3]);
+    if (!slug) continue;
+
+    const isGenericTab =
+      /^(kupa haberleri|puan durumu|fikstür|gol krallığı|tümü|detay)$/i.test(label) ||
+      Boolean(subPath);
+    if (!cupSlugNames.has(slug)) {
+      const fallbackName = slug
+        .replace(/-\d+$/, '')
+        .split('-')
+        .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+        .join(' ')
+        .replace(/\bKibris\b/gi, 'Kıbrıs')
+        .replace(/\bKupasi\b/gi, 'Kupası')
+        .replace(/\bSuper\b/gi, 'Süper')
+        .replace(/\bKtff\b/gi, 'KTFF');
+      cupSlugNames.set(slug, !isGenericTab && label.length >= 4 ? label : fallbackName);
+    } else if (!isGenericTab && label.length >= 4) {
+      cupSlugNames.set(slug, label);
+    }
+  }
+
+  let cupOrder = 50;
+  for (const [slug, name] of cupSlugNames.entries()) {
+    if (!bySlug.has(slug)) {
+      bySlug.set(slug, makeLeagueSeed(slug, name, 'cup', cupOrder++));
+    }
+  }
+
+  // Fallback to core leagues only if ktff.org discovery returned nothing
+  if (bySlug.size === 0) {
+    for (const fb of FALLBACK_LEAGUES) {
+      bySlug.set(fb.slug, fb);
+    }
+  }
+
+  return Array.from(bySlug.values()).sort((a, b) => a.display_order - b.display_order);
+}
+
+/**
+ * Converts Turkish fixture day heading ("20 Kasım 2026, Cuma") + "19:00"
+ * into Cyprus ISO timestamptz ("2026-11-20T19:00:00+02:00").
+ */
+function parseTurkishDateToCyprusIso(dayHeading: string, timeStr: string): string | null {
+  const norm = normalizeTr(dayHeading);
+  const dateMatch = norm.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+  if (!dateMatch) return null;
+
+  const day = Number.parseInt(dateMatch[1], 10);
+  const month = TR_MONTHS_MAP[dateMatch[2]];
+  const year = Number.parseInt(dateMatch[3], 10);
+  if (!day || !month || !year) return null;
+
+  const tm = timeStr.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  const hh = tm ? tm[1].padStart(2, '0') : '14';
+  const mm = tm ? tm[2].padStart(2, '0') : '00';
+
+  // KKTC resmi saat dilimi: Ekim son Pazar – Mart son Pazar UTC+2 (TR'den 1 saat geri), yaz saati UTC+3
+  const tzOffset = getCyprusOffsetStringForLocal(year, month, day, Number.parseInt(hh, 10));
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${hh}:${mm}:00${tzOffset}`;
+}
+
+interface FixtureRoundLink {
+  url: string;
+  weekNumber: number;
+  label: string;
+  isActive: boolean;
+}
+
+/**
+ * Extracts all ?hafta=N (leagues) or ?tur=ID (cups) round links from a KTFF /fikstur HTML page.
+ */
+function extractFixtureRounds(html: string): {
+  rounds: FixtureRoundLink[];
+  activeIndex: number;
+} {
+  const byUrl = new Map<string, FixtureRoundLink>();
+  const regex =
+    /<a[^>]*href=["']([^"']*\?(?:hafta|tur)=(\d+)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m: RegExpExecArray | null;
+  let cupOrdinal = 0;
+
+  while ((m = regex.exec(html)) !== null) {
+    const absUrl = toAbsoluteUrl(m[1]);
+    if (!absUrl || byUrl.has(absUrl)) continue;
+    const isHafta = /[?&]hafta=/i.test(absUrl);
+    const numRaw = Number.parseInt(m[2], 10);
+    const label = stripTags(m[3]);
+    const isActive =
+      /\b(active|current|selected|is-active)\b|aria-current=["']page["']/i.test(m[0]);
+
+    let weekNumber: number;
+    if (isHafta && Number.isFinite(numRaw) && numRaw > 0 && numRaw < 100) {
+      weekNumber = numRaw;
+    } else {
+      cupOrdinal += 1;
+      weekNumber = cupOrdinal;
+    }
+
+    byUrl.set(absUrl, {
+      url: absUrl,
+      weekNumber,
+      label: label || `${weekNumber}. Hafta`,
+      isActive,
+    });
+  }
+
+  const rounds = Array.from(byUrl.values());
+  const activeIndex = rounds.findIndex((r) => r.isActive);
+  return { rounds, activeIndex };
+}
+
+function stripUrlHash(rawUrl: string): string {
+  return rawUrl.split('#')[0];
+}
+
+function attachWeekHash(rawUrl: string | null, weekNumber?: number): string | null {
+  if (!rawUrl) return null;
+  const base = stripUrlHash(rawUrl);
+  if (!weekNumber || !Number.isFinite(weekNumber) || weekNumber <= 0) return base;
+  return `${base}#hafta=${weekNumber}`;
+}
+
+/**
+ * Parses fixtures/results from https://ktff.org/ligler/<slug>/fikstur (or /kupalar/<slug>/fikstur).
+ */
+function parseFixturesFromHtml(
+  html: string,
+  league: LeagueSeed,
+  liveMatchIds: Set<string>,
+  nowIso: string,
+  weekNumber?: number
+): ScrapedMatch[] {
+  const matches: ScrapedMatch[] = [];
+  const sectionParts = html.split(/<section[^>]*class=["'][^"']*league-fixture-day[^"']*["'][^>]*>/i).slice(1);
+
+  for (const section of sectionParts) {
+    const endIdx = section.indexOf('</section>');
+    const sectionBody = endIdx >= 0 ? section.slice(0, endIdx) : section;
+
+    const headingMatch = sectionBody.match(
+      /<header[^>]*class=["'][^"']*league-fixture-day__heading[^"']*["'][^>]*>([\s\S]*?)<\/header>/i
+    );
+    const dayHeading = headingMatch ? stripTags(headingMatch[1]) : '';
+
+    const matchChunks = sectionBody.split(/<a[^>]*class=["'][^"']*league-fixture-match[^"']*["']/i).slice(1);
+    for (const chunk of matchChunks) {
+      const aEnd = chunk.indexOf('</a>');
+      const card = aEnd >= 0 ? chunk.slice(0, aEnd) : chunk;
+
+      const hrefMatch = card.match(/href=["']([^"']*\/maclar\/(\d+)[^"']*)["']/i);
+      const matchNoMeta = card.match(/Maç\s*No\s*:\s*(\d+)/i);
+      const matchId = hrefMatch ? hrefMatch[2] : matchNoMeta ? matchNoMeta[1] : null;
+      const baseMatchUrl = hrefMatch
+        ? toAbsoluteUrl(hrefMatch[1])
+        : matchId
+          ? `${KTFF_BASE}/maclar/${matchId}`
+          : null;
+      const matchUrl = attachWeekHash(baseMatchUrl, weekNumber);
+
+      // Extract home & away team blocks
+      const teamNameMatches = Array.from(
+        card.matchAll(/<h2[^>]*class=["'][^"']*league-fixture-team__name[^"']*["'][^>]*>([\s\S]*?)<\/h2>/gi)
+      ).map((m) => stripTags(m[1]));
+      if (teamNameMatches.length < 2) continue;
+
+      const homeTeam = teamNameMatches[0];
+      const awayTeam = teamNameMatches[1];
+      if (!homeTeam || !awayTeam) continue;
+
+      const logoMatches = Array.from(
+        card.matchAll(/<span[^>]*class=["'][^"']*league-fixture-team__mark[^"']*["'][^>]*>[\s\S]*?<img[^>]+src=["']([^"']+)["']/gi)
+      ).map((m) => toAbsoluteUrl(m[1]));
+      const homeLogo = logoMatches[0] || null;
+      const awayLogo = logoMatches[1] || null;
+
+      const timeBlockMatch = card.match(
+        /<div[^>]*class=["'][^"']*league-fixture-result__time[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+      );
+      const scoreBlockMatch = card.match(
+        /<div[^>]*class=["'][^"']*league-fixture-result__score[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+      );
+
+      const timeText = timeBlockMatch ? stripTags(timeBlockMatch[1]) : '';
+      const scoreText = scoreBlockMatch ? stripTags(scoreBlockMatch[1]) : '';
+
+      const scoreParts = scoreText.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+      const hasScore = Boolean(scoreParts);
+      const homeScore = scoreParts ? Number.parseInt(scoreParts[1], 10) : 0;
+      const awayScore = scoreParts ? Number.parseInt(scoreParts[2], 10) : 0;
+
+      const combinedStatusHint = `${timeText} ${scoreText}`;
+      const isHalfTime = /devre\s*arası|\biy\b|\bht\b/i.test(combinedStatusHint);
+      const minuteMatch = combinedStatusHint.match(/\b(\d{1,3}(?:\+\d{1,2})?)\s*['’]/);
+      const isMarkedLive =
+        (matchId !== null && liveMatchIds.has(matchId)) ||
+        isHalfTime ||
+        Boolean(minuteMatch) ||
+        /canlı|oynanıyor|live/i.test(combinedStatusHint) ||
+        /league-fixture-result__score--live|is-live/i.test(card);
+
+      const isPostponed = /ertelendi|iptal/i.test(combinedStatusHint);
+      const isLive = isMarkedLive;
+      const isPlayed = !isLive && !isPostponed && hasScore;
+
+      const status = isHalfTime
+        ? 'Devre Arası'
+        : isLive
+          ? 'Canlı'
+          : isPostponed
+            ? 'Ertelendi'
+            : isPlayed
+              ? 'Maç Sonucu'
+              : 'Programda';
+
+      const minute = isHalfTime ? 'İY' : minuteMatch ? `${minuteMatch[1]}'` : '';
+      const matchTimeIso = parseTurkishDateToCyprusIso(dayHeading, timeText);
+      const finalId =
+        matchId || `${league.slug}-${slugifyTr(homeTeam)}-${slugifyTr(awayTeam)}`;
+
+      matches.push({
+        id: finalId,
+        league: league.name,
+        league_slug: league.slug,
+        home_team: homeTeam,
+        away_team: awayTeam,
+        home_logo: homeLogo,
+        away_logo: awayLogo,
+        home_score: homeScore,
+        away_score: awayScore,
+        status,
+        minute,
+        is_half_time: isHalfTime,
+        half_time_score: isHalfTime && hasScore ? `${homeScore} - ${awayScore}` : null,
+        match_time: matchTimeIso,
+        stadium: null,
+        match_url: matchUrl,
+        events: [],
+        referees: [],
+        lineups: null,
+        updated_at: nowIso,
+        _isLive: isLive,
+        _isPlayed: isPlayed,
+      });
+    }
+  }
+
+  return matches;
+}
+
+/**
+ * Extracts live match IDs from https://ktff.org/canli-maclar
+ */
+function parseLiveMatchIdsFromHtml(html: string): Set<string> {
+  const ids = new Set<string>();
+  if (!html || /live-matches-empty/i.test(html)) return ids;
+
+  // Scope to main content so sidebar/footer match links aren't misidentified as live
+  const mainMatch = html.match(/<main[\s\S]*?<\/main>/i);
+  const scope = mainMatch ? mainMatch[0] : html;
+  const linkRegex = /href=["']https?:\/\/(?:www\.)?ktff\.org\/maclar\/(\d+)["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = linkRegex.exec(scope)) !== null) {
+    ids.add(m[1]);
+  }
+  return ids;
+}
+
+/**
+ * Parses official standings from https://ktff.org/ligler/<slug>/puan-durumu
+ * Targets specifically `table.table-standings--full` (ignores the 4-col sidebar table).
+ */
+function parseStandingsFromHtml(
+  html: string,
+  league: LeagueSeed,
+  nowIso: string
+): ScrapedStanding[] {
+  const rows: ScrapedStanding[] = [];
+  const fullTableMatch = html.match(
+    /<table[^>]*class=["'][^"']*table-standings--full[^"']*["'][^>]*>([\s\S]*?)<\/table>/i
+  );
+  if (!fullTableMatch) return rows;
+
+  const tbodyMatch = fullTableMatch[1].match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i);
+  const tbody = tbodyMatch ? tbodyMatch[1] : fullTableMatch[1];
+  const trMatches = tbody.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+
+  const seenIds = new Set<string>();
+  let fallbackRank = 0;
+
+  for (const tr of trMatches) {
+    if (/<th\b/i.test(tr)) continue;
+    const cells = Array.from(tr.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/gi));
+    if (cells.length < 9) continue;
+
+    fallbackRank += 1;
+    const rankAttrs = cells[0][1] || '';
+    const rankHtml = cells[0][2] || '';
+    const rankNum = Number.parseInt(stripTags(rankHtml), 10) || fallbackRank;
+    const zoneColorMatch = rankAttrs.match(/--standing-position-color\s*:\s*(#[0-9a-f]{3,6})/i);
+    const zoneColor = zoneColorMatch ? zoneColorMatch[1] : null;
+
+    const teamHtml = cells[1][2] || '';
+    const teamNameMatch = teamHtml.match(
+      /<h6[^>]*class=["'][^"']*team-meta__name[^"']*["'][^>]*>([\s\S]*?)<\/h6>/i
+    );
+    const team = teamNameMatch ? stripTags(teamNameMatch[1]) : stripTags(teamHtml);
+    if (!team) continue;
+
+    const logoMatch = teamHtml.match(/<img[^>]+src=["']([^"']+)["']/i);
+    const logoUrl = logoMatch ? toAbsoluteUrl(logoMatch[1]) : null;
+
+    const parseIntCell = (idx: number) => {
+      const raw = stripTags(cells[idx]?.[2] || '').replace(/[^\d-]/g, '');
+      const n = Number.parseInt(raw, 10);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const played = parseIntCell(2);
+    const won = parseIntCell(3);
+    const drawn = parseIntCell(4);
+    const lost = parseIntCell(5);
+    const gf = parseIntCell(6);
+    const ga = parseIntCell(7);
+    const gdNum = parseIntCell(8);
+    const points = cells.length >= 10 ? parseIntCell(9) : 0;
+
+    const id = `${league.slug}__${slugifyTr(team)}`;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    rows.push({
+      id,
+      league_slug: league.slug,
+      league_name: league.name,
+      rank: rankNum,
+      team,
+      logo_url: logoUrl,
+      played,
+      won,
+      drawn,
+      lost,
+      gf,
+      ga,
+      gd: gdNum > 0 ? `+${gdNum}` : String(gdNum),
+      points,
+      zone_color: zoneColor,
+      updated_at: nowIso,
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * Parses official top scorers from https://ktff.org/ligler/<slug>/gol-kralligi
+ * Targets `<article class="top-scorer">` elements.
+ */
+function parseTopScorersFromHtml(
+  html: string,
+  league: LeagueSeed,
+  nowIso: string
+): ScrapedTopScorer[] {
+  const scorers: ScrapedTopScorer[] = [];
+  const articles = html.match(/<article[^>]*class=["'][^"']*top-scorer[^"']*["'][^>]*>[\s\S]*?<\/article>/gi) || [];
+  const seenIds = new Set<string>();
+
+  let rank = 0;
+  for (const article of articles) {
+    const nameMatch = article.match(
+      /<[^>]*class=["'][^"']*top-scorer__name[^"']*["'][^>]*>([\s\S]*?)<\/(?:strong|div|h\d|span)>/i
+    );
+    const clubMatch = article.match(
+      /<[^>]*class=["'][^"']*top-scorer__club[^"']*["'][^>]*>([\s\S]*?)<\/(?:span|div|p)>/i
+    );
+    const goalsMatch = article.match(
+      /<[^>]*class=["'][^"']*top-scorer__goals[^"']*["'][^>]*>([\s\S]*?)<\/(?:strong|span|div)>/i
+    );
+
+    const playerName = nameMatch ? stripTags(nameMatch[1]) : '';
+    const teamName = clubMatch ? stripTags(clubMatch[1]) : '';
+    const goals = goalsMatch
+      ? Number.parseInt(stripTags(goalsMatch[1]).replace(/[^\d]/g, ''), 10)
+      : 0;
+
+    if (!playerName || !Number.isFinite(goals) || goals <= 0) continue;
+
+    const id = `${league.slug}__${slugifyTr(playerName)}__${slugifyTr(teamName || 'team')}`;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    rank += 1;
+    scorers.push({
+      id,
+      league_slug: league.slug,
+      league_name: league.name,
+      rank,
+      player_name: playerName,
+      team_name: teamName,
+      team_logo: null,
+      goals,
+      penalties: 0,
+      matches_played: null,
+      updated_at: nowIso,
+    });
+
+    if (scorers.length >= 30) break;
+  }
+
+  return scorers;
+}
+
+/**
+ * Parses detailed match page https://ktff.org/maclar/<id>:
+ * - SportsEvent JSON-LD (exact startDate, stadium, EventCompleted/EventScheduled)
+ * - .match-hero__status (Maç Sonucu, Devre Arası, 65', etc.) & live score
+ * - .match-timeline__row (Goals, Yellow Cards, Red Cards, Second Yellow, Substitutions)
+ */
+function parseMatchDetailHtml(html: string): {
+  events: ParsedMatchEvent[];
+  stadium: string | null;
+  startDate: string | null;
+  heroStatus: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
+} {
+  const events: ParsedMatchEvent[] = [];
+  let stadium: string | null = null;
+  let startDate: string | null = null;
+  let heroStatus: string | null = null;
+  let homeScore: number | null = null;
+  let awayScore: number | null = null;
+
+  // 1) SportsEvent JSON-LD for stadium and startDate
+  const ldRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let ldMatch: RegExpExecArray | null;
+  while ((ldMatch = ldRegex.exec(html)) !== null) {
+    try {
+      const j = JSON.parse(ldMatch[1]);
+      if (j?.['@type'] === 'SportsEvent') {
+        if (typeof j?.location?.name === 'string' && j.location.name.trim()) {
+          stadium = decodeHtmlEntities(j.location.name);
+        }
+        if (typeof j?.startDate === 'string' && j.startDate.trim()) {
+          startDate = j.startDate.trim();
+        }
+      }
+    } catch {
+      // Ignore invalid JSON-LD
+    }
+  }
+
+  // 2) Hero status & score (for real-time live minute / HT / FT accuracy)
+  const heroStatusMatch = html.match(
+    /<div[^>]*class=["'][^"']*match-hero__status[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+  );
+  if (heroStatusMatch) {
+    heroStatus = stripTags(heroStatusMatch[1]);
+  }
+  const heroScoreMatch = html.match(
+    /<div[^>]*class=["'][^"']*match-hero__score[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+  );
+  if (heroScoreMatch) {
+    const scorePair = stripTags(heroScoreMatch[1]).match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+    if (scorePair) {
+      homeScore = Number.parseInt(scorePair[1], 10);
+      awayScore = Number.parseInt(scorePair[2], 10);
+    }
+  }
+
+  // 3) Parse .match-timeline__row blocks
+  const rowChunks = html.split(/<div[^>]*class=["'][^"']*match-timeline__row[^"']*["'][^>]*>/i).slice(1);
+  for (const chunk of rowChunks) {
+    // Limit chunk to this timeline row (up to next section/footer/script)
+    const cutIdx = chunk.search(/<\/section>|<footer|<script/i);
+    const rowHtml = cutIdx >= 0 ? chunk.slice(0, cutIdx) : chunk;
+
+    const minMatch = rowHtml.match(
+      /<div[^>]*class=["'][^"']*match-timeline__minute[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+    );
+    if (!minMatch || minMatch.index === undefined) continue;
+
+    const minute = stripTags(minMatch[1]);
+    const homeBlock = rowHtml.slice(0, minMatch.index);
+    const awayBlock = rowHtml.slice(minMatch.index + minMatch[0].length);
+
+    const parseSideBlock = (block: string, side: 'home' | 'away') => {
+      const personLinks = Array.from(
+        block.matchAll(/<a[^>]*class=["'][^"']*match-timeline__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)
+      ).map((m) => stripTags(m[1]));
+
+      const strongMatch = block.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i);
+      if (personLinks.length === 0 && !strongMatch) return;
+
+      const smallMatch = block.match(/<small[^>]*>([\s\S]*?)<\/small>/i);
+      const smallText = smallMatch ? stripTags(smallMatch[1]) : '';
+      const lowerBlock = `${block} ${smallText}`.toLowerCase();
+
+      // A) Substitution
+      if (
+        /match-timeline__substitution|oyuncu\s*değişikliği|oyuncu\s*degisikligi|çıkan\s*oyuncu|giren\s*oyuncu/i.test(
+          lowerBlock
+        )
+      ) {
+        const outLinkMatch = block.match(
+          /match-timeline__substitution-out[\s\S]*?<a[^>]*class=["'][^"']*match-timeline__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+        );
+        const inLinkMatch = block.match(
+          /match-timeline__substitution-in[\s\S]*?<a[^>]*class=["'][^"']*match-timeline__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+        );
+        const playerOut = outLinkMatch ? stripTags(outLinkMatch[1]) : personLinks[0];
+        const playerIn = inLinkMatch ? stripTags(inLinkMatch[1]) : personLinks[1] || personLinks[0];
+
+        events.push({
+          minute,
+          side,
+          type: 'substitution',
+          player: playerIn || playerOut,
+          playerIn: playerIn || undefined,
+          playerOut: playerOut || undefined,
+          detail: 'Oyuncu Değişikliği',
+        });
+        return;
+      }
+
+      const playerName =
+        personLinks[0] ||
+        (strongMatch
+          ? stripTags(strongMatch[1])
+              .replace(/\(\d+\s*-\s*\d+\)/g, '')
+              .split(' / ')[0]
+              .trim()
+          : '');
+      if (!playerName) return;
+
+      // B) Second Yellow -> Red Card
+      if (
+        /çift\s*sarı|ikinci\s*sarı|2\.\s*sarı|sarı.?kırmızı|yellow.?red|card--second-yellow/i.test(
+          lowerBlock
+        )
+      ) {
+        events.push({
+          minute,
+          side,
+          type: 'yellow-red-card',
+          player: playerName,
+          detail: 'İkinci Sarıdan Kırmızı Kart',
+        });
+        return;
+      }
+
+      // C) Red Card
+      if (/kırmızı\s*kart|kirmizi\s*kart|card--red|red-card/i.test(lowerBlock)) {
+        events.push({
+          minute,
+          side,
+          type: 'red-card',
+          player: playerName,
+          detail: 'Kırmızı Kart',
+        });
+        return;
+      }
+
+      // D) Yellow Card
+      if (/sarı\s*kart|sari\s*kart|card--yellow|yellow-card/i.test(lowerBlock)) {
+        events.push({
+          minute,
+          side,
+          type: 'yellow-card',
+          player: playerName,
+          detail: 'Sarı Kart',
+        });
+        return;
+      }
+
+      // E) Goal (regular, penalty, own goal)
+      const scoreSnapMatch = block.match(/<span>\s*\((\d{1,2}\s*-\s*\d{1,2})\)\s*<\/span>/i);
+      const isGoal =
+        Boolean(scoreSnapMatch) ||
+        /fa-futbol|match-timeline__goal|\bgol\b|penalt|kendi\s*kalesine/i.test(lowerBlock);
+      if (isGoal) {
+        let detail = 'Gol';
+        if (/penalt/i.test(lowerBlock)) detail = 'Penaltı (P)';
+        else if (/kendi\s*kalesine|\(kk\)/i.test(lowerBlock)) detail = 'Kendi Kalesine (KK)';
+        events.push({
+          minute,
+          side,
+          type: 'goal',
+          player: playerName,
+          detail,
+          scoreSnapshot: scoreSnapMatch ? scoreSnapMatch[1].replace(/\s+/g, '') : undefined,
+        });
+      }
+    };
+
+    parseSideBlock(homeBlock, 'home');
+    parseSideBlock(awayBlock, 'away');
+  }
+
+  return { events, stadium, startDate, heroStatus, homeScore, awayScore };
+}
+
+/**
+ * Parses referees/officials from https://ktff.org/maclar/<id>?tab=information
+ */
+function parseMatchOfficialsHtml(html: string): {
+  referees: MatchOfficial[];
+  stadium: string | null;
+} {
+  const referees: MatchOfficial[] = [];
+  let stadium: string | null = null;
+
+  const rowRegex =
+    /<div[^>]*class=["'][^"']*match-information__row[^"']*["'][^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>\s*<strong[^>]*>([\s\S]*?)<\/strong>\s*<\/div>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rowRegex.exec(html)) !== null) {
+    const role = stripTags(m[1]);
+    const name = stripTags(m[2]);
+    if (!role || !name) continue;
+    if (/stadyum|saha/i.test(role) && !/komiser/i.test(role)) {
+      stadium = name;
+    } else {
+      referees.push({ role, name });
+    }
+  }
+
+  return { referees, stadium };
+}
+
+/**
+ * Checks whether stored lineups already contain structured İlk 11 / Yedekler / Teknik Ekip data.
+ * Legacy empty objects (`{"home":[],"away":[]}`) or flat string arrays return false so they get upgraded.
+ */
+function hasRichLineups(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const obj = raw as Record<string, unknown>;
+  const home = obj.home as Record<string, unknown> | undefined;
+  const away = obj.away as Record<string, unknown> | undefined;
+  const homeCount = Array.isArray(home?.starting) ? home.starting.length : 0;
+  const awayCount = Array.isArray(away?.starting) ? away.starting.length : 0;
+  return homeCount > 0 || awayCount > 0;
+}
+
+/**
+ * Parses official match lineups (İlk 11, Yedekler, Teknik Ekip, Forma No, Kaptan/KL rozetleri)
+ * from https://ktff.org/maclar/<id>?tab=lineups
+ */
+function parseMatchLineupsHtml(html: string): ParsedLineups | null {
+  const articles =
+    html.match(/<article[^>]*class=["'][^"']*match-lineup[^"']*["'][^>]*>[\s\S]*?<\/article>/gi) ||
+    [];
+  if (articles.length < 2) return null;
+
+  const parseTeamArticle = (articleHtml: string): ParsedTeamLineup => {
+    const team: ParsedTeamLineup = {
+      starting: [],
+      substitutes: [],
+      staff: [],
+    };
+
+    const groupRegex =
+      /<details[^>]*data-lineup-group=["']([^"']+)["'][^>]*>([\s\S]*?)<\/details>/gi;
+    let gMatch: RegExpExecArray | null;
+
+    while ((gMatch = groupRegex.exec(articleHtml)) !== null) {
+      const groupName = gMatch[1].trim().toLowerCase();
+      const groupBody = gMatch[2];
+      const rows = groupBody
+        .split(/<div[^>]*class=["'][^"']*match-lineup__row[^"']*["'][^>]*>/i)
+        .slice(1);
+
+      for (const rowHtml of rows) {
+        const numMatch = rowHtml.match(
+          /<span[^>]*class=["'][^"']*match-lineup__number[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+        );
+        const linkMatch = rowHtml.match(
+          /<a[^>]*class=["'][^"']*match-lineup__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+        );
+        const strongMatch = rowHtml.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i);
+
+        const number = numMatch ? stripTags(numMatch[1]) : '';
+        const name = linkMatch
+          ? stripTags(linkMatch[1])
+          : strongMatch
+            ? stripTags(strongMatch[1])
+            : '';
+        if (!name) continue;
+
+        const badges: string[] = [];
+
+        // Extract badges (Kaptan, KL, etc.) from .match-lineup__event spans
+        const eventSpans = Array.from(
+          rowHtml.matchAll(/<span[^>]*class=["'][^"']*match-lineup__event[^"']*["']([^>]*)>([\s\S]*?)<\/span>/gi)
+        );
+        for (const sp of eventSpans) {
+          const attrs = sp[1] || '';
+          const text = stripTags(sp[2] || '');
+          const titleM = attrs.match(/title=["']([^"']+)["']/i);
+          const titleVal = titleM ? decodeHtmlEntities(titleM[1]) : '';
+          if (/kaptan|captain/i.test(titleVal) || text === 'K') {
+            if (!badges.includes('Kaptan')) badges.push('Kaptan');
+          } else if (/kaleci|goalkeeper/i.test(titleVal) || text === 'KL') {
+            if (!badges.includes('KL')) badges.push('KL');
+          } else if (titleVal) {
+            if (!badges.includes(titleVal)) badges.push(titleVal);
+          } else if (text) {
+            if (!badges.includes(text)) badges.push(text);
+          }
+        }
+
+        // For technical staff, capture role label from .match-lineup__license (e.g. "Teknik Direktör")
+        if (groupName.includes('staff') || groupName.includes('technical')) {
+          const roleMatch = rowHtml.match(
+            /<span[^>]*class=["'][^"']*match-lineup__license[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+          );
+          const roleLabel = roleMatch ? stripTags(roleMatch[1]) : '';
+          if (roleLabel && !/^lisans/i.test(roleLabel) && !badges.includes(roleLabel)) {
+            badges.push(roleLabel);
+          }
+          team.staff.push({ number, name, badges });
+        } else if (groupName.includes('sub')) {
+          team.substitutes.push({ number, name, badges });
+        } else {
+          team.starting.push({ number, name, badges });
+        }
+      }
+    }
+
+    return team;
+  };
+
+  const home = parseTeamArticle(articles[0]);
+  const away = parseTeamArticle(articles[1]);
+  if (
+    home.starting.length === 0 &&
+    away.starting.length === 0 &&
+    home.substitutes.length === 0 &&
+    away.substitutes.length === 0
+  ) {
+    return null;
+  }
+
+  return { home, away };
+}
+
+function derivePrevPhase(prev: Record<string, unknown>): {
+  wasLive: boolean;
+  wasPlayed: boolean;
+  wasHT: boolean;
+} {
+  const status = normalizeTr(String(prev.status || ''));
+  const minute = normalizeTr(String(prev.minute || ''));
+  const wasHT =
+    Boolean(prev.is_half_time) ||
+    status.includes('devre') ||
+    status === 'iy' ||
+    status === 'ht' ||
+    minute === 'iy' ||
+    minute === 'ht';
+  const wasPlayed =
+    !wasHT &&
+    (status.includes('sonucu') ||
+      status === 'ms' ||
+      status === 'ft' ||
+      status === 'bitti' ||
+      status === 'finished');
+  const wasLive =
+    wasHT ||
+    (!wasPlayed &&
+      (status.includes('canli') ||
+        status === 'live' ||
+        /^\d+/.test(minute)));
+  return { wasLive, wasPlayed, wasHT };
+}
+
+type OneSignalMatchPhase = 'kickoff' | 'goal' | 'halftime' | 'fulltime';
+
+const ONESIGNAL_BRAND_ICON =
+  'https://cegaajansphoto.com/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
+
+const ONESIGNAL_PHASE_STYLE: Record<
+  OneSignalMatchPhase,
+  { symbol: string; badgeTr: string; badgeEn: string; accentHex: string }
+> = {
+  kickoff: { symbol: '🔴', badgeTr: 'CANLI', badgeEn: 'LIVE', accentHex: 'FFDC2626' },
+  goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE', accentHex: 'FF16A34A' },
+  halftime: { symbol: '⏸️', badgeTr: 'İY', badgeEn: 'HT', accentHex: 'FFD97706' },
+  fulltime: { symbol: '🏁', badgeTr: 'MS', badgeEn: 'FT', accentHex: 'FF27272A' },
+};
+
+async function sendOneSignalNotification(
+  matchId: string,
+  phase: OneSignalMatchPhase,
+  headingTr: string,
+  contentTr: string,
+  headingEn: string,
+  contentEn: string,
+  meta?: { iconUrl?: string | null; league?: string; scoreText?: string }
+): Promise<boolean> {
+  const apiKey = Deno.env.get('ONESIGNAL_REST_API_KEY')?.trim();
+  if (!apiKey) {
+    console.warn('[ktff-sync] ONESIGNAL_REST_API_KEY secret is not configured; skipping push.');
+    return false;
+  }
+
+  const style = ONESIGNAL_PHASE_STYLE[phase];
+  const resolvedIcon =
+    meta?.iconUrl && /^https?:\/\//i.test(meta.iconUrl) ? meta.iconUrl : ONESIGNAL_BRAND_ICON;
+
+  const res = await fetch('https://api.onesignal.com/notifications', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Key ${apiKey}`,
+    },
+    body: JSON.stringify({
+      app_id: ONESIGNAL_APP_ID,
+      headings: { tr: headingTr, en: headingEn },
+      contents: { tr: contentTr, en: contentEn },
+      chrome_web_icon: resolvedIcon,
+      chrome_web_badge: ONESIGNAL_BRAND_ICON,
+      firefox_icon: resolvedIcon,
+      large_icon: resolvedIcon,
+      android_accent_color: style.accentHex,
+      collapse_id: `match_${matchId}_${phase}`,
+      filters: [
+        { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
+        { operator: 'OR' },
+        { field: 'tag', key: 'all_matches', relation: '=', value: 'true' },
+      ],
+      url: 'https://cegaajansphoto.com/?sayfa=ligler',
+      data: {
+        matchId,
+        statusPhase: phase,
+        statusBadge: style.badgeTr,
+        statusSymbol: style.symbol,
+        league: meta?.league || '',
+        scoreText: meta?.scoreText || '',
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    console.warn(`[ktff-sync] OneSignal API error (${res.status}):`, errBody);
+    return false;
+  }
+  return true;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS });
+  }
+
+  const startedAt = Date.now();
+  browserlessUsedThisRun = 0;
+  const dbErrors: string[] = [];
+
+  try {
+    const url = new URL(req.url);
+    const forceFull = url.searchParams.get('force') === 'true';
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceRoleKey) {
+      throw new Error('SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.');
+    }
+
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+    // 1. Load existing matches (paginated beyond 1000 rows) for transition detection, cached details & synced weeks
+    const prevRows: Record<string, unknown>[] = [];
+    for (let from = 0; from < 10000; from += 1000) {
+      const { data: chunk, error: prevErr } = await supabase
+        .from('matches')
+        .select(
+          'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups'
+        )
+        .order('id', { ascending: true })
+        .range(from, from + 999);
+      if (prevErr) {
+        dbErrors.push(`select matches: ${prevErr.message}`);
+        break;
+      }
+      if (!chunk || chunk.length === 0) break;
+      for (const row of chunk) {
+        prevRows.push(row as Record<string, unknown>);
+      }
+      if (chunk.length < 1000) break;
+    }
+
+    const prevById = new Map<string, Record<string, unknown>>();
+    const storedWeeksByLeague = new Map<string, Set<number>>();
+    const incompleteLeagueWeeks = new Set<string>();
+    for (const row of prevRows) {
+      prevById.set(String(row.id), row);
+      const slug = typeof row.league_slug === 'string' ? row.league_slug : '';
+      const rawUrl = typeof row.match_url === 'string' ? row.match_url : '';
+      const wkMatch = rawUrl.match(/#(?:hafta|tur)=(\d+)/i);
+      if (slug && wkMatch) {
+        const wk = Number.parseInt(wkMatch[1], 10);
+        if (!storedWeeksByLeague.has(slug)) storedWeeksByLeague.set(slug, new Set<number>());
+        storedWeeksByLeague.get(slug)!.add(wk);
+        const st = normalizeTr(String(row.status || ''));
+        if (!st.includes('mac sonucu') && st !== 'ms' && st !== 'ft') {
+          incompleteLeagueWeeks.add(`${slug}:${wk}`);
+        }
+      }
+    }
+
+    // 2. Fetch /sezon-ligleri, /kupalar, and /canli-maclar in parallel
+    const [sezonRes, kupalarRes, liveRes] = await Promise.all([
+      fetchHtml(`${KTFF_BASE}/sezon-ligleri`, true),
+      fetchHtml(`${KTFF_BASE}/kupalar`, false),
+      fetchHtml(`${KTFF_BASE}/canli-maclar`, true),
+    ]);
+
+    const discoveredLeagues = discoverLeaguesAndCups(sezonRes.html, kupalarRes.html);
+    const liveMatchIds = parseLiveMatchIdsFromHtml(liveRes.html);
+    const nowIso = new Date().toISOString();
+
+    // Upsert discovered leagues (deduped by slug)
+    if (discoveredLeagues.length > 0) {
+      const leaguePayload = discoveredLeagues.map((lg) => ({
+        slug: lg.slug,
+        name: lg.name,
+        short_name: lg.short_name,
+        category: lg.category,
+        ktff_id: lg.ktff_id || null,
+        ktff_url: lg.ktff_url,
+        standings_url: lg.standings_url,
+        top_scorers_url: lg.top_scorers_url,
+        fixtures_url: lg.fixtures_url,
+        display_order: lg.display_order,
+        is_active: true,
+        updated_at: nowIso,
+      }));
+      const { error: lgErr } = await supabase
+        .from('leagues')
+        .upsert(leaguePayload, { onConflict: 'slug' });
+      if (lgErr) dbErrors.push(`upsert leagues: ${lgErr.message}`);
+    }
+
+    // Sync Standings & Top Scorers every 30 min (minute 0-5 or 30-35) OR when force=true OR if tables are empty
+    const minuteNow = new Date().getUTCMinutes();
+    const { count: standingsCount } = await supabase
+      .from('standings')
+      .select('id', { count: 'exact', head: true });
+    const shouldSyncTables =
+      forceFull ||
+      (standingsCount ?? 0) === 0 ||
+      minuteNow < 6 ||
+      (minuteNow >= 30 && minuteNow < 36);
+
+    const matchesById = new Map<string, ScrapedMatch>();
+    const standingsById = new Map<string, ScrapedStanding>();
+    const topScorersById = new Map<string, ScrapedTopScorer>();
+
+    // 3. Scrape active week + next upcoming week + all previous played weeks across ALL discovered leagues
+    const extraRoundTasks: Array<{ league: LeagueSeed; round: FixtureRoundLink }> = [];
+
+    await runWithConcurrency(discoveredLeagues, 6, async (league) => {
+      const tasks: Promise<void>[] = [];
+
+      // Default active week fixtures & discover all season rounds (?hafta=N / ?tur=ID)
+      tasks.push(
+        fetchHtml(league.fixtures_url, false).then((fixRes) => {
+          if (!fixRes.html) return;
+          const { rounds, activeIndex } = extractFixtureRounds(fixRes.html);
+          const activeWeek = activeIndex >= 0 ? rounds[activeIndex]?.weekNumber : undefined;
+          const parsed = parseFixturesFromHtml(
+            fixRes.html,
+            league,
+            liveMatchIds,
+            nowIso,
+            activeWeek
+          );
+          for (const m of parsed) {
+            matchesById.set(m.id, m);
+          }
+
+          if (rounds.length > 1) {
+            const effActiveIdx = activeIndex >= 0 ? activeIndex : rounds.length - 1;
+            const storedWeeks = storedWeeksByLeague.get(league.slug);
+
+            // A) ALWAYS fetch next upcoming week (e.g. hafta=12) so AKSA Süper Lig / 1. Lig / A2 / BTM upcoming fixtures show on home screen
+            if (effActiveIdx + 1 < rounds.length) {
+              extraRoundTasks.push({ league, round: rounds[effActiveIdx + 1] });
+            }
+
+            // B) Fetch all previous played weeks (0 .. effActiveIdx - 1) if missing, incomplete, hourly sweep, or immediate previous week
+            for (let idx = 0; idx < effActiveIdx; idx++) {
+              const r = rounds[idx];
+              const isImmediatePrev = idx === effActiveIdx - 1;
+              const isMissingInDb = !storedWeeks || !storedWeeks.has(r.weekNumber);
+              const isIncomplete = incompleteLeagueWeeks.has(`${league.slug}:${r.weekNumber}`);
+              const isHourlySweep = minuteNow < 5;
+              if (forceFull || isImmediatePrev || isMissingInDb || isIncomplete || isHourlySweep) {
+                extraRoundTasks.push({ league, round: r });
+              }
+            }
+          }
+        })
+      );
+
+      // Official Standings
+      if (shouldSyncTables) {
+        tasks.push(
+          fetchHtml(league.standings_url, false).then((stRes) => {
+            if (!stRes.html) return;
+            const stRows = parseStandingsFromHtml(stRes.html, league, nowIso);
+            for (const row of stRows) {
+              standingsById.set(row.id, row);
+            }
+          })
+        );
+
+        // Official Top Scorers
+        tasks.push(
+          fetchHtml(league.top_scorers_url, false).then((tsRes) => {
+            if (!tsRes.html) return;
+            const tsRows = parseTopScorersFromHtml(tsRes.html, league, nowIso);
+            for (const row of tsRows) {
+              topScorersById.set(row.id, row);
+            }
+          })
+        );
+      }
+
+      await Promise.all(tasks);
+    });
+
+    // Fetch next upcoming week + missing previous played weeks in fast parallel batches
+    if (extraRoundTasks.length > 0) {
+      await runWithConcurrency(extraRoundTasks, 10, async ({ league, round }) => {
+        const res = await fetchHtml(round.url, false);
+        if (!res.html) return;
+        const parsed = parseFixturesFromHtml(
+          res.html,
+          league,
+          liveMatchIds,
+          nowIso,
+          round.weekNumber
+        );
+        for (const m of parsed) {
+          if (!matchesById.has(m.id)) {
+            matchesById.set(m.id, m);
+          }
+        }
+      });
+    }
+
+    const allScrapedMatches = Array.from(matchesById.values());
+
+    // Preserve cached events/referees/stadium/lineups from DB before enriching
+    for (const match of allScrapedMatches) {
+      const prev = prevById.get(match.id);
+      if (prev) {
+        if (Array.isArray(prev.events) && prev.events.length > 0) {
+          match.events = prev.events as ParsedMatchEvent[];
+        }
+        if (Array.isArray(prev.referees) && prev.referees.length > 0) {
+          match.referees = prev.referees as MatchOfficial[];
+        }
+        if (typeof prev.stadium === 'string' && prev.stadium.trim()) {
+          match.stadium = prev.stadium;
+        }
+        if (!match.half_time_score && typeof prev.half_time_score === 'string') {
+          match.half_time_score = prev.half_time_score;
+        }
+        if (hasRichLineups(prev.lineups)) {
+          match.lineups = prev.lineups as ParsedLineups;
+        }
+      }
+    }
+
+    // 4. Enrich ALL live matches + played matches still missing full events/referees/stadium/lineups
+    //    + upcoming matches kicking off within 2 hours (lineups are published ~45m before kickoff)
+    const nowMs = Date.now();
+    const liveTargets = allScrapedMatches.filter((m) => m.match_url && m._isLive);
+    const upcomingSoonTargets = allScrapedMatches.filter((m) => {
+      if (!m.match_url || m._isLive || m._isPlayed || hasRichLineups(m.lineups) || !m.match_time) {
+        return false;
+      }
+      const kickoffMs = Date.parse(m.match_time);
+      return Number.isFinite(kickoffMs) && kickoffMs - nowMs <= 2 * 60 * 60 * 1000 && kickoffMs - nowMs >= -30 * 60 * 1000;
+    });
+    const isPlaceholderStadium = (s: string | null) =>
+      !s || /^belirtilmedi$/i.test(s.trim());
+    const playedNeedingDetail = allScrapedMatches
+      .filter(
+        (m) =>
+          m.match_url &&
+          m._isPlayed &&
+          (!hasRichLineups(m.lineups) ||
+            m.events.length === 0 ||
+            m.referees.length === 0 ||
+            isPlaceholderStadium(m.stadium))
+      )
+      .sort((a, b) => {
+        const ta = a.match_time ? Date.parse(a.match_time) || 0 : 0;
+        const tb = b.match_time ? Date.parse(b.match_time) || 0 : 0;
+        return tb - ta;
+      });
+    const detailTargets = [...liveTargets, ...upcomingSoonTargets, ...playedNeedingDetail].slice(0, 18);
+
+    await runWithConcurrency(detailTargets, 5, async (match) => {
+      if (!match.match_url) return;
+      const cleanMatchUrl = stripUrlHash(match.match_url);
+      const needOfficials = match.referees.length === 0 || isPlaceholderStadium(match.stadium);
+      const needLineups = !hasRichLineups(match.lineups);
+      const [detailRes, infoRes, lineupsRes] = await Promise.all([
+        fetchHtml(cleanMatchUrl, false),
+        needOfficials
+          ? fetchHtml(`${cleanMatchUrl}?tab=information`, false)
+          : Promise.resolve({ html: '', via: 'direct' as const }),
+        needLineups
+          ? fetchHtml(`${cleanMatchUrl}?tab=lineups`, false)
+          : Promise.resolve({ html: '', via: 'direct' as const }),
+      ]);
+
+      if (detailRes.html) {
+        const parsed = parseMatchDetailHtml(detailRes.html);
+        if (parsed.events.length > 0) match.events = parsed.events;
+        if (parsed.stadium) match.stadium = parsed.stadium;
+        if (parsed.startDate && !match.match_time) match.match_time = parsed.startDate;
+        if (parsed.homeScore !== null && parsed.awayScore !== null) {
+          match.home_score = parsed.homeScore;
+          match.away_score = parsed.awayScore;
+        }
+        if (parsed.heroStatus) {
+          const hsNorm = normalizeTr(parsed.heroStatus);
+          if (hsNorm.includes('devre') || hsNorm === 'iy' || hsNorm === 'ht') {
+            match.status = 'Devre Arası';
+            match.minute = 'İY';
+            match.is_half_time = true;
+            match.half_time_score = `${match.home_score} - ${match.away_score}`;
+            match._isLive = true;
+            match._isPlayed = false;
+          } else if (hsNorm.includes('mac sonucu') || hsNorm === 'ms' || hsNorm === 'ft') {
+            match.status = 'Maç Sonucu';
+            match.minute = '';
+            match.is_half_time = false;
+            match._isLive = false;
+            match._isPlayed = true;
+          } else {
+            const minM = parsed.heroStatus.match(/(\d{1,3}(?:\+\d{1,2})?)\s*['’]/);
+            if (minM) {
+              match.status = 'Canlı';
+              match.minute = `${minM[1]}'`;
+              match.is_half_time = false;
+              match._isLive = true;
+              match._isPlayed = false;
+            }
+          }
+        }
+      }
+
+      if (infoRes.html) {
+        const info = parseMatchOfficialsHtml(infoRes.html);
+        if (info.referees.length > 0) match.referees = info.referees;
+        if (info.stadium && isPlaceholderStadium(match.stadium)) match.stadium = info.stadium;
+      }
+
+      if (lineupsRes.html) {
+        const parsedLineups = parseMatchLineupsHtml(lineupsRes.html);
+        if (parsedLineups) match.lineups = parsedLineups;
+      }
+    });
+
+    // 5. Upsert into Supabase using EXACT verified columns of public.matches, standings, top_scorers
+    if (allScrapedMatches.length > 0) {
+      const dbMatchRows = allScrapedMatches.map((m) => {
+        const prev = prevById.get(m.id);
+        return {
+          id: m.id,
+          league: m.league,
+          league_slug: m.league_slug,
+          home_team: m.home_team,
+          away_team: m.away_team,
+          home_logo: m.home_logo,
+          away_logo: m.away_logo,
+          home_score: m.home_score,
+          away_score: m.away_score,
+          status: m.status,
+          minute: m.minute,
+          is_half_time: m.is_half_time,
+          half_time_score: m.half_time_score,
+          match_time: m.match_time,
+          stadium: m.stadium,
+          match_url: m.match_url,
+          events: m.events,
+          referees: m.referees,
+          lineups: m.lineups ?? (prev?.lineups ?? null),
+          updated_at: m.updated_at,
+        };
+      });
+      for (let i = 0; i < dbMatchRows.length; i += 200) {
+        const batch = dbMatchRows.slice(i, i + 200);
+        const { error: mErr } = await supabase
+          .from('matches')
+          .upsert(batch, { onConflict: 'id' });
+        if (mErr) dbErrors.push(`upsert matches[${i}]: ${mErr.message}`);
+      }
+    }
+
+    const allStandings = Array.from(standingsById.values());
+    if (allStandings.length > 0) {
+      const { error: stErr } = await supabase
+        .from('standings')
+        .upsert(allStandings, { onConflict: 'id' });
+      if (stErr) dbErrors.push(`upsert standings: ${stErr.message}`);
+    }
+
+    const allTopScorers = Array.from(topScorersById.values());
+    if (allTopScorers.length > 0) {
+      const { error: tsErr } = await supabase
+        .from('top_scorers')
+        .upsert(allTopScorers, { onConflict: 'id' });
+      if (tsErr) dbErrors.push(`upsert top_scorers: ${tsErr.message}`);
+    }
+
+    // 6. Detect Kickoff / Goal / Half Time / Full Time transitions & send deduplicated OneSignal push
+    const notificationsSent: string[] = [];
+
+    const dispatchOnce = async (
+      eventKey: string,
+      matchId: string,
+      eventType: OneSignalMatchPhase,
+      headingTr: string,
+      contentTr: string,
+      headingEn: string,
+      contentEn: string,
+      meta?: { iconUrl?: string | null; league?: string; scoreText?: string }
+    ) => {
+      const { data: existing } = await supabase
+        .from('match_notification_logs')
+        .select('event_key')
+        .eq('event_key', eventKey)
+        .maybeSingle();
+      if (existing) return;
+
+      const sent = await sendOneSignalNotification(
+        matchId,
+        eventType,
+        headingTr,
+        contentTr,
+        headingEn,
+        contentEn,
+        meta
+      );
+      if (sent) {
+        await supabase.from('match_notification_logs').upsert({
+          event_key: eventKey,
+          match_id: matchId,
+          event_type: eventType,
+          payload: { headingTr, contentTr, phase: eventType },
+          sent_at: new Date().toISOString(),
+        });
+        notificationsSent.push(eventKey);
+      }
+    };
+
+    for (const next of allScrapedMatches) {
+      const prev = prevById.get(next.id);
+      if (!prev) continue;
+
+      const { wasLive, wasPlayed, wasHT } = derivePrevPhase(prev);
+      const prevHome = prev.home_score !== null && prev.home_score !== undefined ? Number(prev.home_score) : 0;
+      const prevAway = prev.away_score !== null && prev.away_score !== undefined ? Number(prev.away_score) : 0;
+      const scoreStr = `${next.home_score} - ${next.away_score}`;
+      const matchIcon = next.home_logo || next.away_logo || null;
+      const minuteLabel = next.minute ? `${next.minute}` : 'CANLI';
+
+      // A) Kickoff (CANLI)
+      if (!wasLive && !wasPlayed && next._isLive) {
+        await dispatchOnce(
+          `${next.id}:kickoff`,
+          next.id,
+          'kickoff',
+          `🔴 CANLI · Maç Başladı`,
+          `${next.home_team} - ${next.away_team}\n${next.league} · Karşılaşma başladı`,
+          `🔴 LIVE · Kickoff`,
+          `${next.home_team} vs ${next.away_team}\n${next.league} · Match underway`,
+          { iconUrl: matchIcon, league: next.league, scoreText: '0 - 0' }
+        );
+      }
+
+      // B) Goal / Score Change (GOL · CANLI)
+      if (
+        next._isLive &&
+        (next.home_score !== prevHome || next.away_score !== prevAway)
+      ) {
+        const latestGoal = [...next.events].reverse().find((e) => e.type === 'goal');
+        const scorerPart = latestGoal?.player
+          ? ` · ${latestGoal.minute || minuteLabel} ${latestGoal.player}`
+          : ` · ${minuteLabel}`;
+        await dispatchOnce(
+          `${next.id}:goal:${next.home_score}-${next.away_score}`,
+          next.id,
+          'goal',
+          `⚽ GOL! ${next.home_team} ${scoreStr} ${next.away_team}`,
+          `🔴 CANLI${scorerPart}\n${next.league}`,
+          `⚽ GOAL! ${next.home_team} ${scoreStr} ${next.away_team}`,
+          `🔴 LIVE${scorerPart}\n${next.league}`,
+          { iconUrl: matchIcon, league: next.league, scoreText: scoreStr }
+        );
+      }
+
+      // C) Half Time (İY · Devre Arası)
+      if (!wasHT && next.is_half_time) {
+        await dispatchOnce(
+          `${next.id}:halftime`,
+          next.id,
+          'halftime',
+          `⏸️ İY · ${next.home_team} ${scoreStr} ${next.away_team}`,
+          `Devre Arası · İlk yarı sona erdi\n${next.league}`,
+          `⏸️ HT · ${next.home_team} ${scoreStr} ${next.away_team}`,
+          `Half Time · First half finished\n${next.league}`,
+          { iconUrl: matchIcon, league: next.league, scoreText: scoreStr }
+        );
+      }
+
+      // D) Full Time (MS · Maç Sonucu) — skip stale notifications for historical backfilled matches older than 18h
+      const matchKickoffMs = next.match_time ? Date.parse(next.match_time) : Number.NaN;
+      const isRecentMatch =
+        !Number.isFinite(matchKickoffMs) || nowMs - matchKickoffMs < 18 * 60 * 60 * 1000;
+      if (!wasPlayed && next._isPlayed && isRecentMatch) {
+        await dispatchOnce(
+          `${next.id}:fulltime`,
+          next.id,
+          'fulltime',
+          `🏁 MS · ${next.home_team} ${scoreStr} ${next.away_team}`,
+          `Maç Sonucu · Karşılaşma tamamlandı\n${next.league}`,
+          `🏁 FT · ${next.home_team} ${scoreStr} ${next.away_team}`,
+          `Full Time · Match finished\n${next.league}`,
+          { iconUrl: matchIcon, league: next.league, scoreText: scoreStr }
+        );
+      }
+    }
+
+    return new Response(
+      JSON.stringify({
+        ok: dbErrors.length === 0,
+        elapsedMs: Date.now() - startedAt,
+        fetchMode: sezonRes.via,
+        browserlessUnitsUsed: browserlessUsedThisRun,
+        leaguesCount: discoveredLeagues.length,
+        liveNowCount: liveMatchIds.size,
+        matchesSynced: allScrapedMatches.length,
+        detailsEnriched: detailTargets.length,
+        standingsSynced: allStandings.length,
+        topScorersSynced: allTopScorers.length,
+        notificationsSent,
+        dbErrors,
+      }),
+      { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+    );
+  } catch (err) {
+    console.error('[ktff-sync] Fatal error:', err);
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unknown error',
+        dbErrors,
+      }),
+      { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+    );
+  }
+});

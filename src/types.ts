@@ -149,6 +149,19 @@ export interface KtffStandingRow {
   zoneColor?: string;
 }
 
+export interface KtffTopScorerRow {
+  id: string;
+  leagueSlug: string;
+  leagueName: string;
+  rank: number;
+  playerName: string;
+  teamName: string;
+  teamLogo?: string;
+  goals: number;
+  penalties?: number;
+  matchesPlayed?: number;
+}
+
 export interface KtffMatchItem {
   id: string;
   leagueName?: string;
@@ -280,6 +293,7 @@ export interface MatchReminder {
   notifyBeforeMinutes: number;
   notified: boolean;
   kickoffNotified?: boolean;
+  halfTimeNotified?: boolean;
   finishedNotified?: boolean;
   lastScore?: string;
   createdAt: string;
@@ -288,7 +302,7 @@ export interface MatchReminder {
 export interface MatchAlertNotification {
   id: string;
   matchId: string;
-  type: 'reminder' | 'kickoff' | 'goal' | 'fulltime' | 'test';
+  type: 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'fulltime' | 'test';
   title: string;
   body: string;
   leagueName?: string;

@@ -11,6 +11,9 @@ import type {
 
 const STORAGE_KEY = 'cegaajans_studio_state_v1';
 const HERO_TOP_AD_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_v1';
+const HERO_BOTTOM_AD_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_v1';
+const HERO_BOTTOM_AD_FIT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_fit_v2';
+const HERO_BOTTOM_AD_SLIM_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_slim_v3';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
@@ -41,6 +44,18 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     sponsorTitle: 'China Bazaar — Alışveriş keyfini, bizimle çıkartın!',
     linkUrl: '',
     backgroundColor: '#FAF005',
+    objectFit: 'contain',
+  },
+  {
+    id: 'ad-hero-bottom',
+    name: 'Hero Altı / Canlı Skorlar Üstü Banner',
+    sizeLabel: '728 × 90',
+    width: 728,
+    height: 90,
+    imageUrl: '/assets/aistudio/EMEL_REKLAM__NCE_7686035e.png',
+    sponsorTitle: 'EMEL Shipping Limited — Taşımacılıkta Çözüm Ortağınız',
+    linkUrl: '',
+    backgroundColor: '#003263',
     objectFit: 'contain',
   },
   {
@@ -334,6 +349,67 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
           });
         }
         localStorage.setItem(HERO_TOP_AD_MIGRATION_KEY, '1');
+      }
+
+      const alreadyMigratedHeroBottom = localStorage.getItem(HERO_BOTTOM_AD_MIGRATION_KEY) === '1';
+      const defaultHeroBottomAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-bottom');
+      if (defaultHeroBottomAd) {
+        const hasHeroBottomSlot = adSlots.some((slot) => slot.id === 'ad-hero-bottom');
+        if (!hasHeroBottomSlot) {
+          const heroTopIdx = adSlots.findIndex((slot) => slot.id === 'ad-hero-top');
+          const nextSlots = [...adSlots];
+          nextSlots.splice(heroTopIdx >= 0 ? heroTopIdx + 1 : 0, 0, { ...defaultHeroBottomAd });
+          adSlots = nextSlots;
+          migratedHeroAd = true;
+          localStorage.setItem(HERO_BOTTOM_AD_MIGRATION_KEY, '1');
+        } else if (!alreadyMigratedHeroBottom) {
+          adSlots = adSlots.map((slot) => {
+            if (slot.id === 'ad-hero-bottom' && !slot.imageUrl) {
+              migratedHeroAd = true;
+              return { ...slot, ...defaultHeroBottomAd };
+            }
+            return slot;
+          });
+          localStorage.setItem(HERO_BOTTOM_AD_MIGRATION_KEY, '1');
+        }
+
+        const alreadyMigratedHeroBottomFit =
+          localStorage.getItem(HERO_BOTTOM_AD_FIT_MIGRATION_KEY) === '1';
+        if (!alreadyMigratedHeroBottomFit) {
+          adSlots = adSlots.map((slot) => {
+            if (
+              slot.id === 'ad-hero-bottom' &&
+              (slot.imageUrl === '/assets/aistudio/Reklam_EMEL_c09e52f8.webp' ||
+                slot.imageUrl === defaultHeroBottomAd.imageUrl) &&
+              slot.objectFit !== 'contain'
+            ) {
+              migratedHeroAd = true;
+              return { ...slot, objectFit: 'contain' as const };
+            }
+            return slot;
+          });
+          localStorage.setItem(HERO_BOTTOM_AD_FIT_MIGRATION_KEY, '1');
+        }
+
+        const alreadyMigratedHeroBottomSlim =
+          localStorage.getItem(HERO_BOTTOM_AD_SLIM_MIGRATION_KEY) === '1';
+        if (!alreadyMigratedHeroBottomSlim) {
+          adSlots = adSlots.map((slot) => {
+            if (
+              slot.id === 'ad-hero-bottom' &&
+              (!slot.imageUrl || slot.imageUrl === '/assets/aistudio/Reklam_EMEL_c09e52f8.webp')
+            ) {
+              migratedHeroAd = true;
+              return {
+                ...slot,
+                imageUrl: defaultHeroBottomAd.imageUrl,
+                objectFit: 'contain' as const,
+              };
+            }
+            return slot;
+          });
+          localStorage.setItem(HERO_BOTTOM_AD_SLIM_MIGRATION_KEY, '1');
+        }
       }
     } catch {
       // Ignore storage access errors

@@ -1,6 +1,7 @@
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import type {
+  KtffLeagueOption,
   KtffLineupPlayer,
   KtffLivePayload,
   KtffMatchDetail,
@@ -9,6 +10,7 @@ import type {
   KtffMatchTimelineEvent,
   KtffStandingRow,
   KtffTeamLineup,
+  KtffTopScorerRow,
 } from '../types';
 import { findKtffTeamLogo, KTFF_LEAGUES } from './ktffStaticData';
 
@@ -152,6 +154,14 @@ function resolveLeagueInfo(
     };
   }
 
+  // Respect explicit league_slug from Supabase (auto-discovered KTFF leagues, U17 groups, cups, future leagues)
+  if (rawLeagueSlug && rawLeagueSlug.trim() !== '') {
+    return {
+      leagueName: rawLeagueName || rawLeagueSlug.trim(),
+      leagueSlug: rawLeagueSlug.trim(),
+    };
+  }
+
   if (rawLeagueName) {
     const norm = normalizeText(rawLeagueName);
 
@@ -246,66 +256,85 @@ function resolveLeagueInfo(
   };
 }
 
-const CYPRUS_TIMEZONE = 'Asia/Nicosia';
+function getLastSundayOfMonthUtcDay(year: number, month1Based: number): number {
+  const lastDayDate = new Date(Date.UTC(year, month1Based, 0));
+  return lastDayDate.getUTCDate() - lastDayDate.getUTCDay();
+}
 
-function formatDateInCyprus(date: Date): {
+/**
+ * KKTC (Kuzey Kıbrıs / Asia/Nicosia) resmi saat farkı:
+ * - Kış saati (Ekim son Pazar 01:00 UTC → Mart son Pazar 01:00 UTC): UTC+2 (Türkiye'den 1 saat geri)
+ * - Yaz saati (Mart son Pazar 01:00 UTC → Ekim son Pazar 01:00 UTC): UTC+3
+ */
+export function getCyprusUtcOffsetHours(utcMs: number): 2 | 3 {
+  const year = new Date(utcMs).getUTCFullYear();
+  const dstStartUtc = Date.UTC(year, 2, getLastSundayOfMonthUtcDay(year, 3), 1, 0, 0);
+  const dstEndUtc = Date.UTC(year, 9, getLastSundayOfMonthUtcDay(year, 10), 1, 0, 0);
+  return utcMs >= dstStartUtc && utcMs < dstEndUtc ? 3 : 2;
+}
+
+export function getCyprusOffsetStringForLocal(
+  year: number,
+  month1Based: number,
+  day: number,
+  hour = 14
+): '+02:00' | '+03:00' {
+  if (month1Based < 3 || month1Based > 10) return '+02:00';
+  if (month1Based > 3 && month1Based < 10) return '+03:00';
+  if (month1Based === 3) {
+    const lastSun = getLastSundayOfMonthUtcDay(year, 3);
+    return day > lastSun || (day === lastSun && hour >= 3) ? '+03:00' : '+02:00';
+  }
+  const lastSun = getLastSundayOfMonthUtcDay(year, 10);
+  return day < lastSun || (day === lastSun && hour < 3) ? '+03:00' : '+02:00';
+}
+
+export function buildCyprusIsoFromLocalParts(
+  year: number,
+  month1Based: number,
+  day: number,
+  hh: number,
+  mm: number
+): string {
+  const offset = getCyprusOffsetStringForLocal(year, month1Based, day, hh);
+  const localIso = `${year}-${String(month1Based).padStart(2, '0')}-${String(day).padStart(
+    2,
+    '0'
+  )}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00${offset}`;
+  const parsed = new Date(localIso);
+  return Number.isNaN(parsed.getTime()) ? localIso : parsed.toISOString();
+}
+
+export function getCyprusDateKey(date: Date): string {
+  const offsetHours = getCyprusUtcOffsetHours(date.getTime());
+  const shifted = new Date(date.getTime() + offsetHours * 60 * 60 * 1000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatDateInCyprus(date: Date): {
   dateLabel: string;
   shortDate: string;
   time: string;
 } {
-  try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: CYPRUS_TIMEZONE,
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      weekday: 'short',
-      hour12: false,
-    }).formatToParts(date);
+  const offsetHours = getCyprusUtcOffsetHours(date.getTime());
+  const shifted = new Date(date.getTime() + offsetHours * 60 * 60 * 1000);
+  const day = shifted.getUTCDate();
+  const monthIdx = shifted.getUTCMonth();
+  const year = shifted.getUTCFullYear();
+  const weekday = TR_WEEKDAYS[shifted.getUTCDay()] || '';
+  const hh = String(shifted.getUTCHours()).padStart(2, '0');
+  const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+  const monthName = TR_MONTHS[monthIdx] || '';
+  const shortMonthName = TR_SHORT_MONTHS[monthIdx] || monthName.slice(0, 3);
 
-    const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '';
-    const day = Number.parseInt(getPart('day'), 10);
-    const monthIdx = Number.parseInt(getPart('month'), 10) - 1;
-    const year = Number.parseInt(getPart('year'), 10);
-    let hourStr = getPart('hour').padStart(2, '0');
-    if (hourStr === '24') hourStr = '00';
-    const minStr = getPart('minute').padStart(2, '0');
-
-    const weekdayMap: Record<string, string> = {
-      Sun: 'Pazar',
-      Mon: 'Pazartesi',
-      Tue: 'Salı',
-      Wed: 'Çarşamba',
-      Thu: 'Perşembe',
-      Fri: 'Cuma',
-      Sat: 'Cumartesi',
-    };
-    const weekday = weekdayMap[getPart('weekday')] || TR_WEEKDAYS[date.getDay()] || '';
-    const monthName = TR_MONTHS[monthIdx] || '';
-    const shortMonthName = TR_SHORT_MONTHS[monthIdx] || monthName.slice(0, 3);
-
-    return {
-      dateLabel: `${day} ${monthName} ${year}${weekday ? `, ${weekday}` : ''}`,
-      shortDate: `${day} ${shortMonthName}`,
-      time: `${hourStr}:${minStr}`,
-    };
-  } catch {
-    // Fallback to UTC+2 (Cyprus standard time)
-    const shifted = new Date(date.getTime() + 2 * 60 * 60 * 1000);
-    const day = shifted.getUTCDate();
-    const monthIdx = shifted.getUTCMonth();
-    const year = shifted.getUTCFullYear();
-    const weekday = TR_WEEKDAYS[shifted.getUTCDay()] || '';
-    const hh = String(shifted.getUTCHours()).padStart(2, '0');
-    const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
-    return {
-      dateLabel: `${day} ${TR_MONTHS[monthIdx] || ''} ${year}${weekday ? `, ${weekday}` : ''}`,
-      shortDate: `${day} ${TR_SHORT_MONTHS[monthIdx] || ''}`,
-      time: `${hh}:${mm}`,
-    };
-  }
+  return {
+    dateLabel: `${day} ${monthName} ${year}${weekday ? `, ${weekday}` : ''}`,
+    shortDate: `${day} ${shortMonthName}`,
+    time: `${hh}:${mm}`,
+  };
 }
 
 function formatDateFromLocalParts(
@@ -323,7 +352,7 @@ function formatDateFromLocalParts(
     dateLabel: `${day} ${TR_MONTHS[monthIdx] || ''} ${year}${weekday ? `, ${weekday}` : ''}`,
     shortDate: `${day} ${TR_SHORT_MONTHS[monthIdx] || ''}`,
     time: `${hhStr}:${mmStr}`,
-    iso: new Date(year, monthIdx, day, hh, mm).toISOString(),
+    iso: buildCyprusIsoFromLocalParts(year, monthIdx + 1, day, hh, mm),
   };
 }
 
@@ -842,9 +871,12 @@ function parseEventType(
   return { type: 'status' };
 }
 
-function extractNumericMinute(minuteStr: string): number {
+export function extractNumericMinute(minuteStr: string): number {
+  const norm = normalizeText(minuteStr || '');
+  if (norm === 'iy' || norm === 'ht' || norm.includes('devre')) return 4550;
+  if (norm === 'ms' || norm === 'ft' || norm.includes('sonucu')) return 9999;
   const m = minuteStr.match(/(\d+)(?:\+(\d+))?/);
-  if (!m) return 999;
+  if (!m) return 9990;
   const base = Number.parseInt(m[1], 10);
   const extra = m[2] ? Number.parseInt(m[2], 10) : 0;
   return base * 100 + extra;
@@ -1602,7 +1634,11 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     'iy_skor',
   ]);
   const { stadium, city } = parseStadiumInfo(row);
-  const week = readNumber(row, ['week', 'round', 'matchday', 'hafta']);
+  const rawMatchUrl = readString(row, ['match_url', 'matchUrl']);
+  const hashWeekMatch = rawMatchUrl?.match(/#(?:hafta|tur)=(\d+)/i);
+  const weekFromUrl = hashWeekMatch ? Number.parseInt(hashWeekMatch[1], 10) : undefined;
+  const cleanMatchUrl = rawMatchUrl ? rawMatchUrl.split('#')[0] : undefined;
+  const week = readNumber(row, ['week', 'round', 'matchday', 'hafta']) ?? weekFromUrl;
   const updatedAt = readString(row, ['updated_at', 'updatedAt']);
 
   const rawHomeForm = parseJsonValue(row.home_form ?? row.homeForm);
@@ -1628,7 +1664,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     scoreText,
     isLive: phase.isLive,
     isPlayed: phase.isPlayed,
-    matchUrl: readString(row, ['match_url', 'matchUrl']),
+    matchUrl: cleanMatchUrl,
     week,
     stadium,
     city,
@@ -1662,7 +1698,7 @@ export function getMatchSortTimestamp(m: KtffMatchItem): number {
       const tm = m.time.match(/(\d{1,2}):(\d{2})/);
       const hh = tm ? Number.parseInt(tm[1], 10) : 14;
       const mm = tm ? Number.parseInt(tm[2], 10) : 0;
-      return new Date(year, month, day, hh, mm).getTime();
+      return Date.parse(buildCyprusIsoFromLocalParts(year, month + 1, day, hh, mm)) || 0;
     }
     const dotMatch = m.dateLabel.match(/(\d{1,2})[./](\d{1,2})[./](\d{4})/);
     if (dotMatch) {
@@ -1672,7 +1708,7 @@ export function getMatchSortTimestamp(m: KtffMatchItem): number {
       const tm = m.time.match(/(\d{1,2}):(\d{2})/);
       const hh = tm ? Number.parseInt(tm[1], 10) : 14;
       const mm = tm ? Number.parseInt(tm[2], 10) : 0;
-      return new Date(year, month, day, hh, mm).getTime();
+      return Date.parse(buildCyprusIsoFromLocalParts(year, month + 1, day, hh, mm)) || 0;
     }
   }
   return 0;
@@ -1930,22 +1966,38 @@ export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStand
 }
 
 export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
-  const { data, error } = await supabase.from('matches').select('*');
-  if (error) {
-    console.warn('[Supabase matches] Okuma hatası:', error);
-    if (error.code === '42501') {
-      throw new Error(
-        'Supabase "matches" tablosu için anonim okuma izni (SELECT / RLS) gerekiyor. Supabase SQL Editor üzerinden "GRANT SELECT ON public.matches TO anon;" komutunu çalıştırın.'
-      );
+  const PAGE_SIZE = 1000;
+  const allRows: RawRow[] = [];
+
+  for (let from = 0; from < 10000; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('matches')
+      .select('*')
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      console.warn('[Supabase matches] Okuma hatası:', error);
+      if (error.code === '42501') {
+        throw new Error(
+          'Supabase "matches" tablosu için anonim okuma izni (SELECT / RLS) gerekiyor. Supabase SQL Editor üzerinden "GRANT SELECT ON public.matches TO anon;" komutunu çalıştırın.'
+        );
+      }
+      throw new Error(error.message || 'Supabase matches verisi okunamadı.');
     }
-    throw new Error(error.message || 'Supabase matches verisi okunamadı.');
+    if (!Array.isArray(data) || data.length === 0) break;
+
+    for (const row of data) {
+      if (row && typeof row === 'object') {
+        allRows.push(row as RawRow);
+      }
+    }
+    if (data.length < PAGE_SIZE) break;
   }
-  if (!Array.isArray(data)) return [];
 
   const mapped: KtffMatchItem[] = [];
-  for (const row of data) {
-    if (!row || typeof row !== 'object') continue;
-    const item = mapSupabaseRowToMatch(row as RawRow);
+  for (const row of allRows) {
+    const item = mapSupabaseRowToMatch(row);
     if (item) mapped.push(item);
   }
 
@@ -2024,6 +2076,221 @@ export function subscribeToMatchesRealtime(
     });
 
   return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = error.code || '';
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    code === 'PGRST204' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find the table')
+  );
+}
+
+export async function fetchLeaguesFromSupabase(): Promise<KtffLeagueOption[]> {
+  try {
+    const { data, error } = await supabase
+      .from('leagues')
+      .select('*')
+      .order('display_order', { ascending: true });
+
+    if (error) {
+      if (!isMissingTableError(error)) {
+        console.warn('[Supabase leagues] Okuma hatası:', error);
+      }
+      return [];
+    }
+    if (!Array.isArray(data)) return [];
+
+    const result: KtffLeagueOption[] = [];
+    for (const raw of data) {
+      if (!raw || typeof raw !== 'object') continue;
+      const row = raw as RawRow;
+      const isActive = readBoolean(row, ['is_active', 'isActive']);
+      if (isActive === false) continue;
+
+      const slug = readString(row, ['slug', 'league_slug', 'id']);
+      const name = readString(row, ['name', 'league_name', 'title']);
+      if (!slug || !name) continue;
+      const shortName = readString(row, ['short_name', 'shortName']) || name;
+      result.push({ slug, name, shortName });
+    }
+    return result;
+  } catch (err) {
+    console.warn('[Supabase leagues] Beklenmeyen hata:', err);
+    return [];
+  }
+}
+
+export async function fetchStandingsFromSupabase(): Promise<Record<string, KtffStandingRow[]>> {
+  try {
+    const { data, error } = await supabase
+      .from('standings')
+      .select('*')
+      .order('rank', { ascending: true });
+
+    if (error) {
+      if (!isMissingTableError(error)) {
+        console.warn('[Supabase standings] Okuma hatası:', error);
+      }
+      return {};
+    }
+    if (!Array.isArray(data)) return {};
+
+    const grouped: Record<string, KtffStandingRow[]> = {};
+    for (const raw of data) {
+      if (!raw || typeof raw !== 'object') continue;
+      const row = raw as RawRow;
+      const rawLeagueSlug = readString(row, ['league_slug', 'leagueSlug']);
+      const rawLeagueName = readString(row, ['league_name', 'leagueName']);
+      const { leagueSlug } = resolveLeagueInfo(rawLeagueName, rawLeagueSlug);
+
+      const team = readString(row, ['team', 'team_name', 'teamName', 'club']);
+      if (!team) continue;
+
+      const played = readNumber(row, ['played', 'o']) ?? 0;
+      const won = readNumber(row, ['won', 'g']) ?? 0;
+      const drawn = readNumber(row, ['drawn', 'b']) ?? 0;
+      const lost = readNumber(row, ['lost', 'm']) ?? 0;
+      const gf = readNumber(row, ['gf', 'a', 'goals_for']) ?? 0;
+      const ga = readNumber(row, ['ga', 'y', 'goals_against']) ?? 0;
+      const diff = gf - ga;
+      const gd = readString(row, ['gd', 'av']) || (diff > 0 ? `+${diff}` : String(diff));
+      const points = readNumber(row, ['points', 'p', 'pts']) ?? 0;
+      const rank = readNumber(row, ['rank', 'pos', 'sira']) ?? 0;
+      const rawLogo = readString(row, ['logo_url', 'logoUrl']);
+
+      if (!grouped[leagueSlug]) grouped[leagueSlug] = [];
+      grouped[leagueSlug].push({
+        rank,
+        team,
+        logoUrl: findKtffTeamLogo(team) || rawLogo,
+        played,
+        won,
+        drawn,
+        lost,
+        gf,
+        ga,
+        gd,
+        points,
+        zoneColor: readString(row, ['zone_color', 'zoneColor']),
+      });
+    }
+
+    for (const slug of Object.keys(grouped)) {
+      grouped[slug] = grouped[slug]
+        .sort((a, b) => {
+          if (a.rank && b.rank && a.rank !== b.rank) return a.rank - b.rank;
+          if (b.points !== a.points) return b.points - a.points;
+          return b.gf - b.ga - (a.gf - a.ga);
+        })
+        .map((r, idx) => ({ ...r, rank: r.rank || idx + 1 }));
+    }
+
+    return grouped;
+  } catch (err) {
+    console.warn('[Supabase standings] Beklenmeyen hata:', err);
+    return {};
+  }
+}
+
+export async function fetchTopScorersFromSupabase(): Promise<Record<string, KtffTopScorerRow[]>> {
+  try {
+    const { data, error } = await supabase
+      .from('top_scorers')
+      .select('*')
+      .order('goals', { ascending: false })
+      .order('rank', { ascending: true });
+
+    if (error) {
+      if (!isMissingTableError(error)) {
+        console.warn('[Supabase top_scorers] Okuma hatası:', error);
+      }
+      return {};
+    }
+    if (!Array.isArray(data)) return {};
+
+    const grouped: Record<string, KtffTopScorerRow[]> = {};
+    for (const raw of data) {
+      if (!raw || typeof raw !== 'object') continue;
+      const row = raw as RawRow;
+      const rawLeagueSlug = readString(row, ['league_slug', 'leagueSlug']);
+      const rawLeagueName = readString(row, ['league_name', 'leagueName']);
+      const { leagueSlug, leagueName } = resolveLeagueInfo(rawLeagueName, rawLeagueSlug);
+
+      const playerName = readString(row, ['player_name', 'playerName', 'player', 'oyuncu']);
+      const teamName = readString(row, ['team_name', 'teamName', 'team', 'club', 'takim']) || '';
+      if (!playerName) continue;
+
+      const goals = readNumber(row, ['goals', 'gol']) ?? 0;
+      const penalties = readNumber(row, ['penalties', 'pen', 'penalti']);
+      const matchesPlayed = readNumber(row, ['matches_played', 'matchesPlayed', 'played']);
+      const rank = readNumber(row, ['rank', 'sira']) ?? 0;
+      const rawLogo = readString(row, ['team_logo', 'teamLogo', 'logo_url']);
+      const id =
+        readString(row, ['id']) ||
+        `${leagueSlug}_${normalizeText(playerName)}_${normalizeText(teamName)}`;
+
+      if (!grouped[leagueSlug]) grouped[leagueSlug] = [];
+      grouped[leagueSlug].push({
+        id,
+        leagueSlug,
+        leagueName,
+        rank,
+        playerName,
+        teamName,
+        teamLogo: (teamName ? findKtffTeamLogo(teamName) : undefined) || rawLogo,
+        goals,
+        penalties,
+        matchesPlayed,
+      });
+    }
+
+    for (const slug of Object.keys(grouped)) {
+      grouped[slug] = grouped[slug]
+        .sort((a, b) => {
+          if (b.goals !== a.goals) return b.goals - a.goals;
+          if (a.rank && b.rank && a.rank !== b.rank) return a.rank - b.rank;
+          return a.playerName.localeCompare(b.playerName, 'tr');
+        })
+        .map((row, idx) => ({ ...row, rank: idx + 1 }));
+    }
+
+    return grouped;
+  } catch (err) {
+    console.warn('[Supabase top_scorers] Beklenmeyen hata:', err);
+    return {};
+  }
+}
+
+export function subscribeToKtffExtraTablesRealtime(onRefreshTables: () => void): () => void {
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  const triggerDebounced = () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      onRefreshTables();
+    }, 600);
+  };
+
+  const channel = supabase
+    .channel('ktff-extra-tables')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'leagues' }, triggerDebounced)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'standings' }, triggerDebounced)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'top_scorers' }, triggerDebounced)
+    .subscribe((status, err) => {
+      if (err) {
+        console.warn('[Supabase realtime ktff-extra-tables] Kanal durumu:', status, err);
+      }
+    });
+
+  return () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
     void supabase.removeChannel(channel);
   };
 }

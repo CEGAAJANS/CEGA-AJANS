@@ -27,15 +27,19 @@ import type {
 } from '../types';
 import {
   buildMatchDetailFromMatch,
+  extractNumericMinute,
   fetchMatchByIdFromSupabase,
+  getMatchSortTimestamp,
 } from '../data/supabaseMatches';
 import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
 import { TeamLogo } from './TeamLogo';
+import { SoccerBallIcon } from './SoccerBallIcon';
 import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
 interface KtffMatchDetailModalProps {
   match: KtffMatchItem | null;
+  allMatches?: KtffMatchItem[];
   hasReminder?: boolean;
   onToggleReminder?: (match: KtffMatchItem, minutesBefore?: number) => void;
   onClose: () => void;
@@ -44,8 +48,91 @@ interface KtffMatchDetailModalProps {
 
 type DetailTab = 'events' | 'lineups' | 'info';
 
+interface TeamFormEntry {
+  result: 'G' | 'B' | 'M' | '-';
+  tooltip?: string;
+}
+
+function normalizeTeamKey(name: string): string {
+  return name
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function computeTeamRecentForm(
+  teamName: string,
+  currentMatchId: string,
+  explicitForm: string[] | undefined,
+  allMatches: KtffMatchItem[],
+  lang: 'tr' | 'en'
+): TeamFormEntry[] {
+  const normalizedTarget = normalizeTeamKey(teamName);
+  const results: TeamFormEntry[] = [];
+
+  if (normalizedTarget && allMatches.length > 0) {
+    const played = allMatches
+      .filter((m) => {
+        if (!m.isPlayed || m.isLive) return false;
+        if (String(m.id) === String(currentMatchId)) return false;
+        const h = normalizeTeamKey(m.homeTeam);
+        const a = normalizeTeamKey(m.awayTeam);
+        return h === normalizedTarget || a === normalizedTarget;
+      })
+      .sort((a, b) => getMatchSortTimestamp(a) - getMatchSortTimestamp(b))
+      .slice(-5);
+
+    for (const m of played) {
+      const hs = Number(m.homeScore);
+      const as = Number(m.awayScore);
+      if (!Number.isFinite(hs) || !Number.isFinite(as)) continue;
+      const isHome = normalizeTeamKey(m.homeTeam) === normalizedTarget;
+      const teamGoals = isHome ? hs : as;
+      const oppGoals = isHome ? as : hs;
+      const res: 'G' | 'B' | 'M' =
+        teamGoals > oppGoals ? 'G' : teamGoals < oppGoals ? 'M' : 'B';
+      const outcomeLabel =
+        res === 'G'
+          ? lang === 'en'
+            ? 'Win'
+            : 'Galibiyet'
+          : res === 'M'
+            ? lang === 'en'
+              ? 'Loss'
+              : 'Mağlubiyet'
+            : lang === 'en'
+              ? 'Draw'
+              : 'Beraberlik';
+      const datePart = m.shortDate || m.dateLabel?.split(',')[0]?.trim() || '';
+      results.push({
+        result: res,
+        tooltip: `${outcomeLabel} · ${m.homeTeam} ${hs} - ${as} ${m.awayTeam}${
+          datePart ? ` (${datePart})` : ''
+        }`,
+      });
+    }
+  }
+
+  // Fallback to explicit form from detail if no matches found in DB pool
+  if (results.length === 0 && explicitForm && explicitForm.length > 0) {
+    for (const raw of explicitForm.slice(-5)) {
+      const upper = raw.trim().toUpperCase();
+      const mapped: 'G' | 'B' | 'M' =
+        upper === 'G' || upper === 'W'
+          ? 'G'
+          : upper === 'M' || upper === 'L'
+            ? 'M'
+            : 'B';
+      results.push({ result: mapped });
+    }
+  }
+
+  return results;
+}
+
 export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   match,
+  allMatches = [],
   hasReminder = false,
   onToggleReminder,
   onClose,
@@ -174,6 +261,21 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     awayLineup.starting.length +
     awayLineup.substitutes.length;
 
+  const homeFormEntries = computeTeamRecentForm(
+    homeTeam,
+    resolvedMatchId,
+    detail?.homeForm,
+    allMatches,
+    lang
+  );
+  const awayFormEntries = computeTeamRecentForm(
+    awayTeam,
+    resolvedMatchId,
+    detail?.awayForm,
+    allMatches,
+    lang
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm"
@@ -238,13 +340,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {homeTeam}
               </span>
-              {detail && detail.homeForm.length > 0 && (
-                <div className="flex items-center gap-1">
-                  {detail.homeForm.map((f, idx) => (
-                    <FormBadge key={`hf-${idx}`} result={f} />
-                  ))}
-                </div>
-              )}
+              <TeamFormStrip entries={homeFormEntries} lang={lang} />
             </div>
 
             {/* Score Center */}
@@ -303,13 +399,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {awayTeam}
               </span>
-              {detail && detail.awayForm.length > 0 && (
-                <div className="flex items-center gap-1">
-                  {detail.awayForm.map((f, idx) => (
-                    <FormBadge key={`af-${idx}`} result={f} />
-                  ))}
-                </div>
-              )}
+              <TeamFormStrip entries={awayFormEntries} lang={lang} />
             </div>
           </div>
         </div>
@@ -650,22 +740,78 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   );
 };
 
-const FormBadge: React.FC<{ result: string }> = ({ result }) => {
-  const normalized = result.trim().toUpperCase();
+const TeamFormStrip: React.FC<{ entries: TeamFormEntry[]; lang: 'tr' | 'en' }> = ({
+  entries,
+  lang,
+}) => {
+  // Always display 5 compact slots (padded on the left with empty placeholders when fewer than 5 played matches exist)
+  const paddedSlots: TeamFormEntry[] = [
+    ...Array.from({ length: Math.max(0, 5 - entries.length) }, () => ({
+      result: '-' as const,
+      tooltip: lang === 'en' ? 'No recorded match' : 'Kayıtlı maç yok',
+    })),
+    ...entries.slice(-5),
+  ];
+
+  return (
+    <div
+      className="flex flex-col items-center gap-1"
+      aria-label={lang === 'en' ? 'Last 5 matches form' : 'Son 5 maç form durumu'}
+    >
+      <span className="text-[9.5px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        {lang === 'en' ? 'Last 5' : 'Son 5 Maç'}
+      </span>
+      <div className="flex items-center justify-center gap-1">
+        {paddedSlots.map((slot, idx) => (
+          <FormBadge
+            key={`form-${idx}-${slot.result}`}
+            result={slot.result}
+            tooltip={slot.tooltip}
+            lang={lang}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const FormBadge: React.FC<{ result: 'G' | 'B' | 'M' | '-'; tooltip?: string; lang: 'tr' | 'en' }> = ({
+  result,
+  tooltip,
+  lang,
+}) => {
+  if (result === '-') {
+    return (
+      <span
+        title={tooltip}
+        className="w-5 h-5 rounded text-[10px] font-mono font-bold inline-flex items-center justify-center border border-dashed border-zinc-300 dark:border-zinc-700/80 bg-zinc-100/60 dark:bg-zinc-900/50 text-zinc-400 dark:text-zinc-600 select-none"
+      >
+        –
+      </span>
+    );
+  }
+
+  const displayLetter =
+    lang === 'en' ? (result === 'G' ? 'W' : result === 'M' ? 'L' : 'D') : result;
+
   const colorCls =
-    normalized === 'G'
-      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/40'
-      : normalized === 'M'
-        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border-rose-500/40'
-        : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700';
+    result === 'G'
+      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/45'
+      : result === 'M'
+        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border-rose-500/45'
+        : 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/45';
+
   return (
     <span
-      className={`w-5 h-5 rounded text-[10px] font-mono font-bold inline-flex items-center justify-center border ${colorCls}`}
+      title={tooltip}
+      className={`w-5 h-5 rounded text-[10px] font-mono font-extrabold inline-flex items-center justify-center border shadow-2xs select-none ${colorCls}`}
     >
-      {normalized}
+      {displayLetter}
     </span>
   );
 };
+
+type EventFilterType = 'all' | 'goal' | 'yellow' | 'red' | 'sub';
 
 const MatchEventsCard: React.FC<{
   events: KtffMatchTimelineEvent[];
@@ -674,11 +820,110 @@ const MatchEventsCard: React.FC<{
   homeLogo?: string;
   awayLogo?: string;
 }> = ({ events, homeTeam, awayTeam, homeLogo, awayLogo }) => {
+  const { lang, t } = useLanguage();
+  const [filter, setFilter] = useState<EventFilterType>('all');
+
   const goalCount = events.filter((e) => e.type === 'goal').length;
-  const cardCount = events.filter(
-    (e) => e.type === 'yellow-card' || e.type === 'red-card' || e.type === 'yellow-red-card'
+  const yellowCount = events.filter((e) => e.type === 'yellow-card').length;
+  const redCount = events.filter(
+    (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
   ).length;
   const subCount = events.filter((e) => e.type === 'substitution').length;
+  const nonStatusCount = events.filter((e) => e.type !== 'status').length;
+
+  const filteredEvents = React.useMemo(() => {
+    const base =
+      filter === 'all'
+        ? events
+        : filter === 'goal'
+          ? events.filter((e) => e.type === 'goal')
+          : filter === 'yellow'
+            ? events.filter((e) => e.type === 'yellow-card')
+            : filter === 'red'
+              ? events.filter((e) => e.type === 'red-card' || e.type === 'yellow-red-card')
+              : events.filter((e) => e.type === 'substitution');
+
+    // Automatically insert a Half Time visual divider between 1st half (<=45+x) and 2nd half (>=46)
+    if (filter !== 'all') return base;
+    const hasExplicitHalfTime = base.some(
+      (ev) =>
+        ev.side === 'neutral' &&
+        (ev.minute === 'İY' ||
+          ev.minute === 'HT' ||
+          (ev.detail || '').toLowerCase().includes('devre') ||
+          (ev.detail || '').toLowerCase().includes('half'))
+    );
+    if (hasExplicitHalfTime) return base;
+
+    const firstHalfEvents: KtffMatchTimelineEvent[] = [];
+    const secondHalfEvents: KtffMatchTimelineEvent[] = [];
+    for (const ev of base) {
+      const mVal = extractNumericMinute(ev.minute);
+      if (mVal > 0 && mVal <= 4599) {
+        firstHalfEvents.push(ev);
+      } else {
+        secondHalfEvents.push(ev);
+      }
+    }
+
+    if (firstHalfEvents.length > 0 && secondHalfEvents.length > 0) {
+      return [
+        ...firstHalfEvents,
+        {
+          minute: t('halfTimeShort'),
+          side: 'neutral' as const,
+          type: 'status' as const,
+          detail: t('halfTime'),
+        },
+        ...secondHalfEvents,
+      ];
+    }
+
+    return base;
+  }, [events, filter, t]);
+
+  const filterButtons: Array<{
+    id: EventFilterType;
+    label: string;
+    count: number;
+    icon?: React.ReactNode;
+    activeCls: string;
+  }> = [
+    {
+      id: 'all',
+      label: t('filterAllEvents'),
+      count: nonStatusCount || events.length,
+      activeCls: 'bg-accent text-accent-fg border-accent',
+    },
+    {
+      id: 'goal',
+      label: t('filterGoals'),
+      count: goalCount,
+      icon: <SoccerBallIcon className="w-3 h-3" />,
+      activeCls: 'bg-emerald-600 text-white border-emerald-600',
+    },
+    {
+      id: 'yellow',
+      label: t('filterYellowCards'),
+      count: yellowCount,
+      icon: <span className="w-2 h-3 rounded-[1px] bg-yellow-400 border border-yellow-600/30 inline-block shrink-0" />,
+      activeCls: 'bg-yellow-400 text-zinc-950 border-yellow-500',
+    },
+    {
+      id: 'red',
+      label: t('filterRedCards'),
+      count: redCount,
+      icon: <span className="w-2 h-3 rounded-[1px] bg-red-500 inline-block shrink-0" />,
+      activeCls: 'bg-red-600 text-white border-red-600',
+    },
+    {
+      id: 'sub',
+      label: t('filterSubstitutions'),
+      count: subCount,
+      icon: <ArrowLeftRight className="w-3 h-3 shrink-0" />,
+      activeCls: 'bg-sky-600 text-white border-sky-600',
+    },
+  ];
 
   return (
     <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] overflow-hidden flex flex-col">
@@ -690,33 +935,73 @@ const MatchEventsCard: React.FC<{
           </div>
           <div className="min-w-0">
             <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-              Maç Akışı &amp; Olaylar
+              {t('matchFlowTitle')}
             </h3>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              Dakika bazlı goller, kartlar ve değişiklikler
+              {t('matchFlowSubtitle')}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {goalCount > 0 && (
-            <span className="px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-              ⚽ {goalCount}
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              <SoccerBallIcon className="w-3 h-3" />
+              <span>{goalCount}</span>
             </span>
           )}
-          {cardCount > 0 && (
-            <span className="px-2 py-1 rounded-md bg-accent/15 border border-accent/35 font-mono text-[10px] font-bold text-zinc-900 dark:text-accent">
-              Kart {cardCount}
+          {yellowCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-yellow-400/15 border border-yellow-500/40 font-mono text-[10px] font-bold text-yellow-800 dark:text-yellow-300 tabular-nums">
+              <span className="w-2 h-2.5 rounded-[1px] bg-yellow-400 inline-block" />
+              <span>{yellowCount}</span>
+            </span>
+          )}
+          {redCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-red-500/15 border border-red-500/40 font-mono text-[10px] font-bold text-red-700 dark:text-red-300 tabular-nums">
+              <span className="w-2 h-2.5 rounded-[1px] bg-red-500 inline-block" />
+              <span>{redCount}</span>
             </span>
           )}
           {subCount > 0 && (
-            <span className="px-2 py-1 rounded-md bg-sky-500/15 border border-sky-500/35 font-mono text-[10px] font-bold text-sky-700 dark:text-sky-300">
-              Değ. {subCount}
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/15 border border-sky-500/35 font-mono text-[10px] font-bold text-sky-700 dark:text-sky-300 tabular-nums">
+              <ArrowLeftRight className="w-2.5 h-2.5" />
+              <span>{subCount}</span>
             </span>
           )}
-          <span className="px-2 py-1 rounded-md bg-zinc-200/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 font-mono text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
-            {events.length} Olay
-          </span>
+        </div>
+      </div>
+
+      {/* Category Filter Strip */}
+      <div className="px-3.5 sm:px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#101014] overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 min-w-max">
+          {filterButtons.map((btn) => {
+            const isActive = filter === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setFilter(btn.id)}
+                className={`min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? btn.activeCls
+                    : 'bg-zinc-50 dark:bg-[#18181D] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                }`}
+              >
+                {btn.icon}
+                <span>{btn.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded font-mono text-[10px] tabular-nums ${
+                    isActive
+                      ? 'bg-black/15'
+                      : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  {btn.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -732,7 +1017,7 @@ const MatchEventsCard: React.FC<{
         </div>
 
         <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-1.5">
-          DK
+          {lang === 'en' ? 'MIN' : 'DK'}
         </span>
 
         <div className="flex items-center justify-start gap-2 min-w-0">
@@ -747,15 +1032,23 @@ const MatchEventsCard: React.FC<{
 
       {/* Timeline Event Cards */}
       <div className="p-3.5 sm:p-4 space-y-2">
-        {events.map((ev, idx) => (
-          <TimelineRow key={`${ev.minute}-${idx}`} event={ev} />
-        ))}
+        {filteredEvents.length === 0 ? (
+          <div className="py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            {t('noFilteredEvents')}
+          </div>
+        ) : (
+          filteredEvents.map((ev, idx) => (
+            <TimelineRow key={`${ev.minute}-${ev.type}-${idx}`} event={ev} />
+          ))
+        )}
       </div>
     </div>
   );
 };
 
 const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => {
+  const { lang, t } = useLanguage();
+
   if (event.side === 'neutral') {
     return (
       <div className="flex items-center gap-3 py-1.5 px-1">
@@ -774,53 +1067,75 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
 
   const cardStyle =
     event.type === 'goal'
-      ? 'border-emerald-500/35 bg-emerald-50/70 dark:bg-[#0A120E] hover:border-emerald-500/60'
+      ? 'border-emerald-500/35 bg-emerald-50/70 dark:bg-[#0A130E] hover:border-emerald-500/60'
       : event.type === 'red-card' || event.type === 'yellow-red-card'
-        ? 'border-rose-500/35 bg-rose-50/70 dark:bg-[#120A0D] hover:border-rose-500/60'
+        ? 'border-red-500/40 bg-red-50/70 dark:bg-[#140A0D] hover:border-red-500/65'
         : event.type === 'yellow-card'
-          ? 'border-accent/40 bg-amber-50/70 dark:bg-[#120F09] hover:border-accent/60'
+          ? 'border-yellow-500/45 bg-yellow-50/70 dark:bg-[#141208] hover:border-yellow-400/70'
           : event.type === 'substitution'
-            ? 'border-sky-500/25 bg-sky-50/70 dark:bg-[#0A0F13] hover:border-sky-500/50'
+            ? 'border-sky-500/30 bg-sky-50/70 dark:bg-[#0A0F14] hover:border-sky-500/55'
             : 'border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0A0A0D] hover:border-zinc-300 dark:hover:border-zinc-700';
 
   const minuteStyle =
     event.type === 'goal'
       ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/45'
       : event.type === 'red-card' || event.type === 'yellow-red-card'
-        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/45'
+        ? 'bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-300 border-red-500/45'
         : event.type === 'yellow-card'
-          ? 'bg-accent/20 text-zinc-900 dark:text-accent border-accent/45'
+          ? 'bg-yellow-400/20 text-yellow-800 dark:text-yellow-300 border-yellow-500/45'
           : event.type === 'substitution'
             ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35'
             : 'bg-zinc-200 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700/80';
 
+  const localizeEventDetail = (raw?: string): string | undefined => {
+    if (!raw) {
+      if (event.type === 'yellow-card') return t('yellowCardLabel');
+      if (event.type === 'red-card') return t('redCardLabel');
+      if (event.type === 'yellow-red-card') return t('secondYellowLabel');
+      if (event.type === 'goal') return t('goalLabel');
+      return undefined;
+    }
+    if (lang === 'tr') return raw;
+    const lower = raw.toLowerCase();
+    if (lower.includes('ikinci') || lower.includes('2. sarı') || lower.includes('çift')) {
+      return t('secondYellowLabel');
+    }
+    if (lower.includes('kırmızı')) return t('redCardLabel');
+    if (lower.includes('sarı')) return t('yellowCardLabel');
+    if (lower.includes('kendi kalesine')) return t('ownGoalLabel');
+    if (lower.includes('penaltı') || lower.includes('penalti')) return t('penaltyLabel');
+    if (lower === 'gol') return t('goalLabel');
+    if (lower.includes('değişikliği') || lower.includes('degisikligi')) return t('substitutionLabel');
+    return raw;
+  };
+
   const renderBadgeBox = () => {
     if (event.type === 'goal') {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-xs shrink-0">
-          ⚽
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/40 shrink-0">
+          <SoccerBallIcon className="w-4 h-4" />
         </span>
       );
     }
     if (event.type === 'yellow-card') {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-accent/15 border border-accent/40 shrink-0">
-          <span className="w-2.5 h-3.5 rounded-[2px] bg-accent inline-block" />
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-yellow-400/15 border border-yellow-500/45 shrink-0">
+          <span className="w-2.5 h-3.5 rounded-[2px] bg-yellow-400 border border-yellow-600/30 inline-block shadow-2xs" />
         </span>
       );
     }
     if (event.type === 'red-card') {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/40 shrink-0">
-          <span className="w-2.5 h-3.5 rounded-[2px] bg-rose-500 inline-block" />
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-red-500/15 border border-red-500/45 shrink-0">
+          <span className="w-2.5 h-3.5 rounded-[2px] bg-red-500 inline-block shadow-2xs" />
         </span>
       );
     }
     if (event.type === 'yellow-red-card') {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/40 gap-0.5 shrink-0">
-          <span className="w-2 h-3 rounded-[1px] bg-accent" />
-          <span className="w-2 h-3 rounded-[1px] bg-rose-500" />
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-red-500/15 border border-red-500/45 gap-0.5 shrink-0">
+          <span className="w-2 h-3 rounded-[1px] bg-yellow-400 border border-yellow-600/30" />
+          <span className="w-2 h-3 rounded-[1px] bg-red-500" />
         </span>
       );
     }
@@ -841,31 +1156,42 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
   const renderBody = (align: 'left' | 'right') => {
     const isRightText = align === 'left';
     if (event.type === 'substitution') {
+      const subIn = event.playerIn || event.player;
+      const subOut = event.playerOut;
       return (
-        <div className={`min-w-0 ${isRightText ? 'text-right' : 'text-left'}`}>
-          {event.playerIn && (
+        <div className={`min-w-0 space-y-0.5 ${isRightText ? 'text-right' : 'text-left'}`}>
+          {subIn && (
             <p
               className={`text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 leading-snug ${
                 isRightText ? 'justify-end' : 'justify-start'
               }`}
             >
               <ArrowUpRight className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="truncate">{event.playerIn}</span>
+              <span className="truncate">{subIn}</span>
             </p>
           )}
-          {event.playerOut && (
+          {subOut && (
             <p
               className={`text-[11px] text-zinc-600 dark:text-zinc-400 flex items-center gap-1 leading-snug ${
                 isRightText ? 'justify-end' : 'justify-start'
               }`}
             >
-              <ArrowDownLeft className="w-3 h-3 shrink-0 text-rose-600 dark:text-rose-400" />
-              <span className="truncate">{event.playerOut}</span>
+              <ArrowDownLeft className="w-3 h-3 shrink-0 text-red-500 dark:text-red-400" />
+              <span className="truncate">{subOut}</span>
+            </p>
+          )}
+          {!subIn && !subOut && event.detail && (
+            <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-snug">
+              {localizeEventDetail(event.detail)}
             </p>
           )}
         </div>
       );
     }
+
+    const localizedDetail = localizeEventDetail(event.detail);
+    const isPenalty = (event.detail || '').toLowerCase().includes('penalt');
+    const isOwnGoal = (event.detail || '').toLowerCase().includes('kendi');
 
     return (
       <div className={`min-w-0 ${isRightText ? 'text-right' : 'text-left'}`}>
@@ -875,16 +1201,28 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
           }`}
         >
           <span className="text-xs font-semibold text-zinc-950 dark:text-white leading-snug break-words">
-            {event.player || event.detail}
+            {event.player || localizedDetail}
           </span>
+          {event.type === 'goal' && isPenalty && (
+            <span className="px-1 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+              P
+            </span>
+          )}
+          {event.type === 'goal' && isOwnGoal && (
+            <span className="px-1 py-0.2 rounded bg-red-500/15 border border-red-500/35 font-mono text-[9.5px] font-bold text-red-700 dark:text-red-300 shrink-0">
+              {lang === 'en' ? 'OG' : 'KK'}
+            </span>
+          )}
           {event.scoreSnapshot && (
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
               {event.scoreSnapshot}
             </span>
           )}
         </div>
-        {event.detail && event.player && (
-          <p className="mt-0.5 text-[10px] text-zinc-600 dark:text-zinc-400 leading-snug">{event.detail}</p>
+        {localizedDetail && event.player && (
+          <p className="mt-0.5 text-[10px] text-zinc-600 dark:text-zinc-400 leading-snug">
+            {localizedDetail}
+          </p>
         )}
       </div>
     );
@@ -906,7 +1244,7 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
 
       {/* Minute Box (mirrors jersey number box) */}
       <span
-        className={`min-w-[2.4rem] h-7 px-1.5 rounded-lg font-mono text-xs font-bold flex items-center justify-center tabular-nums border shrink-0 ${minuteStyle}`}
+        className={`min-w-[2.5rem] h-7 px-1.5 rounded-lg font-mono text-xs font-bold flex items-center justify-center tabular-nums border shrink-0 ${minuteStyle}`}
       >
         {event.minute || '·'}
       </span>
@@ -1070,7 +1408,7 @@ const PlayerEventPills: React.FC<{ badges: string[] }> = ({ badges }) => {
               title={b}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300"
             >
-              <span aria-hidden="true">⚽</span>
+              <SoccerBallIcon className="w-3 h-3" />
               <span>{mins}</span>
             </span>
           );

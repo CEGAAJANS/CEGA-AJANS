@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v23';
+const CACHE_NAME = 'cegaajans-pwa-v24';
 const CORE_ASSETS = [
   '/manifest.json',
   '/alaykoy-logo.jpg',

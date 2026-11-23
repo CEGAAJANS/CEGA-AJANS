@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -8,6 +8,8 @@ import {
   RotateCcw,
   Settings,
   Sun,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -15,7 +17,16 @@ import {
   DEFAULT_ACCENT_COLOR,
   type ThemeMode,
 } from '../utils/themeSettings';
+import {
+  loadMatchSoundPack,
+  MATCH_SOUND_PACKS,
+  playMatchAlertSound,
+  saveMatchSoundPack,
+  type MatchAlertSoundKind,
+  type MatchSoundPackId,
+} from '../utils/matchReminders';
 import { useLanguage } from '../lib/i18n';
+import { SoccerBallIcon } from './SoccerBallIcon';
 
 interface ThemeSettingsModalProps {
   open: boolean;
@@ -43,6 +54,19 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   onClose,
 }) => {
   const { lang, setLang, t } = useLanguage();
+  const [soundPack, setSoundPack] = useState<MatchSoundPackId>(() => loadMatchSoundPack());
+
+  const handleSelectSoundPack = (nextPack: MatchSoundPackId) => {
+    setSoundPack(nextPack);
+    saveMatchSoundPack(nextPack);
+    if (nextPack !== 'muted') {
+      playMatchAlertSound('goal', nextPack);
+    }
+  };
+
+  const handlePreviewSound = (kind: MatchAlertSoundKind) => {
+    playMatchAlertSound(kind, soundPack === 'muted' ? 'cega-stadium' : soundPack);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -324,6 +348,89 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
               </button>
             </div>
           )}
+
+          {/* 4. Custom Football Match Sound Pack Selector & Live Preview */}
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {soundPack === 'muted' ? (
+                  <VolumeX className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-accent shrink-0" />
+                )}
+                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
+                  {lang === 'en' ? 'Football Sound Pack' : 'Futbol Bildirim Ses Paketi'}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+                {lang === 'en' ? 'Exclusive Audio' : 'Özel Ses'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1.5">
+              {MATCH_SOUND_PACKS.map((opt) => {
+                const active = soundPack === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectSoundPack(opt.id)}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-accent bg-accent/10 dark:bg-accent/15'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#15151A] hover:border-zinc-300 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p
+                        className={`text-xs font-bold truncate ${
+                          active ? 'text-zinc-950 dark:text-white' : 'text-zinc-800 dark:text-zinc-200'
+                        }`}
+                      >
+                        {lang === 'en' ? opt.nameEn : opt.nameTr}
+                      </p>
+                      <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                        {lang === 'en' ? opt.descEn : opt.descTr}
+                      </p>
+                    </div>
+                    {active && (
+                      <span className="w-5 h-5 rounded-full bg-accent text-accent-fg flex items-center justify-center shrink-0">
+                        <Check className="w-3 h-3" strokeWidth={3} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {soundPack !== 'muted' && (
+              <div className="pt-1">
+                <p className="text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  {lang === 'en' ? 'Tap to preview sounds:' : 'Sesleri dinlemek için dokunun:'}
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { kind: 'kickoff', labelTr: '🔴 Başla', labelEn: '🔴 Live' },
+                      { kind: 'goal', labelTr: 'Gol', labelEn: 'Goal' },
+                      { kind: 'halftime', labelTr: '⏸️ İY', labelEn: '⏸️ HT' },
+                      { kind: 'fulltime', labelTr: '🏁 MS', labelEn: '🏁 FT' },
+                    ] as const
+                  ).map((btn) => (
+                    <button
+                      key={btn.kind}
+                      type="button"
+                      onClick={() => handlePreviewSound(btn.kind)}
+                      className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#15151A] hover:border-accent hover:text-accent text-[11px] font-bold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer active:scale-95 whitespace-nowrap"
+                    >
+                      {btn.kind === 'goal' && <SoccerBallIcon className="w-3.5 h-3.5" />}
+                      <span>{lang === 'en' ? btn.labelEn : btn.labelTr}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer */}

@@ -56,6 +56,7 @@ import {
   type NewPhotoInsertRow,
 } from '../data/supabaseCms';
 import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
+import { getCyprusDateKey } from '../data/supabaseMatches';
 import { formatFileSize, processMatchPhotoForR2, processNewsCoverForR2 } from '../utils/watermark';
 import { TeamLogo } from './TeamLogo';
 
@@ -84,10 +85,7 @@ function extractIsoDateFromMatch(match: KtffMatchItem): string {
   if (match.kickoffIso) {
     const dt = new Date(match.kickoffIso);
     if (!Number.isNaN(dt.getTime())) {
-      const y = dt.getFullYear();
-      const m = String(dt.getMonth() + 1).padStart(2, '0');
-      const d = String(dt.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+      return getCyprusDateKey(dt);
     }
   }
   const dateLabel = (match.dateLabel || '').trim();
@@ -95,11 +93,11 @@ function extractIsoDateFromMatch(match: KtffMatchItem): string {
   if (dotMatch) {
     return `${dotMatch[3]}-${dotMatch[2].padStart(2, '0')}-${dotMatch[1].padStart(2, '0')}`;
   }
-  return new Date().toISOString().slice(0, 10);
+  return getCyprusDateKey(new Date());
 }
 
 function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getCyprusDateKey(new Date());
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({

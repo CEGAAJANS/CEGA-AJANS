@@ -1,10 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Calendar, RefreshCw, Trophy } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Award,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Trophy,
+} from 'lucide-react';
 import type {
   KtffLeagueOption,
   KtffLivePayload,
   KtffMatchItem,
   KtffStandingRow,
+  KtffTopScorerRow,
 } from '../types';
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import {
@@ -12,12 +22,16 @@ import {
   getMatchSortTimestamp,
 } from '../data/supabaseMatches';
 import { TeamLogo } from './TeamLogo';
+import { SoccerBallIcon } from './SoccerBallIcon';
 import { useLanguage } from '../lib/i18n';
 
 interface KtffCenterPageProps {
   initialLeagueSlug?: string;
   liveData: KtffLivePayload | null;
   supabaseMatches?: KtffMatchItem[];
+  supabaseLeagues?: KtffLeagueOption[];
+  supabaseStandings?: Record<string, KtffStandingRow[]>;
+  supabaseTopScorers?: Record<string, KtffTopScorerRow[]>;
   loading?: boolean;
   error?: string;
   onRefreshLive: () => void;
@@ -29,6 +43,9 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   initialLeagueSlug,
   liveData,
   supabaseMatches = [],
+  supabaseLeagues = [],
+  supabaseStandings = {},
+  supabaseTopScorers = {},
   loading = false,
   error = '',
   onRefreshLive,
@@ -41,21 +58,47 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     for (const lg of KTFF_LEAGUES) {
       map.set(lg.slug, lg);
     }
+    for (const lg of supabaseLeagues) {
+      if (!lg.slug) continue;
+      if (!map.has(lg.slug)) {
+        map.set(lg.slug, lg);
+      } else {
+        // Keep official updated league name if provided by Supabase
+        const existing = map.get(lg.slug)!;
+        map.set(lg.slug, {
+          slug: lg.slug,
+          name: lg.name || existing.name,
+          shortName: lg.shortName || existing.shortName,
+        });
+      }
+    }
     for (const m of supabaseMatches) {
       if (m.leagueSlug && !map.has(m.leagueSlug)) {
         const name = m.leagueName || m.leagueSlug;
         map.set(m.leagueSlug, { slug: m.leagueSlug, name, shortName: name });
       }
     }
+    for (const [slug, rows] of Object.entries(supabaseStandings)) {
+      if (slug && rows.length > 0 && !map.has(slug)) {
+        map.set(slug, { slug, name: slug, shortName: slug });
+      }
+    }
+    for (const [slug, rows] of Object.entries(supabaseTopScorers)) {
+      if (slug && rows.length > 0 && !map.has(slug)) {
+        const name = rows[0]?.leagueName || slug;
+        map.set(slug, { slug, name, shortName: name });
+      }
+    }
     return Array.from(map.values());
-  }, [supabaseMatches]);
+  }, [supabaseLeagues, supabaseMatches, supabaseStandings, supabaseTopScorers]);
 
   const [selectedSlug, setSelectedSlug] = useState<string>(
     initialLeagueSlug || 'aksa-super-lig-163'
   );
   // null means "Tüm Maçlar" (no week/date restriction)
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
-  const [mobileTab, setMobileTab] = useState<'standings' | 'fixtures'>('standings');
+  const [mobileTab, setMobileTab] = useState<'standings' | 'fixtures' | 'scorers'>('standings');
+  const [desktopLeftTab, setDesktopLeftTab] = useState<'standings' | 'scorers'>('standings');
 
   useEffect(() => {
     if (initialLeagueSlug) {
@@ -78,9 +121,9 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   const selectedLeague = useMemo(
     () =>
       isAllLeagues
-        ? { slug: 'all', name: 'Tüm Ligler', shortName: 'Tümü' }
+        ? { slug: 'all', name: t('allLeagues'), shortName: t('all') }
         : leagues.find((lg) => lg.slug === selectedSlug) || leagues[0],
-    [isAllLeagues, leagues, selectedSlug]
+    [isAllLeagues, leagues, selectedSlug, t]
   );
 
   // All matches for the selected league (or all leagues) sorted chronologically by date/time
@@ -98,26 +141,63 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     });
   }, [supabaseMatches, selectedSlug, isAllLeagues]);
 
+  const officialLeagueStandings = useMemo(
+    () => (!isAllLeagues ? supabaseStandings[selectedSlug] || [] : []),
+    [isAllLeagues, supabaseStandings, selectedSlug]
+  );
+
+  const isUsingOfficialStandings = officialLeagueStandings.length > 0;
+
   const standings = useMemo(
-    () => (isAllLeagues ? [] : computeStandingsFromMatches(leagueSupabaseMatches)),
-    [leagueSupabaseMatches, isAllLeagues]
+    () =>
+      isAllLeagues
+        ? []
+        : isUsingOfficialStandings
+          ? officialLeagueStandings
+          : computeStandingsFromMatches(leagueSupabaseMatches),
+    [leagueSupabaseMatches, isAllLeagues, isUsingOfficialStandings, officialLeagueStandings]
   );
 
   const standingsByLeague = useMemo<
-    Array<{ league: KtffLeagueOption; rows: KtffStandingRow[] }>
+    Array<{ league: KtffLeagueOption; rows: KtffStandingRow[]; isOfficial: boolean }>
   >(() => {
     if (!isAllLeagues) return [];
-    const groups: Array<{ league: KtffLeagueOption; rows: KtffStandingRow[] }> = [];
+    const groups: Array<{ league: KtffLeagueOption; rows: KtffStandingRow[]; isOfficial: boolean }> =
+      [];
     for (const lg of leagues) {
+      const official = supabaseStandings[lg.slug];
+      if (official && official.length > 0) {
+        groups.push({ league: lg, rows: official, isOfficial: true });
+        continue;
+      }
       const lgMatches = supabaseMatches.filter((m) => m.leagueSlug === lg.slug);
       if (lgMatches.length === 0) continue;
       const rows = computeStandingsFromMatches(lgMatches);
       if (rows.length > 0) {
-        groups.push({ league: lg, rows });
+        groups.push({ league: lg, rows, isOfficial: false });
       }
     }
     return groups;
-  }, [isAllLeagues, leagues, supabaseMatches]);
+  }, [isAllLeagues, leagues, supabaseMatches, supabaseStandings]);
+
+  const selectedLeagueScorers = useMemo<KtffTopScorerRow[]>(
+    () => (!isAllLeagues ? supabaseTopScorers[selectedSlug] || [] : []),
+    [isAllLeagues, supabaseTopScorers, selectedSlug]
+  );
+
+  const scorersByLeague = useMemo<
+    Array<{ league: KtffLeagueOption; rows: KtffTopScorerRow[] }>
+  >(() => {
+    if (!isAllLeagues) return [];
+    const groups: Array<{ league: KtffLeagueOption; rows: KtffTopScorerRow[] }> = [];
+    for (const lg of leagues) {
+      const rows = supabaseTopScorers[lg.slug];
+      if (rows && rows.length > 0) {
+        groups.push({ league: lg, rows: rows.slice(0, 8) });
+      }
+    }
+    return groups;
+  }, [isAllLeagues, leagues, supabaseTopScorers]);
 
   const availableWeeks = useMemo(() => {
     const supabaseWeeks = Array.from(
@@ -131,7 +211,13 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     return supabaseWeeks;
   }, [leagueSupabaseMatches]);
 
-  // Never auto-restrict to a single week: when selectedWeek is null, show ALL matches
+  // Display weeks newest-first in the switcher so upcoming & recent played weeks are immediately reachable
+  const availableWeeksDesc = useMemo(
+    () => [...availableWeeks].reverse(),
+    [availableWeeks]
+  );
+
+  // Never auto-restrict to a single week: when selectedWeek is null, show ALL matches (newest days first)
   const activeFixtures = useMemo(() => {
     if (selectedWeek !== null && availableWeeks.includes(selectedWeek)) {
       return leagueSupabaseMatches.filter((m) => m.week === selectedWeek);
@@ -140,19 +226,72 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   }, [leagueSupabaseMatches, selectedWeek, availableWeeks]);
 
   const fixturesByDay = useMemo(() => {
-    const groups: Array<{ dateLabel: string; matches: KtffMatchItem[] }> = [];
-    const map = new Map<string, KtffMatchItem[]>();
+    const groups: Array<{
+      dateLabel: string;
+      week?: number;
+      sortTs: number;
+      matches: KtffMatchItem[];
+    }> = [];
+    const map = new Map<
+      string,
+      { dateLabel: string; week?: number; sortTs: number; matches: KtffMatchItem[] }
+    >();
     for (const match of activeFixtures) {
-      const key = match.dateLabel || 'Maç Programı';
-      if (!map.has(key)) {
-        const arr: KtffMatchItem[] = [];
-        map.set(key, arr);
-        groups.push({ dateLabel: key, matches: arr });
+      const dateKey = match.dateLabel || 'Maç Programı';
+      const groupKey = match.week ? `${match.week}__${dateKey}` : dateKey;
+      const ts = getMatchSortTimestamp(match);
+      if (!map.has(groupKey)) {
+        const group = {
+          dateLabel: dateKey,
+          week: match.week,
+          sortTs: ts,
+          matches: [] as KtffMatchItem[],
+        };
+        map.set(groupKey, group);
+        groups.push(group);
       }
-      map.get(key)!.push(match);
+      const g = map.get(groupKey)!;
+      if (ts > g.sortTs) g.sortTs = ts;
+      g.matches.push(match);
+    }
+    if (selectedWeek === null) {
+      // When showing all weeks, surface upcoming & latest played weeks at the top, followed by earlier played weeks
+      groups.sort((a, b) => {
+        const weekDiff = (b.week ?? 0) - (a.week ?? 0);
+        if (weekDiff !== 0) return weekDiff;
+        return b.sortTs - a.sortTs;
+      });
     }
     return groups;
-  }, [activeFixtures]);
+  }, [activeFixtures, selectedWeek]);
+
+  const activeWeekIdx =
+    selectedWeek !== null ? availableWeeks.indexOf(selectedWeek) : -1;
+  const canGoPrevWeek =
+    availableWeeks.length > 1 &&
+    (selectedWeek === null ? true : activeWeekIdx > 0);
+  const canGoNextWeek =
+    availableWeeks.length > 1 &&
+    selectedWeek !== null &&
+    activeWeekIdx < availableWeeks.length - 1;
+
+  const handleStepPrevWeek = () => {
+    if (availableWeeks.length === 0) return;
+    if (selectedWeek === null) {
+      // Jump to most recent previous played week
+      const idx = Math.max(0, availableWeeks.length - 2);
+      setSelectedWeek(availableWeeks[idx]);
+    } else if (activeWeekIdx > 0) {
+      setSelectedWeek(availableWeeks[activeWeekIdx - 1]);
+    }
+  };
+
+  const handleStepNextWeek = () => {
+    if (availableWeeks.length === 0 || selectedWeek === null) return;
+    if (activeWeekIdx < availableWeeks.length - 1) {
+      setSelectedWeek(availableWeeks[activeWeekIdx + 1]);
+    }
+  };
 
   const liveMatches = liveData?.liveMatches || [];
 
@@ -241,6 +380,76 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     </div>
   );
 
+  const renderTopScorersTable = (rows: KtffTopScorerRow[]) => (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left border-collapse">
+        <thead>
+          <tr className="border-b border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <th className="py-3 px-3 sm:px-4 font-semibold w-10">#</th>
+            <th className="py-3 px-2 sm:px-3 font-semibold">{t('colPlayer')}</th>
+            <th className="py-3 px-2 sm:px-3 font-semibold">{t('colClub')}</th>
+            <th className="py-3 px-3 sm:px-4 font-semibold text-right text-zinc-900 dark:text-accent">
+              {t('colGoals')}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/70 text-xs sm:text-sm">
+          {rows.map((row) => {
+            const rankBadgeCls =
+              row.rank === 1
+                ? 'bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
+                : row.rank === 2
+                  ? 'bg-zinc-300/40 dark:bg-zinc-700/60 text-zinc-800 dark:text-zinc-200 border border-zinc-400/40'
+                  : row.rank === 3
+                    ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/40'
+                    : 'text-zinc-600 dark:text-zinc-400';
+
+            return (
+              <tr
+                key={row.id}
+                className="hover:bg-zinc-100/70 dark:hover:bg-zinc-900/50 transition-colors"
+              >
+                <td className="py-3 px-3 sm:px-4 font-mono font-bold tabular-nums">
+                  <span
+                    className={`inline-flex items-center justify-center w-6 h-6 rounded text-xs ${rankBadgeCls}`}
+                  >
+                    {row.rank}
+                  </span>
+                </td>
+                <td className="py-3 px-2 sm:px-3 font-semibold text-zinc-950 dark:text-white">
+                  <span className="block truncate max-w-[150px] sm:max-w-[230px]">
+                    {row.playerName}
+                  </span>
+                </td>
+                <td className="py-3 px-2 sm:px-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TeamLogo
+                      src={row.teamLogo}
+                      alt={row.teamName}
+                      imgClassName="w-5 h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                      shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0"
+                    />
+                    <span className="text-xs text-zinc-700 dark:text-zinc-300 truncate max-w-[120px] sm:max-w-[190px]">
+                      {row.teamName || '—'}
+                    </span>
+                  </div>
+                </td>
+                <td className="py-3 px-3 sm:px-4 text-right font-mono font-extrabold tabular-nums">
+                  <span className="text-zinc-950 dark:text-accent">{row.goals}</span>
+                  {typeof row.penalties === 'number' && row.penalties > 0 && (
+                    <span className="ml-1 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                      ({row.penalties} {t('colPenalties')})
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       {/* Header */}
@@ -282,7 +491,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer shadow-xs dark:shadow-none"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Verileri Güncelle</span>
+            <span>{t('updateData')}</span>
           </button>
         </div>
       </div>
@@ -292,7 +501,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <div className="mt-6 rounded-2xl border border-rose-500/35 bg-white dark:bg-[#121214] p-5 shadow-xs dark:shadow-none">
           <p className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2 mb-3">
             <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-            <span>Şu An Canlı Oynanan Maçlar</span>
+            <span>{t('liveMatchesNow')}</span>
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {liveMatches.map((m) => (
@@ -355,7 +564,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
-            <span>Tümü</span>
+            <span>{t('all')}</span>
             {supabaseMatches.length > 0 && (
               <span
                 className={`px-1.5 py-0.2 rounded font-mono text-[10px] font-bold ${
@@ -404,12 +613,12 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         </div>
       </div>
 
-      {/* Mobile View Switcher */}
-      <div className="mt-5 grid grid-cols-2 gap-2 lg:hidden">
+      {/* Mobile 3-Tab View Switcher */}
+      <div className="mt-5 grid grid-cols-3 gap-1.5 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileTab('standings')}
-          className={`py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+          className={`min-h-[44px] px-2 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
             mobileTab === 'standings'
               ? 'bg-accent text-accent-fg border-accent'
               : 'bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
@@ -420,13 +629,24 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <button
           type="button"
           onClick={() => setMobileTab('fixtures')}
-          className={`py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+          className={`min-h-[44px] px-2 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
             mobileTab === 'fixtures'
               ? 'bg-accent text-accent-fg border-accent'
               : 'bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
           }`}
         >
           {t('fixturesAndResults')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('scorers')}
+          className={`min-h-[44px] px-2 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+            mobileTab === 'scorers'
+              ? 'bg-accent text-accent-fg border-accent'
+              : 'bg-white dark:bg-[#121214] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+          }`}
+        >
+          {t('topScorers')}
         </button>
       </div>
 
@@ -443,21 +663,113 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left: Standings Table */}
+          {/* Left: Standings OR Top Scorers Table */}
           <div
-            className={`lg:col-span-7 space-y-6 ${
-              mobileTab === 'standings' ? 'block' : 'hidden lg:block'
+            className={`lg:col-span-7 space-y-5 ${
+              mobileTab === 'standings' || mobileTab === 'scorers' ? 'block' : 'hidden lg:block'
             }`}
           >
-            {isAllLeagues ? (
-              standingsByLeague.length === 0 ? (
-                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
-                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
-                    <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                      {t('allLeaguesStandings')}
-                    </h2>
+            {/* Desktop Left Panel Switcher: Puan Durumu | Gol Kralları */}
+            <div className="hidden lg:inline-flex items-center gap-1 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]">
+              <button
+                type="button"
+                onClick={() => setDesktopLeftTab('standings')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  desktopLeftTab === 'standings'
+                    ? 'bg-accent text-accent-fg'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>{t('standings')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopLeftTab('scorers')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  desktopLeftTab === 'scorers'
+                    ? 'bg-accent text-accent-fg'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>{t('topScorers')}</span>
+              </button>
+            </div>
+
+            {/* Standings View */}
+            <div
+              className={`space-y-6 ${
+                mobileTab === 'standings' ? 'block' : 'hidden'
+              } ${desktopLeftTab === 'standings' ? 'lg:block' : 'lg:hidden'}`}
+            >
+              {isAllLeagues ? (
+                standingsByLeague.length === 0 ? (
+                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
+                    <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
+                      <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                        {t('allLeaguesStandings')}
+                      </h2>
+                    </div>
+                    {loading ? (
+                      <div className="p-6 space-y-3">
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <div
+                            key={n}
+                            className="h-9 rounded bg-zinc-200 dark:bg-zinc-900 animate-pulse"
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                        {t('noMatchesListed')}
+                      </div>
+                    )}
                   </div>
-                  {loading ? (
+                ) : (
+                  standingsByLeague.map(({ league, rows, isOfficial }) => (
+                    <div
+                      key={league.slug}
+                      className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none"
+                    >
+                      <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                            {league.name} · {t('standings')}
+                          </h2>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {isOfficial ? t('officialStandings') : t('computedStandings')}
+                          </p>
+                        </div>
+                        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                          {rows.length} {t('teams')}
+                        </span>
+                      </div>
+                      {renderStandingsTable(rows)}
+                    </div>
+                  ))
+                )
+              ) : (
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
+                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                        {selectedLeague?.name || t('leagues')} · {t('standings')}
+                      </h2>
+                      {standings.length > 0 && (
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {isUsingOfficialStandings
+                            ? t('officialStandings')
+                            : t('computedStandings')}
+                        </p>
+                      )}
+                    </div>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {standings.length} {t('teams')}
+                    </span>
+                  </div>
+
+                  {loading && standings.length === 0 ? (
                     <div className="p-6 space-y-3">
                       {[1, 2, 3, 4, 5, 6].map((n) => (
                         <div
@@ -466,59 +778,93 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                         />
                       ))}
                     </div>
-                  ) : (
+                  ) : standings.length === 0 ? (
                     <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                      {t('noMatchesListed')}
+                      Bu ligde henüz oynanmış veya kayıtlı karşılaşma bulunmuyor.
                     </div>
+                  ) : (
+                    renderStandingsTable(standings)
                   )}
                 </div>
-              ) : (
-                standingsByLeague.map(({ league, rows }) => (
-                  <div
-                    key={league.slug}
-                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none"
-                  >
-                    <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                        {league.name} · {t('standings')}
-                      </h2>
-                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                        {rows.length} {t('teams')}
-                      </span>
-                    </div>
-                    {renderStandingsTable(rows)}
-                  </div>
-                ))
-              )
-            ) : (
-              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
-                <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                    {selectedLeague?.name || t('leagues')} · {t('standings')}
-                  </h2>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {standings.length} {t('teams')}
-                  </span>
-                </div>
+              )}
+            </div>
 
-                {loading && standings.length === 0 ? (
-                  <div className="p-6 space-y-3">
-                    {[1, 2, 3, 4, 5, 6].map((n) => (
-                      <div
-                        key={n}
-                        className="h-9 rounded bg-zinc-200 dark:bg-zinc-900 animate-pulse"
-                      />
-                    ))}
-                  </div>
-                ) : standings.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                    Bu ligde henüz oynanmış veya kayıtlı karşılaşma bulunmuyor.
+            {/* Top Scorers ("Gol Kralları") View */}
+            <div
+              className={`space-y-6 ${
+                mobileTab === 'scorers' ? 'block' : 'hidden'
+              } ${desktopLeftTab === 'scorers' ? 'lg:block' : 'lg:hidden'}`}
+            >
+              {isAllLeagues ? (
+                scorersByLeague.length === 0 ? (
+                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
+                    <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2">
+                      <Award className="w-4 h-4 text-accent" />
+                      <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                        {t('allLeagues')} · {t('topScorers')}
+                      </h2>
+                    </div>
+                    <div className="p-8 text-center">
+                      <Award className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
+                      <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                        {t('noTopScorersYet')}
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        {t('noTopScorersHint')}
+                      </p>
+                    </div>
                   </div>
                 ) : (
-                  renderStandingsTable(standings)
-                )}
-              </div>
-            )}
+                  scorersByLeague.map(({ league, rows }) => (
+                    <div
+                      key={`scorers-${league.slug}`}
+                      className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none"
+                    >
+                      <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2">
+                          <Award className="w-4 h-4 text-accent shrink-0" />
+                          <span>
+                            {league.name} · {t('topScorers')}
+                          </span>
+                        </h2>
+                        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                          {rows.length} {t('scorerCountLabel')}
+                        </span>
+                      </div>
+                      {renderTopScorersTable(rows)}
+                    </div>
+                  ))
+                )
+              ) : (
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden shadow-xs dark:shadow-none">
+                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2">
+                      <Award className="w-4 h-4 text-accent shrink-0" />
+                      <span>
+                        {selectedLeague?.name || t('leagues')} · {t('topScorers')}
+                      </span>
+                    </h2>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {selectedLeagueScorers.length} {t('scorerCountLabel')}
+                    </span>
+                  </div>
+
+                  {selectedLeagueScorers.length === 0 ? (
+                    <div className="p-8 text-center">
+                      <Award className="w-7 h-7 text-zinc-400 dark:text-zinc-500 mx-auto mb-2.5" />
+                      <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                        {t('noTopScorersYet')}
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        {t('noTopScorersHint')}
+                      </p>
+                    </div>
+                  ) : (
+                    renderTopScorersTable(selectedLeagueScorers)
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right: All League Matches & Results (Chronological, No Week Restriction) */}
@@ -543,34 +889,61 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   </span>
                 </div>
 
-                {/* Optional Week Switcher — defaults to Tümü (no restriction) */}
+                {/* Week Switcher — browse all previous played weeks + current & upcoming week */}
                 {availableWeeks.length > 1 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedWeek(null)}
-                      className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        selectedWeek === null
-                          ? 'bg-accent text-accent-fg'
-                          : 'bg-zinc-100 dark:bg-[#0A0A0C] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                      }`}
-                    >
-                      Tümü
-                    </button>
-                    {availableWeeks.map((wk) => (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <button
-                        key={wk}
                         type="button"
-                        onClick={() => setSelectedWeek(wk)}
+                        disabled={!canGoPrevWeek}
+                        onClick={handleStepPrevWeek}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-zinc-100 dark:bg-[#0A0A0C] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-accent/60 hover:text-zinc-950 dark:hover:text-white disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Önceki Hafta</span>
+                      </button>
+                      <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                        {selectedWeek !== null
+                          ? `${selectedWeek}. Hafta`
+                          : `${availableWeeks[0]}–${availableWeeks[availableWeeks.length - 1]}. Haftalar`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canGoNextWeek}
+                        onClick={handleStepNextWeek}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-zinc-100 dark:bg-[#0A0A0C] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-accent/60 hover:text-zinc-950 dark:hover:text-white disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <span>Sonraki Hafta</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedWeek(null)}
                         className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          selectedWeek === wk
+                          selectedWeek === null
                             ? 'bg-accent text-accent-fg'
                             : 'bg-zinc-100 dark:bg-[#0A0A0C] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
-                        {wk}.H
+                        Tümü
                       </button>
-                    ))}
+                      {availableWeeksDesc.map((wk) => (
+                        <button
+                          key={wk}
+                          type="button"
+                          onClick={() => setSelectedWeek(wk)}
+                          className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            selectedWeek === wk
+                              ? 'bg-accent text-accent-fg'
+                              : 'bg-zinc-100 dark:bg-[#0A0A0C] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                          }`}
+                        >
+                          {wk}.H
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -591,9 +964,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               ) : (
                 <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
                   {fixturesByDay.map((group) => (
-                    <div key={group.dateLabel}>
-                      <div className="px-5 py-2.5 bg-zinc-100 dark:bg-[#0A0A0C] text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-                        {group.dateLabel}
+                    <div key={group.week ? `${group.week}-${group.dateLabel}` : group.dateLabel}>
+                      <div className="px-5 py-2.5 bg-zinc-100 dark:bg-[#0A0A0C] flex items-center justify-between gap-2 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        <span>{group.dateLabel}</span>
+                        {group.week !== undefined && (
+                          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0">
+                            {group.week}. Hafta
+                          </span>
+                        )}
                       </div>
                       <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800/70">
                         {group.matches.map((m) => {
@@ -695,19 +1073,19 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                 <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-mono font-bold pt-0.5">
                                   {goalsCount > 0 && (
                                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
-                                      <span>⚽</span>
+                                      <SoccerBallIcon className="w-3 h-3" />
                                       <span>{goalsCount}</span>
                                     </span>
                                   )}
                                   {yellowsCount > 0 && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300">
-                                      <span className="w-2 h-2.5 rounded-[1px] bg-amber-400 inline-block" />
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-400/15 border border-yellow-500/40 text-yellow-800 dark:text-yellow-300">
+                                      <span className="w-2 h-2.5 rounded-[1px] bg-yellow-400 inline-block" />
                                       <span>{yellowsCount}</span>
                                     </span>
                                   )}
                                   {redsCount > 0 && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300">
-                                      <span className="w-2 h-2.5 rounded-[1px] bg-rose-500 inline-block" />
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300">
+                                      <span className="w-2 h-2.5 rounded-[1px] bg-red-500 inline-block" />
                                       <span>{redsCount}</span>
                                     </span>
                                   )}

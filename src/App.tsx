@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, BellRing, ShieldAlert, Volume2, X } from 'lucide-react';
+import { ArrowUp, ShieldAlert } from 'lucide-react';
 import { AdBanner } from './components/AdBanner';
 import { AdminPanel } from './components/AdminPanel';
 import { AlbumDetailView } from './components/AlbumDetailView';
@@ -15,6 +15,7 @@ import { KtffCenterPage } from './components/KtffCenterPage';
 import { KtffMatchDetailModal } from './components/KtffMatchDetailModal';
 import { LightboxModal } from './components/LightboxModal';
 import { LiveScoreBar } from './components/LiveScoreBar';
+import { MatchAlertStack } from './components/MatchAlertStack';
 import {
   FacebookLogo,
   InstagramLogo,
@@ -30,8 +31,11 @@ import { ShareNewsModal } from './components/ShareNewsModal';
 import type {
   Album,
   CartItem,
+  KtffLeagueOption,
   KtffLivePayload,
   KtffMatchItem,
+  KtffStandingRow,
+  KtffTopScorerRow,
   LicenseType,
   MatchAlertNotification,
   MatchReminder,
@@ -52,7 +56,11 @@ import {
 import {
   applyRealtimeMatchChange,
   buildKtffLivePayloadFromMatches,
+  fetchLeaguesFromSupabase,
   fetchMatchesFromSupabase,
+  fetchStandingsFromSupabase,
+  fetchTopScorersFromSupabase,
+  subscribeToKtffExtraTablesRealtime,
   subscribeToMatchesRealtime,
 } from './data/supabaseMatches';
 import {
@@ -65,11 +73,17 @@ import {
 import { useLanguage } from './lib/i18n';
 import {
   readCachedAlbums,
+  readCachedLeagues,
   readCachedMatches,
   readCachedNews,
+  readCachedStandings,
+  readCachedTopScorers,
   writeCachedAlbums,
+  writeCachedLeagues,
   writeCachedMatches,
   writeCachedNews,
+  writeCachedStandings,
+  writeCachedTopScorers,
 } from './lib/swrCache';
 import {
   loadMatchReminders,
@@ -77,6 +91,7 @@ import {
   playMatchAlertSound,
   saveMatchReminders,
   sendBrowserMatchNotification,
+  type MatchAlertSoundKind,
 } from './utils/matchReminders';
 
 const ALL_MATCH_NOTIF_STORAGE_KEY = 'cegaajans_all_match_notifications';
@@ -128,9 +143,18 @@ export default function App() {
   const [selectedNewsSlug, setSelectedNewsSlug] = useState<string | null>(null);
   const [ktffLeagueSlug, setKtffLeagueSlug] = useState<string>('aksa-super-lig-163');
 
-  // Real-time Supabase matches state (hydrated immediately from localStorage cache)
+  // Real-time Supabase matches, leagues, standings & top scorers (SWR hydrated)
   const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>(
     () => readCachedMatches() ?? []
+  );
+  const [supabaseLeagues, setSupabaseLeagues] = useState<KtffLeagueOption[]>(
+    () => readCachedLeagues() ?? []
+  );
+  const [supabaseStandings, setSupabaseStandings] = useState<Record<string, KtffStandingRow[]>>(
+    () => readCachedStandings() ?? {}
+  );
+  const [supabaseTopScorers, setSupabaseTopScorers] = useState<Record<string, KtffTopScorerRow[]>>(
+    () => readCachedTopScorers() ?? {}
   );
   const [supabaseMatchesLoaded, setSupabaseMatchesLoaded] = useState<boolean>(
     () => (readCachedMatches()?.length ?? 0) > 0
@@ -287,7 +311,7 @@ export default function App() {
   const pushMatchAlert = useCallback(
     (
       alertData: Omit<MatchAlertNotification, 'id' | 'createdAt'>,
-      soundType: 'reminder' | 'kickoff' | 'goal' = 'reminder'
+      soundType: MatchAlertSoundKind = 'reminder'
     ) => {
       const newAlert: MatchAlertNotification = {
         ...alertData,
@@ -295,7 +319,10 @@ export default function App() {
         createdAt: Date.now(),
       };
       playMatchAlertSound(soundType);
-      sendBrowserMatchNotification(alertData.title, alertData.body, newAlert.id);
+      sendBrowserMatchNotification(alertData.title, alertData.body, newAlert.id, {
+        type: alertData.type,
+        icon: alertData.homeLogo || alertData.awayLogo,
+      });
       setMatchAlerts((prev) => [newAlert, ...prev.slice(0, 4)]);
     },
     []
@@ -310,25 +337,28 @@ export default function App() {
     pushMatchAlert(
       {
         matchId: sampleMatch?.id || 'test-match',
-        type: 'test',
-        title: 'Canlı Skor & Maç Bildirimi Aktif!',
+        type: 'goal',
+        title: 'CegaAjans Futbol Ses Paketi Aktif!',
         body: sampleMatch
-          ? `${sampleMatch.homeTeam} - ${sampleMatch.awayTeam} maçı başladığında ve gol olduğunda sesli + ekran içi bildirim alacaksınız.`
-          : 'Takip ettiğiniz maçlar başladığında ve skor değiştiğinde sesli + ekran içi anlık bildirim alacaksınız.',
+          ? `${sampleMatch.homeTeam} - ${sampleMatch.awayTeam} maçı başladığında, gol olduğunda, İY ve MS anlarında özel futbol sesleriyle bildirim alacaksınız.`
+          : 'Takip ettiğiniz maçlarda başlangıç düdüğü, gol fanfarı, devre arası ve maç sonu düdüğü ile anlık bildirim alacaksınız.',
         homeTeam: sampleMatch?.homeTeam || 'CegaAjans',
         awayTeam: sampleMatch?.awayTeam || 'Canlı Skor',
         homeLogo: sampleMatch?.homeLogo,
         awayLogo: sampleMatch?.awayLogo,
-        scoreText: sampleMatch?.scoreText || 'CANLI',
+        scoreText: sampleMatch?.scoreText && sampleMatch.scoreText !== 'vs' ? sampleMatch.scoreText : '2 - 1',
         leagueName: sampleMatch?.leagueName || 'KTFF Canlı Skor Merkezi',
       },
-      'kickoff'
+      'goal'
     );
   }, [ktffLive, pushMatchAlert]);
 
   const buildReminderFromMatch = useCallback(
     (match: KtffMatchItem, minutesBefore = 15): MatchReminder => {
-      const kickoffAt = parseTurkishMatchDateTime(match.dateLabel, match.time);
+      const parsedKickoffIso = match.kickoffIso ? Date.parse(match.kickoffIso) : Number.NaN;
+      const kickoffAt = Number.isFinite(parsedKickoffIso)
+        ? parsedKickoffIso
+        : parseTurkishMatchDateTime(match.dateLabel, match.time);
       return {
         matchId: match.id,
         leagueName: match.leagueName,
@@ -343,6 +373,7 @@ export default function App() {
         notifyBeforeMinutes: minutesBefore,
         notified: false,
         kickoffNotified: match.isLive ? true : false,
+        halfTimeNotified: match.isHalfTime ? true : false,
         finishedNotified: match.isPlayed ? true : false,
         lastScore: match.scoreText,
         createdAt: new Date().toISOString(),
@@ -615,7 +646,7 @@ export default function App() {
                 scoreText: currentScore,
                 leagueName: rem.leagueName,
               },
-              'reminder'
+              'fulltime'
             );
           }
           changed = true;
@@ -677,33 +708,9 @@ export default function App() {
             ...nextRem,
             notified: true,
             kickoffNotified: true,
+            halfTimeNotified: matchedItem?.isHalfTime ? true : nextRem.halfTimeNotified,
             lastScore: currentScore && currentScore !== 'vs' ? currentScore : '0 - 0',
           };
-        } else if (
-          rem.kickoffNotified &&
-          isNowLive &&
-          currentScore &&
-          currentScore !== 'vs' &&
-          rem.lastScore &&
-          currentScore !== rem.lastScore
-        ) {
-          changed = true;
-          pushMatchAlert(
-            {
-              matchId: rem.matchId,
-              type: 'goal',
-              title: 'GOL / SKOR DEĞİŞTİ!',
-              body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam} — Canlı skor güncellendi!`,
-              homeTeam: rem.homeTeam,
-              awayTeam: rem.awayTeam,
-              homeLogo: nextRem.homeLogo,
-              awayLogo: nextRem.awayLogo,
-              scoreText: currentScore,
-              leagueName: rem.leagueName,
-            },
-            'goal'
-          );
-          nextRem = { ...nextRem, lastScore: currentScore };
         } else if (isNowPlayed) {
           if (!rem.finishedNotified && rem.kickoffNotified) {
             pushMatchAlert(
@@ -719,11 +726,56 @@ export default function App() {
                 scoreText: currentScore,
                 leagueName: rem.leagueName,
               },
-              'reminder'
+              'fulltime'
             );
           }
           changed = true;
           continue;
+        } else if (rem.kickoffNotified && isNowLive) {
+          if (
+            currentScore &&
+            currentScore !== 'vs' &&
+            rem.lastScore &&
+            currentScore !== rem.lastScore
+          ) {
+            changed = true;
+            pushMatchAlert(
+              {
+                matchId: rem.matchId,
+                type: 'goal',
+                title: 'GOL / SKOR DEĞİŞTİ!',
+                body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam} — Canlı skor güncellendi!`,
+                homeTeam: rem.homeTeam,
+                awayTeam: rem.awayTeam,
+                homeLogo: nextRem.homeLogo,
+                awayLogo: nextRem.awayLogo,
+                scoreText: currentScore,
+                leagueName: rem.leagueName,
+              },
+              'goal'
+            );
+            nextRem = { ...nextRem, lastScore: currentScore };
+          }
+
+          if (matchedItem?.isHalfTime && !rem.halfTimeNotified) {
+            changed = true;
+            pushMatchAlert(
+              {
+                matchId: rem.matchId,
+                type: 'halftime',
+                title: 'Devre Arası (İY)',
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam} karşılaşmasında ilk yarı sona erdi.`,
+                homeTeam: rem.homeTeam,
+                awayTeam: rem.awayTeam,
+                homeLogo: nextRem.homeLogo,
+                awayLogo: nextRem.awayLogo,
+                scoreText: currentScore || 'İY',
+                leagueName: rem.leagueName,
+              },
+              'halftime'
+            );
+            nextRem = { ...nextRem, halfTimeNotified: true };
+          }
         }
 
         nextReminders.push(nextRem);
@@ -772,11 +824,38 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const fetchKtffExtraTables = useCallback(async () => {
+    try {
+      const [leaguesList, standingsMap, topScorersMap] = await Promise.all([
+        fetchLeaguesFromSupabase(),
+        fetchStandingsFromSupabase(),
+        fetchTopScorersFromSupabase(),
+      ]);
+      if (leaguesList.length > 0) {
+        setSupabaseLeagues(leaguesList);
+        writeCachedLeagues(leaguesList);
+      }
+      if (Object.keys(standingsMap).length > 0) {
+        setSupabaseStandings(standingsMap);
+        writeCachedStandings(standingsMap);
+      }
+      if (Object.keys(topScorersMap).length > 0) {
+        setSupabaseTopScorers(topScorersMap);
+        writeCachedTopScorers(topScorersMap);
+      }
+    } catch {
+      // Extra tables degrade gracefully before migration
+    }
+  }, []);
+
   const fetchKtffLive = useCallback(async () => {
     const hasCached = (readCachedMatches()?.length || 0) > 0;
     if (!hasCached) setKtffLiveLoading(true);
     try {
-      const rows = await fetchMatchesFromSupabase();
+      const [rows] = await Promise.all([
+        fetchMatchesFromSupabase(),
+        fetchKtffExtraTables(),
+      ]);
       setSupabaseMatches(rows);
       setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
@@ -792,12 +871,12 @@ export default function App() {
     } finally {
       setKtffLiveLoading(false);
     }
-  }, []);
+  }, [fetchKtffExtraTables]);
 
   useEffect(() => {
     void fetchKtffLive();
 
-    const unsubscribe = subscribeToMatchesRealtime((payload) => {
+    const unsubscribeMatches = subscribeToMatchesRealtime((payload) => {
       setSupabaseMatches((prev) => {
         const next = applyRealtimeMatchChange(prev, payload);
         writeCachedMatches(next);
@@ -807,10 +886,41 @@ export default function App() {
       setKtffLiveError('');
     });
 
+    const unsubscribeExtras = subscribeToKtffExtraTablesRealtime(() => {
+      void fetchKtffExtraTables();
+    });
+
     return () => {
-      unsubscribe();
+      unsubscribeMatches();
+      unsubscribeExtras();
     };
-  }, [fetchKtffLive]);
+  }, [fetchKtffLive, fetchKtffExtraTables]);
+
+  // Automatic background refresh fallback (60s during live matches, 5 min otherwise)
+  const hasAnyLiveMatch = useMemo(
+    () => supabaseMatches.some((m) => m.isLive),
+    [supabaseMatches]
+  );
+
+  useEffect(() => {
+    const intervalMs = hasAnyLiveMatch ? 60_000 : 300_000;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void fetchKtffLive();
+    }, intervalMs);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchKtffLive();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [hasAnyLiveMatch, fetchKtffLive]);
 
   // Keep open match modal synchronized with live Supabase updates
   const activeSelectedKtffMatch = useMemo(() => {
@@ -1182,6 +1292,9 @@ export default function App() {
             initialLeagueSlug={ktffLeagueSlug}
             liveData={ktffLive}
             supabaseMatches={supabaseMatches}
+            supabaseLeagues={supabaseLeagues}
+            supabaseStandings={supabaseStandings}
+            supabaseTopScorers={supabaseTopScorers}
             loading={ktffLiveLoading}
             error={ktffLiveError}
             onRefreshLive={fetchKtffLive}
@@ -1229,6 +1342,7 @@ export default function App() {
         ) : (
           (() => {
             const heroTopAd = state.adSlots.find((s) => s.id === 'ad-hero-top');
+            const heroBottomAd = state.adSlots.find((s) => s.id === 'ad-hero-bottom');
             const topLeaderboardAd = state.adSlots.find((s) => s.id === 'ad-top-leaderboard');
             const midRect1Ad = state.adSlots.find((s) => s.id === 'ad-mid-rect-1');
             const midRect2Ad = state.adSlots.find((s) => s.id === 'ad-mid-rect-2');
@@ -1261,9 +1375,24 @@ export default function App() {
                   onSelectAlbum={handleSelectAlbum}
                 />
 
+                {/* Hero Altı / Canlı Skorlar Üstü Reklam Alanı (EMEL Shipping) */}
+                {heroBottomAd && (
+                  <div className="border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+                      <AdBanner
+                        slot={heroBottomAd}
+                        contactSettings={state.contactSettings}
+                        naturalFullWidth
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* Ana Sayfa Canlı Skorlar ve Maç Sonuçları */}
                 <HomeLiveScoresSection
                   liveData={ktffLive}
+                  supabaseLeagues={supabaseLeagues}
+                  supabaseStandings={supabaseStandings}
                   loading={ktffLiveLoading}
                   error={ktffLiveError}
                   reminderIds={reminderIds}
@@ -1446,6 +1575,7 @@ export default function App() {
 
       <KtffMatchDetailModal
         match={activeSelectedKtffMatch}
+        allMatches={supabaseMatches}
         hasReminder={activeSelectedKtffMatch ? reminderIds.has(activeSelectedKtffMatch.id) : false}
         onToggleReminder={handleToggleMatchReminder}
         onClose={() => setSelectedKtffMatch(null)}
@@ -1453,67 +1583,23 @@ export default function App() {
       />
 
       {/* Persistent Multi-Channel Live Match Alert Banner Stack */}
-      {matchAlerts.length > 0 && (
-        <div
-          aria-live="assertive"
-          className="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 space-y-2.5 pointer-events-none"
-        >
-          {matchAlerts.map((alert) => (
-            <div
-              key={alert.id}
-              className="pointer-events-auto rounded-2xl border border-red-500/60 bg-white/95 dark:bg-[#0D0D10]/95 backdrop-blur-md p-4 shadow-[0_20px_50px_rgba(220,38,38,0.22)] dark:shadow-[0_20px_50px_rgba(220,38,38,0.28)]"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-red-600 text-white shrink-0">
-                    <BellRing className="w-4 h-4 animate-bounce" />
-                  </span>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
-                        {alert.leagueName || 'KTFF Canlı Skor'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 dark:bg-red-500/20 text-[9px] font-bold text-red-600 dark:text-red-400">
-                        <Volume2 className="w-2.5 h-2.5" />
-                        SESLİ UYARI
-                      </span>
-                    </div>
-                    <p className="text-xs font-extrabold text-zinc-950 dark:text-white mt-0.5">
-                      {alert.title}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMatchAlerts((prev) => prev.filter((item) => item.id !== alert.id))
-                  }
-                  className="p-1 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/80 dark:hover:bg-zinc-800/80 cursor-pointer"
-                  aria-label="Bildirimi kapat"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 px-3 py-2">
-                <span className="text-xs font-bold text-zinc-950 dark:text-white truncate">
-                  {alert.homeTeam}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-md bg-red-600 text-white font-mono text-xs font-extrabold shrink-0">
-                  {alert.scoreText || 'CANLI'}
-                </span>
-                <span className="text-xs font-bold text-zinc-950 dark:text-white truncate text-right">
-                  {alert.awayTeam}
-                </span>
-              </div>
-
-              <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                {alert.body}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+      <MatchAlertStack
+        alerts={matchAlerts}
+        onDismiss={(alertId) =>
+          setMatchAlerts((prev) => prev.filter((item) => item.id !== alertId))
+        }
+        onInspectMatch={(matchId) => {
+          const allMatches = [
+            ...(ktffLive?.liveMatches || []),
+            ...(ktffLive?.todayMatches || []),
+            ...(ktffLive?.recentResults || []),
+          ];
+          const found = allMatches.find((m) => m.id === matchId);
+          if (found) {
+            setSelectedKtffMatch(found);
+          }
+        }}
+      />
 
       {/* Subtle Toast Feedback */}
       {toastMsg && (
