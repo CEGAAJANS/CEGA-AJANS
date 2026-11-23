@@ -21,6 +21,7 @@ import {
   loadMatchSoundPack,
   MATCH_SOUND_PACKS,
   playMatchAlertSound,
+  preloadMatchSoundPack,
   saveMatchSoundPack,
   type MatchAlertSoundKind,
   type MatchSoundPackId,
@@ -60,6 +61,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
     setSoundPack(nextPack);
     saveMatchSoundPack(nextPack);
     if (nextPack !== 'muted') {
+      preloadMatchSoundPack(nextPack);
       playMatchAlertSound('goal', nextPack);
     }
   };
@@ -70,12 +72,13 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    preloadMatchSoundPack(soundPack);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, soundPack]);
 
   if (!open) return null;
 
