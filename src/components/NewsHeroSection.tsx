@@ -105,7 +105,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
           {/* Left editorial news column */}
           <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
             <div>
-              <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-2 tracking-wide">
+              <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 flex items-center gap-2 tracking-wide">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-accent">
                   <Newspaper className="w-3.5 h-3.5" />
                   <span>CegaAjans</span>
@@ -121,7 +121,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
                 {activeArticle.title}
               </h2>
 
-              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-lg line-clamp-3">
+              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-200 leading-relaxed max-w-lg line-clamp-3">
                 {activeArticle.summary}
               </p>
 
@@ -138,7 +138,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAllNews}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 text-zinc-900 dark:text-zinc-200 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white/80 dark:bg-[#191B23] text-zinc-900 dark:text-zinc-100 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <span>
                     {t('allNews')} ({news.length})
@@ -148,10 +148,10 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
             </div>
 
             {/* Synchronized spotlight metadata readout */}
-            <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-800/80">
-              <div className="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-700/75">
+              <div className="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-300">
                 <span className="font-medium">{t('featuredNews')}</span>
-                <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-200">
                   {String(safeIndex + 1).padStart(2, '0')} /{' '}
                   {String(slides.length).padStart(2, '0')}
                 </span>
@@ -159,7 +159,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
               <p className="mt-1 font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
                 {activeArticle.title}
               </p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-300">
                 <span className="font-semibold text-accent">{activeArticle.category}</span>
                 {formattedDate && (
                   <>
@@ -179,8 +179,8 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
             onFocus={() => setIsPaused(true)}
             onBlur={() => setIsPaused(false)}
           >
-            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800/90 overflow-hidden bg-white dark:bg-[#0B0B0D] shadow-sm dark:shadow-none">
-              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-zinc-950 overflow-hidden">
+            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
+              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => onReadArticle(activeArticle)}
@@ -245,7 +245,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
 
               {slides.length > 1 && (
                 <div
-                  className={`grid ${thumbGridCols} gap-2 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#09090B] p-2 sm:p-2.5`}
+                  className={`grid ${thumbGridCols} gap-2 border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#14161D] p-2 sm:p-2.5`}
                   role="tablist"
                   aria-label="Öne çıkan haber seçici"
                 >

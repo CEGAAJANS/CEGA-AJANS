@@ -1,6 +1,6 @@
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE_NAME = 'cegaajans-pwa-v26';
+const CACHE_NAME = 'cegaajans-pwa-v27';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
 const CORE_ASSETS = [
@@ -120,6 +120,48 @@ async function runSwBackgroundNotificationSync() {
               });
             }
           };
+
+          const isUnscheduledMidnight = (() => {
+            if (!Number.isFinite(kickoffMs)) return true;
+            const d = new Date(kickoffMs);
+            const parts = new Intl.DateTimeFormat('en-GB', {
+              timeZone: 'Europe/Nicosia',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }).format(d);
+            return parts === '00:00';
+          })();
+          const notifyBeforeMin =
+            typeof snap.notifyBeforeMinutes === 'number' ? snap.notifyBeforeMinutes : 30;
+          const minsUntilKickoff =
+            !isUnscheduledMidnight && Number.isFinite(kickoffMs)
+              ? (kickoffMs - now) / 60000
+              : NaN;
+
+          if (
+            !isLive &&
+            !isPlayed &&
+            !snap.notified &&
+            !snap.kickoffNotified &&
+            notifyBeforeMin > 0 &&
+            Number.isFinite(minsUntilKickoff) &&
+            minsUntilKickoff > 1 &&
+            minsUntilKickoff <= notifyBeforeMin + 0.5
+          ) {
+            const roundedLeft = Math.max(1, Math.round(minsUntilKickoff));
+            const reminderBody =
+              notifyBeforeMin >= 25 && roundedLeft >= 25
+                ? `Maç 30 dakikaya başlayacak · ${row.league || 'KTFF'}`
+                : `Maç ${roundedLeft} dakikaya başlayacak · ${row.league || 'KTFF'}`;
+            await pushLocalIfMissing(
+              `${id}:reminder`,
+              `⏰ ${row.home_team} - ${row.away_team}`,
+              reminderBody,
+              `cegaajans-sync-${id}-reminder`
+            );
+            snap.notified = true;
+          }
 
           if (isLive && !snap.kickoffNotified) {
             await pushLocalIfMissing(

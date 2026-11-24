@@ -271,7 +271,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => setSettingsModalOpen(true)}
             aria-label={t('navSettings')}
             title={t('navSettings')}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/60 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer"
           >
             <Settings className="w-4 h-4 text-accent shrink-0" />
             <span className="hidden sm:inline">{t('navSettings')}</span>
@@ -281,7 +281,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={handleInstallClick}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-[#121216] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent/50 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/50 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-accent shrink-0" />
               <span>{t('navInstallApp')}</span>
@@ -303,7 +303,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-lg border border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-700 cursor-pointer"
+            className="md:hidden p-2 rounded-lg border border-zinc-300 dark:border-zinc-700/90 text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-600 cursor-pointer"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -312,7 +312,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0A0A0B] px-6 py-4 flex flex-col gap-2">
+        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#15171E] px-6 py-4 flex flex-col gap-2">
           <button
             type="button"
             onClick={() => handleLink('storefront', 'top')}
@@ -383,6 +383,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
       )}
+    </header>
 
       <ThemeSettingsModal
         open={settingsModalOpen}
@@ -399,11 +400,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {showInstallGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 dark:bg-black/80 backdrop-blur-xs p-4 overflow-y-auto"
           onClick={() => setShowInstallGuide(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121216] p-5 sm:p-6 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] p-5 sm:p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -417,7 +418,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <h3 className="text-base font-bold text-zinc-950 dark:text-white leading-tight">
                     {lang === 'en' ? 'Install CegaAjans App' : "CegaAjans Uygulamasını Yükle"}
                   </h3>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-300 mt-0.5">
                     {lang === 'en'
                       ? 'Fast access from your home screen'
                       : 'Ana ekranınızdan tek dokunuşla hızlı erişim'}
@@ -428,7 +429,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => setShowInstallGuide(false)}
                 aria-label={t('close')}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:text-zinc-300 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -443,8 +444,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
 
             {isIOS ? (
-              <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+              <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-[#222530] border border-transparent dark:border-zinc-700/60 p-3">
                   <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     1
                   </span>
@@ -463,7 +464,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </span>
                 </li>
-                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-[#222530] border border-transparent dark:border-zinc-700/60 p-3">
                   <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     2
                   </span>
@@ -483,8 +484,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </li>
               </ol>
             ) : (
-              <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+              <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-[#222530] border border-transparent dark:border-zinc-700/60 p-3">
                   <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     1
                   </span>
@@ -504,7 +505,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </span>
                 </li>
-                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 p-3">
+                <li className="flex items-start gap-2.5 rounded-xl bg-zinc-100/80 dark:bg-[#222530] border border-transparent dark:border-zinc-700/60 p-3">
                   <span className="w-5 h-5 rounded-full bg-accent text-accent-fg font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     2
                   </span>
@@ -541,7 +542,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => setShowInstallGuide(false)}
                 className={`${
                   deferredPrompt
-                    ? 'px-4 bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200'
+                    ? 'px-4 bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-100'
                     : 'w-full bg-accent text-accent-fg'
                 } rounded-xl py-2.5 text-xs font-bold cursor-pointer`}
               >
@@ -551,11 +552,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
       )}
-    </header>
 
       {/* Mobile dedicated install strip (non-sticky: scrolls away naturally so only the main navbar stays fixed) */}
       {!isInstalled && !mobileBarDismissed && (
-        <div className="md:hidden border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-[#0D0D11]/95 px-3.5 py-2 flex items-center justify-between gap-2">
+        <div className="md:hidden border-b border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-50/95 dark:bg-[#14161D]/95 px-3.5 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <img
               src="/icon-192x192.png"

@@ -157,7 +157,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {/* Left editorial column */}
           <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
             <div>
-              <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-2 tracking-wide">
+              <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 flex items-center gap-2 tracking-wide">
                 <span className="font-semibold text-accent">CegaAjans</span>
                 <span aria-hidden="true">·</span>
                 <span>{t('heroTagline')}</span>
@@ -170,7 +170,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 {t('heroTitle')}
               </h1>
 
-              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-lg">
+              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-200 leading-relaxed max-w-lg">
                 {t('heroDesc')}
               </p>
 
@@ -188,7 +188,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectAlbum(activeSlide.album)}
-                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 text-zinc-900 dark:text-zinc-200 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white/80 dark:bg-[#191B23] text-zinc-900 dark:text-zinc-100 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <span>{t('inspectSelectedAlbum')}</span>
                   </button>
@@ -198,10 +198,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             {/* Synchronized spotlight metadata readout linking left story to right stage */}
             {activeSlide && (
-              <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-800/80">
-                <div className="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-700/75">
+                <div className="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-300">
                   <span className="font-medium">{t('featuredFrame')}</span>
-                  <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                  <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-200">
                     {String(safeIndex + 1).padStart(2, '0')} /{' '}
                     {String(slides.length).padStart(2, '0')}
                   </span>
@@ -209,7 +209,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <p className="mt-1 font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
                   {activeSlide.album.title}
                 </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-300">
                   <span className="font-semibold text-accent">
                     {activeSlide.album.category || t('heroTagline')}
                   </span>
@@ -238,9 +238,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             onFocus={() => setIsPaused(true)}
             onBlur={() => setIsPaused(false)}
           >
-            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800/90 overflow-hidden bg-white dark:bg-[#0B0B0D] shadow-sm dark:shadow-none">
+            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
               {/* Primary Spotlight Frame */}
-              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-zinc-950 overflow-hidden">
+              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
                 {activeSlide ? (
                   <button
                     type="button"
@@ -324,7 +324,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {/* Integrated Filmstrip Selector Dock */}
               {slides.length > 1 && (
                 <div
-                  className={`grid ${thumbGridCols} gap-2 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#09090B] p-2 sm:p-2.5`}
+                  className={`grid ${thumbGridCols} gap-2 border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#14161D] p-2 sm:p-2.5`}
                   role="tablist"
                   aria-label="Vitrin fotoğraf seçici"
                 >
@@ -370,23 +370,23 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
 
         {/* Responsive 2-column architectural stat cards (mobile + desktop) */}
-        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-zinc-200 dark:border-zinc-800/80 grid grid-cols-2 gap-2.5 sm:gap-4">
-          <div className="rounded-xl sm:rounded-2xl border border-zinc-200/90 dark:border-zinc-800/90 bg-white dark:bg-gradient-to-b dark:from-[#17181E] dark:to-[#101115] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-zinc-100 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 flex items-center justify-center mb-2 sm:mb-2.5">
+        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-zinc-200 dark:border-zinc-800/90 grid grid-cols-2 gap-2.5 sm:gap-4">
+          <div className="rounded-xl sm:rounded-2xl border border-zinc-200/90 dark:border-zinc-700/85 bg-white dark:bg-gradient-to-b dark:from-[#21242E] dark:to-[#161820] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-zinc-100 dark:bg-zinc-700/75 text-zinc-700 dark:text-zinc-200 flex items-center justify-center mb-2 sm:mb-2.5">
               <Images className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
             </span>
             <p className="font-mono text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white tabular-nums leading-none">
               {albumCount}
             </p>
-            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-tight">
+            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-800 dark:text-white leading-tight">
               {t('publishedAlbums')}
             </p>
-            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
+            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-300 leading-tight">
               {t('activeArchive')}
             </p>
           </div>
 
-          <div className="rounded-xl sm:rounded-2xl border border-accent/45 dark:border-accent/35 bg-white dark:bg-gradient-to-b dark:from-[#1D1A10] dark:to-[#12110C] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(242,183,5,0.16)]">
+          <div className="rounded-xl sm:rounded-2xl border border-accent/45 dark:border-accent/45 bg-white dark:bg-gradient-to-b dark:from-[#282315] dark:to-[#19160E] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(242,183,5,0.2)]">
             <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-accent/15 text-accent flex items-center justify-center mb-2 sm:mb-2.5">
               <Camera className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
             </span>
@@ -396,7 +396,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-900 dark:text-white leading-tight">
               {t('totalPhotos')}
             </p>
-            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-tight">
+            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-300 leading-tight">
               {t('highResolution')}
             </p>
           </div>

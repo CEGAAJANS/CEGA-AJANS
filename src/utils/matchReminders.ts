@@ -106,6 +106,8 @@ export function isReminderWithinMinutesOfStarting(
   return diffMs > 0 && diffMs <= minutes * 60_000;
 }
 
+const REMINDER_30MIN_MIGRATION_KEY = 'cegaajans_reminders_30min_v1';
+
 export function loadMatchReminders(): MatchReminder[] {
   try {
     localStorage.removeItem(LEGACY_STORAGE_KEY);
@@ -113,7 +115,22 @@ export function loadMatchReminders(): MatchReminder[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return pruneStaleMatchReminders(parsed as MatchReminder[]);
+    let list = pruneStaleMatchReminders(parsed as MatchReminder[]);
+    if (!localStorage.getItem(REMINDER_30MIN_MIGRATION_KEY)) {
+      let migrated = false;
+      list = list.map((r) => {
+        if (r.notifyBeforeMinutes === 15 && !r.notified && !r.kickoffNotified && !r.finishedNotified) {
+          migrated = true;
+          return { ...r, notifyBeforeMinutes: 30 };
+        }
+        return r;
+      });
+      if (migrated) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      }
+      localStorage.setItem(REMINDER_30MIN_MIGRATION_KEY, '1');
+    }
+    return list;
   } catch {
     return [];
   }
@@ -546,6 +563,8 @@ export interface ServiceWorkerSyncPayload {
     awayTeam: string;
     leagueName?: string;
     kickoffAt?: number;
+    notifyBeforeMinutes?: number;
+    notified?: boolean;
     kickoffNotified?: boolean;
     halfTimeNotified?: boolean;
     finishedNotified?: boolean;

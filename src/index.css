@@ -155,11 +155,11 @@
 }
 
 html.dark ::-webkit-scrollbar-track {
-  background: #0a0a0b;
+  background: #0d0e12;
 }
 
 html.dark ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #3f3f46;
 }
 
 ::-webkit-scrollbar-thumb:hover {

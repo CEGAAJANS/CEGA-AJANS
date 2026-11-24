@@ -229,6 +229,8 @@ export default function App() {
         awayTeam: r.awayTeam,
         leagueName: r.leagueName,
         kickoffAt: r.kickoffAt,
+        notifyBeforeMinutes: r.notifyBeforeMinutes,
+        notified: r.notified,
         kickoffNotified: r.kickoffNotified,
         halfTimeNotified: r.halfTimeNotified,
         finishedNotified: r.finishedNotified,
@@ -400,7 +402,7 @@ export default function App() {
   }, [ktffLive, pushMatchAlert]);
 
   const buildReminderFromMatch = useCallback(
-    (match: KtffMatchItem, minutesBefore = 15): MatchReminder => {
+    (match: KtffMatchItem, minutesBefore = 30): MatchReminder => {
       const parsedKickoffIso = match.kickoffIso ? Date.parse(match.kickoffIso) : Number.NaN;
       const kickoffAt = Number.isFinite(parsedKickoffIso)
         ? parsedKickoffIso
@@ -440,7 +442,7 @@ export default function App() {
       const existingIds = new Set(prev.map((r) => r.matchId));
       const missing = trackableMatches.filter((m) => !existingIds.has(m.id));
       if (missing.length === 0) return prev;
-      const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 15))];
+      const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 30))];
       saveMatchReminders(next);
       return next;
     });
@@ -487,7 +489,7 @@ export default function App() {
       }
       for (const m of targetMatches) {
         if (!map.has(m.id)) {
-          map.set(m.id, buildReminderFromMatch(m, 15));
+          map.set(m.id, buildReminderFromMatch(m, 30));
         }
       }
       return Array.from(map.values());
@@ -525,7 +527,7 @@ export default function App() {
   ]);
 
   const handleToggleMatchReminder = useCallback(
-    (match: KtffMatchItem, minutesBefore = 15) => {
+    (match: KtffMatchItem, minutesBefore = 30) => {
       // Haptic tactile feedback on supported mobile devices
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         try {
@@ -776,12 +778,25 @@ export default function App() {
         if (isPreMatchDue) {
           changed = true;
           const timeLabel = !isUnknownMatchTime(nextRem.time) ? ` (${nextRem.time})` : '';
+          const minsLeft =
+            typeof kickoffAt === 'number'
+              ? Math.max(1, Math.round((kickoffAt - now) / 60_000))
+              : nextRem.notifyBeforeMinutes;
+          const isThirtyMinAlert = nextRem.notifyBeforeMinutes >= 25;
+          const alertTitle = isThirtyMinAlert
+            ? `⏰ ${rem.homeTeam} - ${rem.awayTeam}`
+            : 'Maç Başlamak Üzere!';
+          const alertBody = isThirtyMinAlert
+            ? minsLeft >= 25
+              ? `Maç 30 dakikaya başlayacak${timeLabel} · ${rem.leagueName || 'KTFF'}`
+              : `Maç ${minsLeft} dakikaya başlayacak${timeLabel} · ${rem.leagueName || 'KTFF'}`
+            : `${rem.homeTeam} - ${rem.awayTeam}${timeLabel} karşılaşmasının başlamasına az kaldı.`;
           pushMatchAlert(
             {
               matchId: rem.matchId,
               type: 'reminder',
-              title: 'Maç Başlamak Üzere!',
-              body: `${rem.homeTeam} - ${rem.awayTeam}${timeLabel} karşılaşmasının başlamasına az kaldı.`,
+              title: alertTitle,
+              body: alertBody,
               homeTeam: rem.homeTeam,
               awayTeam: rem.awayTeam,
               homeLogo: nextRem.homeLogo,
@@ -974,11 +989,12 @@ export default function App() {
 
     const matchStatusUpdates = new Map<
       string,
-      { kickoff?: boolean; halftime?: boolean; fulltime?: boolean }
+      { reminder?: boolean; kickoff?: boolean; halftime?: boolean; fulltime?: boolean }
     >();
     for (const log of logs) {
       markMatchAlertKeyFired(log.eventKey);
       const entry = matchStatusUpdates.get(log.matchId) || {};
+      if (log.eventType === 'reminder') entry.reminder = true;
       if (log.eventType === 'kickoff') entry.kickoff = true;
       if (log.eventType === 'halftime') entry.halftime = true;
       if (log.eventType === 'fulltime') entry.fulltime = true;
@@ -990,10 +1006,12 @@ export default function App() {
       const next = prev.map((rem) => {
         const flags = matchStatusUpdates.get(rem.matchId);
         if (!flags) return rem;
+        const nextNotified = rem.notified || Boolean(flags.reminder) || Boolean(flags.kickoff);
         const nextKickoff = rem.kickoffNotified || Boolean(flags.kickoff);
         const nextHT = rem.halfTimeNotified || Boolean(flags.halftime);
         const nextFT = rem.finishedNotified || Boolean(flags.fulltime);
         if (
+          nextNotified !== rem.notified ||
           nextKickoff !== rem.kickoffNotified ||
           nextHT !== rem.halfTimeNotified ||
           nextFT !== rem.finishedNotified
@@ -1001,7 +1019,7 @@ export default function App() {
           updated = true;
           return {
             ...rem,
-            notified: rem.notified || nextKickoff,
+            notified: nextNotified,
             kickoffNotified: nextKickoff,
             halfTimeNotified: nextHT,
             finishedNotified: nextFT,
@@ -1665,7 +1683,7 @@ export default function App() {
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
                 <section
                   id="reklamlar"
-                  className="border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-100 dark:bg-[#08080A]"
+                  className="border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#0E1016]"
                 >
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8 sm:space-y-10">
                     {(midRect1Ad || midRect2Ad) && (
@@ -1700,8 +1718,8 @@ export default function App() {
       </main>
 
       {/* Clean Editorial Footer */}
-      <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#050505]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-6 text-xs text-zinc-600 dark:text-zinc-400">
+      <footer className="border-t border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#101218]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-6 text-xs text-zinc-600 dark:text-zinc-300">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="inline-flex items-center rounded-xl bg-transparent p-0">
               <img
@@ -1751,8 +1769,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-500">
-            <p className="text-zinc-800 dark:text-zinc-300 font-medium">
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-300">
+            <p className="text-zinc-800 dark:text-zinc-200 font-medium">
               © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
             </p>
             <div className="flex flex-wrap items-center gap-3">
@@ -1763,7 +1781,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenAdminPanel}
-                className="text-[11px] text-zinc-400/70 dark:text-zinc-600 hover:text-accent transition-colors cursor-pointer shrink-0"
+                className="text-[11px] text-zinc-400/80 dark:text-zinc-400 hover:text-accent transition-colors cursor-pointer shrink-0"
               >
                 Yönetim
               </button>
@@ -1839,7 +1857,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 sm:bottom-auto sm:top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border border-zinc-300/80 dark:border-zinc-700/80 bg-zinc-950/95 dark:bg-zinc-900/95 backdrop-blur-md text-xs sm:text-sm font-semibold text-white shadow-2xl pointer-events-none flex items-center gap-2"
+          className="fixed bottom-5 sm:bottom-auto sm:top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border border-zinc-300/80 dark:border-zinc-600/85 bg-zinc-950/95 dark:bg-[#1C1F2A]/95 backdrop-blur-md text-xs sm:text-sm font-semibold text-white shadow-2xl pointer-events-none flex items-center gap-2"
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -1869,7 +1887,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
             }}
             aria-label="Yukarı çık"
-            className="md:hidden fixed bottom-5 right-4 z-40 w-10 h-10 rounded-full bg-white/95 dark:bg-[#141417]/95 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+            className="md:hidden fixed bottom-5 right-4 z-40 w-10 h-10 rounded-full bg-white/95 dark:bg-[#1C1F2A]/95 border border-zinc-300 dark:border-zinc-600/85 text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
           >
             <ArrowUp className="w-4 h-4" strokeWidth={2.3} />
           </button>

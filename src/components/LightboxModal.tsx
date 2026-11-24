@@ -126,12 +126,12 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Fotoğraf ${numLabel}`}
-      className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 lg:p-8"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 lg:p-8"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-6xl max-h-[92vh] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0D0D0F] overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl dark:shadow-none"
+        className="w-full max-w-6xl max-h-[92dvh] my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl dark:shadow-none"
       >
         {/* Left: Watermarked preview canvas */}
         <div
@@ -187,7 +187,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
         </div>
 
         {/* Right: Innovative editorial studio inspection & cart panel */}
-        <div className="lg:col-span-4 relative flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0D0D0F] overflow-y-auto">
+        <div className="lg:col-span-4 relative flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#181A22] overflow-y-auto">
           {/* Subtle accent wash */}
           <div
             aria-hidden="true"
@@ -202,7 +202,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             {/* Editorial header */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-300">
                   <span className="font-semibold text-accent truncate max-w-[200px]">
                     {album?.category || 'CegaAjans'}
                   </span>
@@ -219,7 +219,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                     Fotoğraf {numLabel}
                   </h2>
                   {allPhotos.length > 1 && (
-                    <span className="font-mono text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    <span className="font-mono text-xs font-medium text-zinc-500 dark:text-zinc-300 tabular-nums">
                       {safeIdx + 1} / {allPhotos.length}
                     </span>
                   )}
@@ -230,7 +230,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Önizlemeyi kapat"
-                className="w-10 h-10 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-500 transition-colors flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -238,9 +238,9 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
             {/* Interactive filmstrip & quick frame switcher */}
             {allPhotos.length > 1 && (
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 space-y-2.5">
+              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/80 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-zinc-600 dark:text-zinc-400">
+                  <span className="font-medium text-zinc-600 dark:text-zinc-300">
                     Kare Geçişi
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -248,7 +248,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                       type="button"
                       onClick={goPrev}
                       aria-label="Önceki kareye git"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                       <span>Önceki</span>
@@ -257,7 +257,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                       type="button"
                       onClick={goNext}
                       aria-label="Sonraki kareye git"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
                     >
                       <span>Sonraki</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -301,8 +301,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             )}
 
             {/* Unwatermarked delivery workflow & copyright protection */}
-            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 space-y-3">
-              <div className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/80 space-y-3">
+              <div className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-200 leading-relaxed">
                 <Sparkles className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-zinc-950 dark:text-white">Filigransız Teslimat:</strong>{' '}
@@ -311,11 +311,11 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-start gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              <div className="flex items-start gap-2.5 text-xs text-zinc-500 dark:text-zinc-300 leading-relaxed">
                 <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                 <span>
                   Telif hakları{' '}
-                  <strong className="text-zinc-800 dark:text-zinc-200">
+                  <strong className="text-zinc-800 dark:text-zinc-100">
                     Cemil Garip &amp; Tandoğan Garip
                   </strong>
                   &apos;e aittir. Yapay zeka ile düzenleme veya filigran kaldırma yasaktır.
@@ -325,7 +325,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
           </div>
 
           {/* Primary action dock */}
-          <div className="p-5 sm:p-6 lg:p-7 pt-4 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/80 dark:bg-[#0A0A0C]">
+          <div className="p-5 sm:p-6 lg:p-7 pt-4 border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-50/80 dark:bg-[#14161D]">
             <button
               type="button"
               onClick={() => {

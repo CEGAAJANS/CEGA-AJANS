@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
   Calendar,
   Camera,
+  Check,
+  ChevronDown,
   ChevronRight,
   Eye,
   Home,
@@ -11,6 +13,7 @@ import {
   Search,
   Share2,
   ShoppingBag,
+  Trophy,
   X,
 } from 'lucide-react';
 import type { Album, LicenseType, PhotoItem } from '../types';
@@ -53,10 +56,30 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 }) => {
   const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
+  const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
+  const leagueMenuRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [remoteMatchedPhotos, setRemoteMatchedPhotos] = useState<PhotoItem[]>([]);
   const [searchingRemote, setSearchingRemote] = useState(false);
   const [showAllMatchedPhotos, setShowAllMatchedPhotos] = useState(false);
+
+  useEffect(() => {
+    if (!leagueMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (leagueMenuRef.current && !leagueMenuRef.current.contains(event.target as Node)) {
+        setLeagueMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLeagueMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [leagueMenuOpen]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(['Tümü', ...ALBUM_LEAGUE_CATEGORIES]);
@@ -206,24 +229,24 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-zinc-200 dark:border-zinc-800/80">
           <nav
             aria-label="Sayfa konumu"
-            className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400"
+            className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-500 dark:text-zinc-300"
           >
             <button
               type="button"
               onClick={onGoHome}
-              className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-accent" />
               <span>{t('navHome')}</span>
             </button>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-600" />
+            <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <span className="text-accent font-semibold">{t('navAlbums')}</span>
           </nav>
 
           <button
             type="button"
             onClick={onGoHome}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('navBackHome')}</span>
@@ -236,7 +259,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
             {isDedicatedPage ? t('allPhotoAlbums') : t('matchAlbums')}
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300">
             {t('albumSearchSubtitlePrefix')}
             <span className="font-mono font-semibold text-accent">#0425</span>
             {t('albumSearchSubtitleSuffix')}
@@ -245,7 +268,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-300 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -255,7 +278,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               }}
               placeholder={t('albumSearchPlaceholder')}
               aria-label={t('albumSearchPlaceholder')}
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent transition-colors"
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-[#181A22] border border-zinc-300 dark:border-zinc-700/85 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent transition-colors"
             />
             {isSearching && (
               <button
@@ -265,7 +288,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                   setShowAllMatchedPhotos(false);
                 }}
                 aria-label={t('close')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -285,44 +308,107 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         </div>
       </div>
 
-      {/* League category filter bar */}
+      {/* League category dropdown bar */}
       <div className="mt-5 sm:mt-6 flex flex-col gap-3">
-        <div className="overflow-x-auto pb-1">
-          <div className="inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#121214] border border-zinc-200 dark:border-zinc-800 shadow-xs dark:shadow-none min-w-max">
-            {categories.map((category) => {
-              const active = selectedCategory === category;
-              const catCount = albumCountByCategory.get(category.toLowerCase()) || 0;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => setSelectedCategory(category)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-accent text-accent-fg'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div ref={leagueMenuRef} className="relative w-full sm:w-auto sm:min-w-[320px] max-w-md">
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={leagueMenuOpen}
+              onClick={() => setLeagueMenuOpen((prev) => !prev)}
+              className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-white dark:bg-[#181A22] border text-left transition-colors cursor-pointer shadow-xs dark:shadow-none ${
+                leagueMenuOpen
+                  ? 'border-accent ring-1 ring-accent/30'
+                  : 'border-zinc-200 dark:border-zinc-700/85 hover:border-accent/70'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Trophy className="w-4 h-4 text-accent shrink-0" />
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+                  Lig:
+                </span>
+                <span className="text-sm font-bold text-zinc-950 dark:text-white truncate">
+                  {selectedCategory}
+                </span>
+                <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-700/80 text-zinc-700 dark:text-zinc-200 tabular-nums shrink-0">
+                  {albumCountByCategory.get(selectedCategory.toLowerCase()) || 0}
+                </span>
+              </span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                <span className="hidden sm:inline text-[11px] font-medium text-zinc-400 dark:text-zinc-400">
+                  {leagueMenuOpen ? 'Kapat' : 'Tüm Ligler'}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-500 dark:text-zinc-300 transition-transform duration-150 ${
+                    leagueMenuOpen ? 'rotate-180 text-accent' : ''
                   }`}
-                >
-                  <span>{category}</span>
-                  {catCount > 0 && (
-                    <span
-                      className={`font-mono text-[10px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                />
+              </span>
+            </button>
+
+            {leagueMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Lig seçimi"
+                className="absolute left-0 top-full mt-2 w-full sm:w-[360px] max-h-80 overflow-y-auto z-30 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] shadow-xl p-1.5 space-y-0.5"
+              >
+                {categories.map((category) => {
+                  const active = selectedCategory === category;
+                  const catCount = albumCountByCategory.get(category.toLowerCase()) || 0;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSelectedCategory(category);
+                        setLeagueMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'bg-black/15 text-accent-fg'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                          ? 'bg-accent text-accent-fg font-bold'
+                          : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
                       }`}
                     >
-                      {catCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                      <span className="truncate">{category}</span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                            active
+                              ? 'bg-black/15 text-accent-fg'
+                              : 'bg-zinc-100 dark:bg-zinc-700/80 text-zinc-600 dark:text-zinc-300'
+                          }`}
+                        >
+                          {catCount}
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+
+          {selectedCategory !== 'Tümü' && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('Tümü');
+                setLeagueMenuOpen(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Tüm Ligleri Göster</span>
+            </button>
+          )}
         </div>
 
         {isSearching && (
-          <div className="text-xs text-zinc-600 dark:text-zinc-400">
+          <div className="text-xs text-zinc-600 dark:text-zinc-300">
             {searchingRemote ? (
               <span>Aranıyor...</span>
             ) : (
@@ -347,7 +433,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
                 Bulunan Fotoğraflar
               </h3>
-              <span className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono text-[11px] font-bold text-accent tabular-nums">
+              <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#181A22] border border-zinc-200 dark:border-zinc-700/85 font-mono text-[11px] font-bold text-accent tabular-nums">
                 {matchedPhotos.length}
               </span>
             </div>
@@ -371,11 +457,11 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 return (
                   <article
                     key={`match-${photo.id}`}
-                    className="group rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden flex flex-col hover:border-accent/60 transition-colors shadow-xs dark:shadow-none"
+                    className="group rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col hover:border-accent/60 transition-colors shadow-xs dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)]"
                   >
                     <div
                       onClick={() => onInspectPhoto(photo)}
-                      className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
+                      className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-900"
                     >
                       <ProtectedPhoto
                         src={photo.thumbnailUrl || photo.previewUrl}
@@ -403,16 +489,16 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         >
                           {album.title}
                         </button>
-                        <p className="mt-0.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
+                        <p className="mt-0.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-300 truncate">
                           {photo.filename}
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-zinc-200 dark:border-zinc-800/80">
+                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-zinc-200 dark:border-zinc-700/70">
                         <button
                           type="button"
                           onClick={() => onInspectPhoto(photo)}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{t('preview')}</span>
@@ -442,19 +528,19 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] overflow-hidden animate-pulse"
+              className="rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden animate-pulse"
             >
-              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-900" />
+              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-800" />
               <div className="p-5 space-y-3">
-                <div className="h-12 rounded-xl bg-zinc-200 dark:bg-zinc-900" />
-                <div className="h-4 w-2/3 rounded bg-zinc-200 dark:bg-zinc-900" />
+                <div className="h-12 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-4 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
               </div>
             </div>
           ))}
         </div>
       ) : filteredAlbums.length === 0 ? (
-        <div className="mt-10 p-12 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-center">
-          <Camera className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
+        <div className="mt-10 p-12 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-center">
+          <Camera className="w-9 h-9 text-zinc-400 dark:text-zinc-500 mx-auto mb-3" />
           <p className="text-base font-semibold text-zinc-950 dark:text-white">
             {isSearching
               ? 'Eşleşen albüm veya fotoğraf bulunamadı'
@@ -462,7 +548,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 ? 'Henüz yayınlanmış maç albümü bulunmuyor'
                 : `${selectedCategory} kategorisinde henüz albüm yok`}
           </p>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
             {isSearching
               ? 'Arama terimini temizleyerek veya başka bir lig seçerek mevcut albümleri görüntüleyebilirsiniz.'
               : 'Yönetim panelinden (/admin) yeni maç albümü yüklendiğinde burada anında listelenecektir.'}
@@ -481,7 +567,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedCategory('Tümü')}
-                className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent dark:bg-[#222530] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors cursor-pointer"
               >
                 Tüm Ligleri Göster
               </button>
@@ -512,12 +598,12 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               return (
                 <article
                   key={album.id}
-                  className="group rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#111114] overflow-hidden flex flex-col transition-all duration-200 hover:border-accent/60 shadow-xs dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
+                  className="group rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col transition-all duration-200 hover:border-accent/60 shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_36px_rgba(0,0,0,0.45)]"
                 >
                   {/* Top: Cover photo with top-right photo count badge */}
                   <div
                     onClick={() => onSelectAlbum(album)}
-                    className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
+                    className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-900"
                   >
                     {coverSrc ? (
                       <ProtectedPhoto
@@ -532,7 +618,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-zinc-500">
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-zinc-400">
                         <Camera className="w-8 h-8 text-accent/70 mb-1.5" />
                         <span className="text-xs font-medium">{album.title}</span>
                       </div>
@@ -567,16 +653,16 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       className="cursor-pointer space-y-3.5"
                     >
                       {hasTeams ? (
-                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090C] px-3 py-3.5">
+                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#12141B] px-3 py-3.5">
                           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5">
                             {/* Home team */}
                             <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
                               <TeamLogo
                                 src={resolvedHomeLogo}
                                 alt={album.homeTeam || 'Ev Sahibi'}
-                                imgClassName="w-11 h-11 rounded-full object-contain bg-white p-1 ring-2 ring-zinc-200 dark:ring-zinc-800 shadow-sm shrink-0"
-                                shieldWrapperClassName="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-900 ring-2 ring-zinc-300 dark:ring-zinc-800 flex items-center justify-center shrink-0"
-                                shieldClassName="w-5 h-5 text-zinc-500 dark:text-zinc-400"
+                                imgClassName="w-11 h-11 rounded-full object-contain bg-white p-1 ring-2 ring-zinc-200 dark:ring-zinc-700 shadow-sm shrink-0"
+                                shieldWrapperClassName="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 ring-2 ring-zinc-300 dark:ring-zinc-700 flex items-center justify-center shrink-0"
+                                shieldClassName="w-5 h-5 text-zinc-500 dark:text-zinc-300"
                               />
                               <span className="text-[11px] sm:text-xs font-bold text-zinc-900 dark:text-white leading-tight line-clamp-2">
                                 {album.homeTeam || 'Ev Sahibi'}
@@ -584,7 +670,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                             </div>
 
                             {/* Center score box */}
-                            <div className="px-3.5 py-2 rounded-xl bg-zinc-950 dark:bg-[#16161C] border border-accent/50 shadow-inner">
+                            <div className="px-3.5 py-2 rounded-xl bg-zinc-950 dark:bg-[#232630] border border-accent/55 shadow-inner">
                               <span className="font-mono text-base sm:text-lg font-extrabold text-accent tabular-nums whitespace-nowrap tracking-tight">
                                 {scoreLabel}
                               </span>
@@ -595,9 +681,9 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                               <TeamLogo
                                 src={resolvedAwayLogo}
                                 alt={album.awayTeam || 'Deplasman'}
-                                imgClassName="w-11 h-11 rounded-full object-contain bg-white p-1 ring-2 ring-zinc-200 dark:ring-zinc-800 shadow-sm shrink-0"
-                                shieldWrapperClassName="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-900 ring-2 ring-zinc-300 dark:ring-zinc-800 flex items-center justify-center shrink-0"
-                                shieldClassName="w-5 h-5 text-zinc-500 dark:text-zinc-400"
+                                imgClassName="w-11 h-11 rounded-full object-contain bg-white p-1 ring-2 ring-zinc-200 dark:ring-zinc-700 shadow-sm shrink-0"
+                                shieldWrapperClassName="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 ring-2 ring-zinc-300 dark:ring-zinc-700 flex items-center justify-center shrink-0"
+                                shieldClassName="w-5 h-5 text-zinc-500 dark:text-zinc-300"
                               />
                               <span className="text-[11px] sm:text-xs font-bold text-zinc-900 dark:text-white leading-tight line-clamp-2">
                                 {album.awayTeam || 'Deplasman'}
@@ -617,20 +703,20 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                           {album.category || 'AKSA Süper Lig'}
                         </span>
                         {album.shootDate && (
-                          <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium shrink-0">
-                            <Calendar className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
+                          <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-300 font-medium shrink-0">
+                            <Calendar className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-400" />
                             <span>{formatAlbumDateTr(album.shootDate)}</span>
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between gap-3">
+                    <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-700/70 flex items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => onShareAlbum(album)}
                         aria-label={`${album.title} albümünü paylaş`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-accent hover:border-accent transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700/85 bg-transparent dark:bg-[#222530] text-xs font-semibold text-zinc-700 dark:text-zinc-100 hover:text-accent hover:border-accent transition-colors cursor-pointer"
                       >
                         <Share2 className="w-3.5 h-3.5" />
                         <span>Paylaş</span>

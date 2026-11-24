@@ -162,20 +162,20 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-accent transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:text-accent transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Albümler Sayfasına Dön</span>
         </button>
 
-        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-8 shadow-sm dark:shadow-none">
+        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-8 shadow-sm dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
           <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/30 flex items-center justify-center text-accent">
             <Lock className="w-5 h-5" />
           </div>
           <h1 className="mt-5 font-display text-2xl font-bold text-zinc-950 dark:text-white">
             {album.title}
           </h1>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
             Bu albüm özel müşteri erişimi için şifre korumalıdır. Kareleri incelemek ve seçmek için
             tarafınıza iletilen PIN kodunu girin.
           </p>
@@ -184,7 +184,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
             <div>
               <label
                 htmlFor="album-pin-input"
-                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-2"
               >
                 Albüm Erişim Şifresi (PIN)
               </label>
@@ -195,7 +195,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder="Örn: 2026"
                 required
-                className="w-full px-4 py-3 rounded-xl bg-zinc-100 dark:bg-[#050505] border border-zinc-300 dark:border-zinc-700 text-zinc-950 dark:text-white font-mono text-sm focus:outline-none focus:border-accent"
+                className="w-full px-4 py-3 rounded-xl bg-zinc-100 dark:bg-[#111319] border border-zinc-300 dark:border-zinc-700 text-zinc-950 dark:text-white font-mono text-sm focus:outline-none focus:border-accent"
               />
               {pinError && <p className="mt-2 text-xs text-rose-500 dark:text-rose-400">{pinError}</p>}
             </div>
@@ -224,36 +224,36 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800/80">
         <nav
           aria-label="Sayfa konumu"
-          className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 min-w-0"
+          className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-500 dark:text-zinc-300 min-w-0"
         >
           {onGoHome && (
             <>
               <button
                 type="button"
                 onClick={onGoHome}
-                className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0 cursor-pointer"
               >
                 <Home className="w-3.5 h-3.5 text-accent" />
                 <span>Ana Sayfa</span>
               </button>
-              <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-600 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
             </>
           )}
           <button
             type="button"
             onClick={onBack}
-            className="text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors shrink-0 cursor-pointer font-medium"
+            className="text-zinc-700 dark:text-zinc-200 hover:text-accent transition-colors shrink-0 cursor-pointer font-medium"
           >
             Albümler
           </button>
-          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-600 shrink-0" />
+          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
           <span className="text-accent font-semibold truncate">{album.title}</span>
         </nav>
 
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Tüm Albümlere Dön</span>
@@ -263,7 +263,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
       {/* Album header */}
       <div className="mt-5 pb-6 border-b border-zinc-200 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div className="max-w-2xl min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-300">
             <span className="text-accent font-semibold">{album.category}</span>
             {album.shootDate && (
               <>
@@ -285,14 +285,14 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
           </h1>
 
           {(album.homeTeam || album.awayTeam) && (
-            <div className="mt-3 inline-flex max-w-full flex-wrap items-center gap-2.5 sm:gap-3.5 px-3.5 sm:px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]">
+            <div className="mt-3 inline-flex max-w-full flex-wrap items-center gap-2.5 sm:gap-3.5 px-3.5 sm:px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22]">
               <span className="inline-flex items-center gap-2 min-w-0">
                 <TeamLogo
                   src={resolvedHomeLogo}
                   alt={album.homeTeam || 'Ev Sahibi'}
                   imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
                   shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
-                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-300"
                 />
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-wide text-zinc-950 dark:text-white truncate max-w-[130px] sm:max-w-none">
                   {album.homeTeam || 'Takım 1'}
@@ -310,7 +310,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                   alt={album.awayTeam || 'Deplasman'}
                   imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
                   shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
-                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-300"
                 />
               </span>
             </div>
@@ -321,7 +321,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
           <button
             type="button"
             onClick={() => onShareAlbum(album)}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#121214] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors whitespace-nowrap cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{t('shareAlbum')}</span>
@@ -336,7 +336,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
             className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               selectMode
                 ? 'border-accent bg-accent/15 text-accent'
-                : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#121214] text-zinc-800 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500'
+                : 'border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-zinc-800 dark:text-zinc-100 hover:border-zinc-400 dark:hover:border-zinc-500'
             }`}
           >
             <CheckSquare className="w-3.5 h-3.5" />
@@ -358,7 +358,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
       {photos.length > 0 && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-300 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={photoQuery}
@@ -368,14 +368,14 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
               }}
               placeholder="Kod (#0425) veya dosya adı ara..."
               aria-label="Albüm içinde fotoğraf kodu veya dosya adı ara"
-              className="w-full pl-10 pr-9 py-2 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent transition-colors"
+              className="w-full pl-10 pr-9 py-2 rounded-xl bg-white dark:bg-[#181A22] border border-zinc-300 dark:border-zinc-700/85 text-xs sm:text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent transition-colors"
             />
             {photoQuery.trim().length > 0 && (
               <button
                 type="button"
                 onClick={() => setPhotoQuery('')}
                 aria-label="Fotoğraf aramasını temizle"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -384,13 +384,13 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
 
           <div className="flex items-center gap-3 ml-auto">
             {photoQuery.trim().length > 0 && (
-              <span className="text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
+              <span className="text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
                 <span className="font-mono font-bold text-accent">{filteredPhotos.length}</span> /{' '}
                 {photos.length} kare
               </span>
             )}
 
-            <div className="inline-flex items-center p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214]">
+            <div className="inline-flex items-center p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22]">
               <button
                 type="button"
                 onClick={() => setCompactGrid(true)}
@@ -398,7 +398,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                   compactGrid
                     ? 'bg-accent text-accent-fg'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
                 <Grid3X3 className="w-3.5 h-3.5" />
@@ -411,7 +411,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                   !compactGrid
                     ? 'bg-accent text-accent-fg'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
                 <Grid2X2 className="w-3.5 h-3.5" />
@@ -424,7 +424,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
 
       {/* Multi-select action bar */}
       {selectMode && (
-        <div className="mt-4 p-4 rounded-xl border border-accent/40 bg-white dark:bg-[#121214] flex flex-wrap items-center justify-between gap-4">
+        <div className="mt-4 p-4 rounded-xl border border-accent/40 bg-white dark:bg-[#181A22] flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 text-sm">
             <button
               type="button"
@@ -435,7 +435,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                 ? 'Tüm Seçimi Temizle'
                 : 'Tüm Kareleri Seç'}
             </button>
-            <span className="text-zinc-600 dark:text-zinc-400 tabular-nums">
+            <span className="text-zinc-600 dark:text-zinc-300 tabular-nums">
               {selectedIds.length} / {filteredPhotos.length} kare seçildi
             </span>
           </div>
@@ -454,7 +454,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
       {/* Loading / Empty / Photo Grid */}
       {loadingPhotos ? (
         <div className="mt-8 space-y-4">
-          <div className="flex items-center justify-center gap-2 text-sm text-zinc-600 dark:text-zinc-400 py-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-zinc-600 dark:text-zinc-300 py-4">
             <Loader2 className="w-4 h-4 text-accent animate-spin" />
             <span>Albüm fotoğrafları yükleniyor...</span>
           </div>
@@ -462,26 +462,26 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
             {Array.from({ length: 12 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-[4/3] rounded-xl bg-zinc-200 dark:bg-zinc-900 animate-pulse"
+                className="aspect-[4/3] rounded-xl bg-zinc-200 dark:bg-zinc-800 animate-pulse"
               />
             ))}
           </div>
         </div>
       ) : photos.length === 0 ? (
-        <div className="mt-8 p-10 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-center">
+        <div className="mt-8 p-10 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-center">
           <p className="text-base font-semibold text-zinc-950 dark:text-white">
             Bu albümde henüz fotoğraf yok
           </p>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
             Yönetim panelinden fotoğraf eklendiğinde bu alanda filigranlı ve numaralı olarak görüntülenecektir.
           </p>
         </div>
       ) : filteredPhotos.length === 0 ? (
-        <div className="mt-8 p-10 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] text-center">
+        <div className="mt-8 p-10 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-center">
           <p className="text-sm font-semibold text-zinc-950 dark:text-white">
             &ldquo;{photoQuery}&rdquo; ile eşleşen fotoğraf bulunamadı
           </p>
-          <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-300">
             Örnek olarak #0425, 0425 veya orijinal dosya adı (IMG_4021) ile arama yapabilirsiniz.
           </p>
           <button
@@ -508,10 +508,10 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
               return (
                 <article
                   key={photo.id}
-                  className={`group rounded-xl border overflow-hidden bg-white dark:bg-[#121214] transition-colors shadow-xs dark:shadow-none ${
+                  className={`group rounded-xl border overflow-hidden bg-white dark:bg-[#181A22] transition-colors shadow-xs dark:shadow-none ${
                     isSelected
                       ? 'border-accent'
-                      : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                      : 'border-zinc-200 dark:border-zinc-700/85 hover:border-zinc-300 dark:hover:border-zinc-500'
                   }`}
                 >
                   <div
@@ -522,7 +522,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                         onInspectPhoto(photo);
                       }
                     }}
-                    className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-950"
+                    className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-zinc-900"
                   >
                     <ProtectedPhoto
                       src={photo.thumbnailUrl || photo.previewUrl}
@@ -550,7 +550,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                         {isSelected ? (
                           <CheckSquare className="w-3.5 h-3.5" />
                         ) : (
-                          <Square className="w-3.5 h-3.5 text-zinc-400" />
+                          <Square className="w-3.5 h-3.5 text-zinc-300" />
                         )}
                       </div>
                     )}
@@ -560,7 +560,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onInspectPhoto(photo)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                     >
                       <Eye className="w-3 h-3" />
                       <span>{t('preview')}</span>
@@ -582,7 +582,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
 
           {filteredPhotos.length > visibleLimit && (
             <div className="mt-8 flex flex-col items-center gap-2">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+              <p className="text-xs text-zinc-500 dark:text-zinc-300 font-mono tabular-nums">
                 {visiblePhotos.length} / {filteredPhotos.length} fotoğraf gösteriliyor
               </p>
               <button
@@ -622,7 +622,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                 key={other.id}
                 type="button"
                 onClick={() => onSelectOtherAlbum(other)}
-                className="text-left rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-3.5 hover:border-accent/60 transition-colors flex items-center justify-between gap-3 cursor-pointer group shadow-xs dark:shadow-none"
+                className="text-left rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-3.5 hover:border-accent/60 transition-colors flex items-center justify-between gap-3 cursor-pointer group shadow-xs dark:shadow-none"
               >
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-accent truncate">

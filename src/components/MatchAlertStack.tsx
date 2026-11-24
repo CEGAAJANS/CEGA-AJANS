@@ -154,7 +154,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
                   }
                 : undefined
             }
-            className={`pointer-events-auto relative overflow-hidden rounded-2xl border bg-white dark:bg-[#111216] ${meta.borderClass} ${
+            className={`pointer-events-auto relative overflow-hidden rounded-2xl border bg-white dark:bg-[#191B24] ${meta.borderClass} ${
               canInspect ? 'cursor-pointer active:scale-[0.99] transition-transform' : ''
             }`}
           >
@@ -215,7 +215,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
               </p>
 
               {/* High-Contrast Mobile Scoreboard Strip with Team Logos & Wrapping Names */}
-              <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl bg-zinc-100/95 dark:bg-[#191B22] border border-zinc-200 dark:border-zinc-800 px-2.5 py-2.5 sm:px-3">
+              <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl bg-zinc-100/95 dark:bg-[#232632] border border-zinc-200 dark:border-zinc-700/80 px-2.5 py-2.5 sm:px-3">
                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                   <TeamLogo
                     src={alert.homeLogo}

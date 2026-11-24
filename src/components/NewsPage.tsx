@@ -79,7 +79,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           <button
             type="button"
             onClick={() => onSelectArticle(null)}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-accent transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:text-accent transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>{t('allNews')}</span>
@@ -95,7 +95,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-300">
           <span className="text-accent font-semibold">{activeArticle.category}</span>
           <span aria-hidden="true">·</span>
           <span>{formatNewsDate(activeArticle.publishedAt, lang)}</span>
@@ -107,11 +107,11 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           {activeArticle.title}
         </h1>
 
-        <p className="mt-4 text-base sm:text-lg text-zinc-700 dark:text-zinc-300 leading-relaxed">
+        <p className="mt-4 text-base sm:text-lg text-zinc-700 dark:text-zinc-200 leading-relaxed">
           {activeArticle.summary}
         </p>
 
-        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-200 dark:bg-zinc-950 aspect-[16/10]">
+        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-zinc-200 dark:bg-zinc-900 aspect-[16/10]">
           <NewsCoverPhoto
             src={activeArticle.coverUrl}
             alt={activeArticle.title}
@@ -123,12 +123,12 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           />
         </div>
 
-        <div className="mt-8 space-y-4 text-sm sm:text-base text-zinc-800 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+        <div className="mt-8 space-y-4 text-sm sm:text-base text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
           {activeArticle.content}
         </div>
 
-        <div className="mt-8 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] shadow-xs dark:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="text-xs text-zinc-600 dark:text-zinc-400">
+        <div className="mt-8 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] shadow-xs dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-xs text-zinc-600 dark:text-zinc-300">
             <p className="font-semibold text-zinc-950 dark:text-white">
               Telif Hakkı: © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip
             </p>
@@ -142,7 +142,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenAlbum(linkedAlbum)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#0A0A0C] text-xs font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/85 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors cursor-pointer"
               >
                 <Images className="w-3.5 h-3.5" />
                 <span>{t('openAlbum')}</span>
@@ -168,7 +168,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectArticle(item)}
-                  className="text-left rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-4 hover:border-accent/60 transition-colors cursor-pointer shadow-xs dark:shadow-none"
+                  className="text-left rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-4 hover:border-accent/60 transition-colors cursor-pointer shadow-xs dark:shadow-none"
                 >
                   <p className="text-[11px] font-medium text-accent">{item.category}</p>
                   <p className="mt-1 text-sm font-semibold text-zinc-950 dark:text-white line-clamp-2">{item.title}</p>
@@ -188,7 +188,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-accent transition-colors mb-3 cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-accent transition-colors mb-3 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('navBackHome')}</span>
@@ -201,7 +201,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
             {t('navNews')}
           </h1>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl">
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl">
             {lang === 'en'
               ? 'On-pitch coverage, match reports and announcements through the lens of Cemil Garip & Tandoğan Garip.'
               : 'Cemil Garip ve Tandoğan Garip objektifinden saha içi gelişmeler, karşılaşma raporları ve duyurular. Her haberi doğrudan bağlantısıyla sosyal medyada paylaşabilirsiniz.'}
@@ -210,13 +210,13 @@ export const NewsPage: React.FC<NewsPageProps> = ({
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={lang === 'en' ? 'Search news...' : 'Haberlerde ara...'}
-              className="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#121214] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-accent"
+              className="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#181A22] border border-zinc-300 dark:border-zinc-700/85 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent"
             />
           </div>
         </div>
@@ -232,7 +232,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               categoryFilter === cat
                 ? 'bg-accent text-accent-fg'
-                : 'bg-white dark:bg-[#121214] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                : 'bg-white dark:bg-[#181A22] border border-zinc-200 dark:border-zinc-700/85 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
             {cat === 'ALL' ? t('all') : cat}
@@ -248,28 +248,28 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden animate-pulse"
+              className="rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden animate-pulse"
             >
-              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-900" />
+              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-800" />
               <div className="p-5 space-y-3">
                 <div className="flex items-center gap-2">
-                  <div className="h-3 w-20 rounded bg-zinc-200 dark:bg-zinc-800" />
-                  <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-3 w-20 rounded bg-zinc-200 dark:bg-zinc-700/70" />
+                  <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-700/70" />
                 </div>
-                <div className="h-5 w-11/12 rounded bg-zinc-200 dark:bg-zinc-800" />
-                <div className="h-5 w-3/4 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-5 w-11/12 rounded bg-zinc-200 dark:bg-zinc-700/70" />
+                <div className="h-5 w-3/4 rounded bg-zinc-200 dark:bg-zinc-700/70" />
                 <div className="space-y-1.5 pt-1">
-                  <div className="h-3 w-full rounded bg-zinc-200 dark:bg-zinc-800" />
-                  <div className="h-3 w-5/6 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-3 w-full rounded bg-zinc-200 dark:bg-zinc-700/70" />
+                  <div className="h-3 w-5/6 rounded bg-zinc-200 dark:bg-zinc-700/70" />
                 </div>
               </div>
             </div>
           ))}
         </div>
       ) : filteredNews.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] p-12 text-center shadow-xs dark:shadow-none">
+        <div className="mt-10 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-12 text-center shadow-xs dark:shadow-none">
           <p className="text-base font-semibold text-zinc-950 dark:text-white">{t('noMatchingNews')}</p>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
             {t('noMatchingNewsHint')}
           </p>
         </div>
@@ -278,13 +278,13 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           {filteredNews.map((article) => (
             <article
               key={article.id}
-              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] overflow-hidden flex flex-col justify-between group shadow-xs dark:shadow-none"
+              className="rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col justify-between group shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_32px_rgba(0,0,0,0.4)] hover:border-accent/55 transition-colors"
             >
               <div>
                 <button
                   type="button"
                   onClick={() => onSelectArticle(article)}
-                  className="w-full block aspect-[16/10] overflow-hidden bg-zinc-200 dark:bg-zinc-950 cursor-pointer"
+                  className="w-full block aspect-[16/10] overflow-hidden bg-zinc-200 dark:bg-zinc-900 cursor-pointer"
                 >
                   <NewsCoverPhoto
                     src={article.coverUrl}
@@ -299,7 +299,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                 </button>
 
                 <div className="p-5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-300">
                     <span className="text-accent font-semibold">{article.category}</span>
                     <span aria-hidden="true">·</span>
                     <span>{formatNewsDate(article.publishedAt, lang)}</span>
@@ -313,17 +313,17 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                       {article.title}
                     </button>
                   </h2>
-                  <p className="mt-2 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-3">
+                  <p className="mt-2 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed line-clamp-3">
                     {article.summary}
                   </p>
                 </div>
               </div>
 
-              <div className="px-5 pb-5 pt-3 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between gap-3">
+              <div className="px-5 pb-5 pt-3 border-t border-zinc-200 dark:border-zinc-700/70 flex items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => onShareArticle(article)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-transparent dark:bg-[#222530] text-xs font-medium text-zinc-700 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   <span>{t('share')}</span>

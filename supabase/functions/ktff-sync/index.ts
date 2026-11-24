@@ -1279,7 +1279,7 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   return { wasLive, wasPlayed, wasHT };
 }
 
-type OneSignalMatchPhase = 'kickoff' | 'goal' | 'halftime' | 'fulltime';
+type OneSignalMatchPhase = 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'fulltime';
 
 const ONESIGNAL_BRAND_ICON =
   'https://cegaajansphoto.com/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
@@ -1288,6 +1288,7 @@ const ONESIGNAL_PHASE_STYLE: Record<
   OneSignalMatchPhase,
   { symbol: string; badgeTr: string; badgeEn: string; accentHex: string }
 > = {
+  reminder: { symbol: '⏰', badgeTr: '30 DK KALDI', badgeEn: '30 MIN LEFT', accentHex: 'FFEAB308' },
   kickoff: { symbol: '🔴', badgeTr: 'CANLI', badgeEn: 'LIVE', accentHex: 'FFDC2626' },
   goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE', accentHex: 'FF16A34A' },
   halftime: { symbol: '⏸️', badgeTr: 'İY', badgeEn: 'HT', accentHex: 'FFD97706' },
@@ -1963,14 +1964,57 @@ Deno.serve(async (req) => {
 
     for (const next of allScrapedMatches) {
       const prev = prevById.get(next.id);
-      if (!prev) continue;
-
-      const { wasLive, wasPlayed, wasHT } = derivePrevPhase(prev);
-      const prevHome = prev.home_score !== null && prev.home_score !== undefined ? Number(prev.home_score) : 0;
-      const prevAway = prev.away_score !== null && prev.away_score !== undefined ? Number(prev.away_score) : 0;
+      const prevPhase = prev ? derivePrevPhase(prev) : { wasLive: false, wasPlayed: false, wasHT: false };
+      const { wasLive, wasPlayed, wasHT } = prevPhase;
       const scoreStr = `${next.home_score} - ${next.away_score}`;
       const matchIcon = next.home_logo || next.away_logo || null;
       const minuteLabel = next.minute ? `${next.minute}` : 'CANLI';
+
+      // R) 30-Minute Pre-Match Reminder (only targets match_<id>="true" / all_matches="true" subscribers)
+      const hasKnownKickoffPre = Boolean(next.match_time) && !isCyprusMidnightIso(next.match_time);
+      const kickoffMsPre =
+        hasKnownKickoffPre && next.match_time ? Date.parse(next.match_time) : Number.NaN;
+      const minutesUntilKickoff = Number.isFinite(kickoffMsPre)
+        ? (kickoffMsPre - nowMs) / 60_000
+        : Number.NaN;
+      if (
+        !wasLive &&
+        !wasPlayed &&
+        !next._isLive &&
+        !next._isPlayed &&
+        !next.is_half_time &&
+        Number.isFinite(minutesUntilKickoff) &&
+        minutesUntilKickoff > 1 &&
+        minutesUntilKickoff <= 30.5
+      ) {
+        const minsLeft = Math.max(1, Math.round(minutesUntilKickoff));
+        const offsetHours = getCyprusUtcOffsetHours(kickoffMsPre);
+        const localDt = new Date(kickoffMsPre + offsetHours * 3_600_000);
+        const hhmm = `${String(localDt.getUTCHours()).padStart(2, '0')}:${String(localDt.getUTCMinutes()).padStart(2, '0')}`;
+        const msgTr =
+          minsLeft >= 25
+            ? `Maç 30 dakikaya başlayacak (${hhmm})\n${next.league}`
+            : `Maç ${minsLeft} dakikaya başlayacak (${hhmm})\n${next.league}`;
+        const msgEn =
+          minsLeft >= 25
+            ? `Match starts in 30 minutes (${hhmm})\n${next.league}`
+            : `Match starts in ${minsLeft} minutes (${hhmm})\n${next.league}`;
+        await dispatchOnce(
+          `${next.id}:reminder`,
+          next.id,
+          'reminder',
+          `⏰ ${next.home_team} - ${next.away_team}`,
+          msgTr,
+          `⏰ ${next.home_team} vs ${next.away_team}`,
+          msgEn,
+          { iconUrl: matchIcon, league: next.league, scoreText: hhmm }
+        );
+      }
+
+      if (!prev) continue;
+
+      const prevHome = prev.home_score !== null && prev.home_score !== undefined ? Number(prev.home_score) : 0;
+      const prevAway = prev.away_score !== null && prev.away_score !== undefined ? Number(prev.away_score) : 0;
 
       // A) Kickoff (CANLI)
       if (!wasLive && !wasPlayed && next._isLive) {
