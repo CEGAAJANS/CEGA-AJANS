@@ -42,6 +42,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
   priority = false,
 }) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [measuredRatio, setMeasuredRatio] = useState<string | null>(null);
 
   const cleanPhone = (contactSettings.whatsappPhone || '905338889018').replace(/[^0-9]/g, '');
   const inquiryUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
@@ -53,13 +54,22 @@ export const AdBanner: React.FC<AdBannerProps> = ({
   const displayHost = cleanLinkUrl ? getDisplayHost(cleanLinkUrl) : '';
   const useNaturalFullWidth = naturalFullWidth && hasCreative;
   const useDesktopWide = !useNaturalFullWidth && desktopWide && hasCreative;
+  const defaultNaturalRatio = slot.imageUrl?.includes('EMEL_REKLAM_INCE_OPT')
+    ? '1440 / 253'
+    : `${slot.width || 728} / ${slot.height || 90}`;
+  const reservedNaturalRatio = measuredRatio || defaultNaturalRatio;
+
   const imageClassName = useNaturalFullWidth
-    ? `w-full h-auto block${
+    ? `w-full h-full object-contain block${
         cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''
       }`
     : `w-full h-full ${
         slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
       }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
+
+  useEffect(() => {
+    setMeasuredRatio(null);
+  }, [slot.imageUrl]);
 
   useEffect(() => {
     if (!confirmOpen) return;
@@ -74,10 +84,20 @@ export const AdBanner: React.FC<AdBannerProps> = ({
     <img
       src={slot.imageUrl}
       alt={slot.sponsorTitle || slot.name}
-      loading={priority ? 'eager' : 'lazy'}
-      fetchPriority={priority ? 'high' : 'auto'}
+      loading="eager"
+      fetchPriority={priority ? 'high' : 'low'}
       decoding="async"
       referrerPolicy="no-referrer"
+      onLoad={(e) => {
+        if (!useNaturalFullWidth) return;
+        const img = e.currentTarget;
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          const next = `${img.naturalWidth} / ${img.naturalHeight}`;
+          if (next !== defaultNaturalRatio) {
+            setMeasuredRatio(next);
+          }
+        }
+      }}
       className={imageClassName}
     />
   );
@@ -87,7 +107,10 @@ export const AdBanner: React.FC<AdBannerProps> = ({
       <div
         style={
           useNaturalFullWidth
-            ? undefined
+            ? {
+                aspectRatio: reservedNaturalRatio,
+                backgroundColor: slot.backgroundColor || undefined,
+              }
             : useDesktopWide
               ? {
                   backgroundColor: slot.backgroundColor || undefined,

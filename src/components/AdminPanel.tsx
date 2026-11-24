@@ -736,8 +736,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-7 sm:p-8 shadow-2xl">
           <div className="flex flex-col items-center text-center">
             <img
-              src="/assets/cegaajans-logo.png"
+              src="/assets/cegaajans-logo.webp"
               alt="CegaAjans Photography"
+              width={512}
+              height={172}
               loading="eager"
               fetchPriority="high"
               decoding="async"

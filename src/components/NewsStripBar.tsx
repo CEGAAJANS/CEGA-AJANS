@@ -5,6 +5,7 @@ import { useLanguage } from '../lib/i18n';
 
 interface NewsStripBarProps {
   news: NewsArticle[];
+  loading?: boolean;
   onReadArticle: (article: NewsArticle) => void;
   onOpenAllNews: () => void;
 }
@@ -22,11 +23,25 @@ function formatShortDate(iso: string): string {
 
 export const NewsStripBar: React.FC<NewsStripBarProps> = ({
   news,
+  loading = false,
   onReadArticle,
   onOpenAllNews,
 }) => {
   const { t } = useLanguage();
-  if (!news || news.length === 0) return null;
+  if (!news || news.length === 0) {
+    if (!loading) return null;
+    return (
+      <div
+        aria-hidden="true"
+        className="bg-zinc-100 dark:bg-[#12141B] border-b border-zinc-200 dark:border-zinc-700/80"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-3 animate-pulse">
+          <div className="h-5 w-16 rounded-md bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+          <div className="h-3.5 flex-1 max-w-md rounded bg-zinc-200 dark:bg-zinc-800" />
+        </div>
+      </div>
+    );
+  }
 
   const stripItems = news.slice(0, 6);
 

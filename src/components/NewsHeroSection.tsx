@@ -12,6 +12,7 @@ import { useLanguage } from '../lib/i18n';
 
 interface NewsHeroSectionProps {
   news: NewsArticle[];
+  loading?: boolean;
   onReadArticle: (article: NewsArticle) => void;
   onOpenAllNews: () => void;
 }
@@ -30,6 +31,7 @@ function formatTrDate(iso: string, lang: 'tr' | 'en'): string {
 
 export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
   news,
+  loading = false,
   onReadArticle,
   onOpenAllNews,
 }) => {
@@ -60,7 +62,40 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
   }, [slides.length, isPaused]);
 
   if (!activeArticle) {
-    return null;
+    if (!loading) {
+      return null;
+    }
+    return (
+      <section
+        id="haber-vitrini"
+        aria-label="Haber vitrini yükleniyor"
+        className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]"
+      >
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10 lg:pt-10 lg:pb-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch animate-pulse">
+            <div className="lg:col-span-5 flex flex-col justify-between py-1">
+              <div>
+                <div className="h-4 w-44 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="mt-4 h-28 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+                <div className="mt-4 h-16 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+                <div className="mt-6 flex gap-3">
+                  <div className="h-11 w-32 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-11 w-36 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+                </div>
+              </div>
+              <div className="mt-7 pt-5 border-t border-zinc-200/90 dark:border-zinc-700/75">
+                <div className="h-10 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+              </div>
+            </div>
+            <div className="lg:col-span-7">
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922]">
+                <div className="h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-200 dark:bg-zinc-800" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   const handlePrev = (e: React.MouseEvent) => {
@@ -115,13 +150,13 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
               </p>
 
               <h2
-                className="mt-3 font-display font-bold text-zinc-950 dark:text-white tracking-tight text-balance leading-[1.08] break-words line-clamp-3"
+                className="mt-3 font-display font-bold text-zinc-950 dark:text-white tracking-tight text-balance leading-[1.08] break-words line-clamp-3 min-h-[3.25em]"
                 style={{ fontSize: 'clamp(1.8rem, 3.1vw, 2.85rem)' }}
               >
                 {activeArticle.title}
               </h2>
 
-              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-200 leading-relaxed max-w-lg line-clamp-3">
+              <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-600 dark:text-zinc-200 leading-relaxed max-w-lg line-clamp-3 min-h-[4.9em]">
                 {activeArticle.summary}
               </p>
 
@@ -180,12 +215,12 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
             onBlur={() => setIsPaused(false)}
           >
             <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
-              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
+              <div className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => onReadArticle(activeArticle)}
                   aria-label={`${activeArticle.title} haberini oku`}
-                  className="relative w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
+                  className="absolute inset-0 w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <NewsCoverPhoto
                     key={activeArticle.id}
@@ -270,7 +305,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
                           alt={article.title}
                           maxEdge={320}
                           sizes="(max-width: 640px) 20vw, 140px"
-                          loading="lazy"
+                          loading="eager"
                           variant="card"
                           className="w-full h-full"
                         />

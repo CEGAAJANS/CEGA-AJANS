@@ -197,8 +197,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <img
-            src="/assets/cegaajans-logo.png"
+            src="/assets/cegaajans-logo.webp"
             alt="CegaAjans Photography"
+            width={512}
+            height={172}
             loading="eager"
             fetchPriority="high"
             decoding="async"

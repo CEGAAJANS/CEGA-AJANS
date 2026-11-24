@@ -1,11 +1,17 @@
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE_NAME = 'cegaajans-pwa-v27';
+const CACHE_NAME = 'cegaajans-pwa-v28';
+const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
 const CORE_ASSETS = [
   '/manifest.json',
   '/alaykoy-logo.jpg',
+  '/assets/cegaajans-logo.webp',
+  '/assets/cegaajans-news-signature.webp',
+  '/assets/aistudio/China_Bazaar_Reklam_opt.webp',
+  '/assets/aistudio/EMEL_REKLAM_INCE_OPT.webp',
+  '/assets/aistudio/watermark_logo_opt.webp',
   '/assets/aistudio/web_cega_logo_0a85af8a.jpg',
   '/icon-192x192.png',
   '/icon-512x512.png',
@@ -13,6 +19,19 @@ const CORE_ASSETS = [
   '/apple-touch-icon.png',
   '/favicon.ico',
 ];
+
+async function trimMediaCacheIfNeeded(cache, maxEntries = 180) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const excess = keys.length - maxEntries;
+    for (let i = 0; i < excess; i += 1) {
+      await cache.delete(keys[i]);
+    }
+  } catch {
+    // Ignore cache trim errors
+  }
+}
 
 async function readSwSyncState() {
   try {
@@ -252,7 +271,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) => {
-            if (key !== CACHE_NAME && key !== SYNC_STATE_CACHE) {
+            if (key !== CACHE_NAME && key !== MEDIA_CACHE_NAME && key !== SYNC_STATE_CACHE) {
               return caches.delete(key);
             }
             return Promise.resolve();
@@ -377,7 +396,35 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) {
+    const isExternalPublicMedia =
+      (request.destination === 'image' ||
+        url.hostname.endsWith('.r2.dev') ||
+        (url.hostname.endsWith('.supabase.co') &&
+          url.pathname.includes('/storage/v1/object/public/'))) &&
+      !url.hostname.includes('onesignal');
+
+    if (!isExternalPublicMedia) return;
+
+    event.respondWith(
+      caches.open(MEDIA_CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          const networkFetch = fetch(request)
+            .then((response) => {
+              if (response && (response.status === 200 || response.type === 'opaque')) {
+                const copy = response.clone();
+                cache.put(request, copy).then(() => trimMediaCacheIfNeeded(cache));
+              }
+              return response;
+            })
+            .catch(() => cached);
+
+          return cached || networkFetch;
+        })
+      )
+    );
+    return;
+  }
 
   // Network-first for JS/CSS bundles so UI updates appear immediately
   if (/\.(js|mjs|css|html|json)(\?.*)?$/i.test(url.pathname)) {

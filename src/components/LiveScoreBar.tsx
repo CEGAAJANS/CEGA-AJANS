@@ -638,10 +638,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
         </div>
 
         {/* Mobile Slowly Moving Marquee Scoreboard Cards */}
-        <div className="relative pb-3">
+        <div className="relative pb-3 min-h-[148px]">
           {loading && baseItems.length === 0 ? (
             <div className="px-3.5">
-              <div className="h-28 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] animate-pulse" />
+              <div className="h-[136px] rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] animate-pulse" />
             </div>
           ) : baseItems.length === 0 ? (
             <div className="px-3.5">

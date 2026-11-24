@@ -104,7 +104,7 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
           observer.disconnect();
         }
       },
-      { rootMargin: '280px 0px' }
+      { rootMargin: '750px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();

@@ -209,20 +209,20 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <p className="mt-1 font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
                   {activeSlide.album.title}
                 </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-300">
-                  <span className="font-semibold text-accent">
+                <div className="mt-1 flex items-center gap-x-2 text-xs text-zinc-600 dark:text-zinc-300 min-h-[20px] truncate whitespace-nowrap overflow-hidden">
+                  <span className="font-semibold text-accent shrink-0">
                     {activeSlide.album.category || t('heroTagline')}
                   </span>
                   {activeSlide.album.shootDate && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{activeSlide.album.shootDate}</span>
+                      <span className="truncate">{activeSlide.album.shootDate}</span>
                     </>
                   )}
                   {activeSlide.photoLabel && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{activeSlide.photoLabel}</span>
+                      <span className="font-mono tabular-nums shrink-0">{activeSlide.photoLabel}</span>
                     </>
                   )}
                 </div>
@@ -240,13 +240,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           >
             <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
               {/* Primary Spotlight Frame */}
-              <div className="relative flex-1 min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
+              <div className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
                 {activeSlide ? (
                   <button
                     type="button"
                     onClick={() => onSelectAlbum(activeSlide.album)}
                     aria-label={`${activeSlide.album.title} albümünü aç`}
-                    className="relative w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
+                    className="absolute inset-0 w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <ProtectedPhoto
                       key={activeSlide.id}
@@ -351,7 +351,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                           isPreWatermarked={slide.isPreWatermarked}
                           maxEdge={280}
                           sizes="(max-width: 640px) 20vw, 140px"
-                          loading="lazy"
+                          loading="eager"
                           className="w-full h-full"
                         />
                         {isActive && (

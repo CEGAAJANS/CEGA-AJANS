@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Newspaper } from 'lucide-react';
 import { getResponsiveSrcSet, pickBestSourceForWidth } from '../utils/responsiveImage';
 
-export const NEWS_SIGNATURE_LOGO_URL = '/assets/cegaajans-news-signature.png';
+export const NEWS_SIGNATURE_LOGO_URL = '/assets/cegaajans-news-signature.webp';
 
 interface NewsCoverPhotoProps {
   src: string;
@@ -88,7 +88,7 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = ({
         <img
           src={NEWS_SIGNATURE_LOGO_URL}
           alt=""
-          loading="lazy"
+          loading={variant === 'hero' ? 'eager' : 'lazy'}
           decoding="async"
           draggable={false}
           className={`w-auto object-contain block contrast-110 saturate-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.42)] ${

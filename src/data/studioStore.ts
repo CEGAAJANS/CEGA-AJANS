@@ -12,6 +12,7 @@ import type {
 const STORAGE_KEY = 'cegaajans_studio_state_v1';
 const HERO_TOP_AD_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_v1';
 const HERO_TOP_AD_LINK_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_link_v2';
+const HERO_TOP_AD_OPT_MIGRATION_KEY = 'cegaajans_seed_ad_china_bazaar_opt_v3';
 const HERO_BOTTOM_AD_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_v1';
 const HERO_BOTTOM_AD_FIT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_fit_v2';
 const HERO_BOTTOM_AD_SLIM_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_slim_v3';
@@ -43,7 +44,7 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     sizeLabel: '728 × 90',
     width: 728,
     height: 90,
-    imageUrl: '/assets/aistudio/China_Bazaar_Reklam_ccbede62.png',
+    imageUrl: '/assets/aistudio/China_Bazaar_Reklam_opt.webp',
     sponsorTitle: 'China Bazaar — Alışveriş keyfini, bizimle çıkartın!',
     linkUrl: 'https://www.chinabazaarcyprus.com/',
     backgroundColor: '#FAF005',
@@ -368,6 +369,25 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
           });
         }
         localStorage.setItem(HERO_TOP_AD_LINK_MIGRATION_KEY, '1');
+      }
+
+      const alreadyMigratedHeroTopOpt =
+        localStorage.getItem(HERO_TOP_AD_OPT_MIGRATION_KEY) === '1';
+      if (!alreadyMigratedHeroTopOpt) {
+        const defaultHeroAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-top');
+        if (defaultHeroAd?.imageUrl) {
+          adSlots = adSlots.map((slot) => {
+            if (
+              slot.id === 'ad-hero-top' &&
+              slot.imageUrl === '/assets/aistudio/China_Bazaar_Reklam_ccbede62.png'
+            ) {
+              migratedHeroAd = true;
+              return { ...slot, imageUrl: defaultHeroAd.imageUrl };
+            }
+            return slot;
+          });
+        }
+        localStorage.setItem(HERO_TOP_AD_OPT_MIGRATION_KEY, '1');
       }
 
       const alreadyMigratedHeroBottom = localStorage.getItem(HERO_BOTTOM_AD_MIGRATION_KEY) === '1';

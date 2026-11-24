@@ -103,6 +103,8 @@ import {
   syncMatchStateToServiceWorker,
   type MatchAlertSoundKind,
 } from './utils/matchReminders';
+import { pickBestSourceForWidth } from './utils/responsiveImage';
+import { ensureWatermarkLogoLoaded } from './utils/watermark';
 
 const ALL_MATCH_NOTIF_STORAGE_KEY = 'cegaajans_all_match_notifications';
 
@@ -944,6 +946,35 @@ export default function App() {
     void refreshSupabaseCms(false);
   }, [refreshSupabaseCms]);
 
+  // Quietly warm up watermark logo & top hero/news covers after first paint so carousel switches and scrolls feel instant
+  useEffect(() => {
+    const urlsToWarm = [
+      ...cmsAlbums.slice(0, 5).map((a) => pickBestSourceForWidth(a.coverUrl, 1100)),
+      ...cmsNews.slice(0, 5).map((n) => pickBestSourceForWidth(n.coverUrl, 1200)),
+    ].filter((u): u is string => Boolean(u && !u.startsWith('data:')));
+
+    const warmAssets = () => {
+      void ensureWatermarkLogoLoaded();
+      for (const src of urlsToWarm.slice(0, 8)) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.fetchPriority = 'low';
+        img.src = src;
+      }
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(warmAssets, { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(warmAssets, 250);
+    return () => window.clearTimeout(timer);
+  }, [cmsAlbums, cmsNews]);
+
   // Defer OneSignal Web Push SDK initialization by 1.5 seconds after first paint
   // and quietly re-sync tags for existing granted subscribers on the unified service worker
   useEffect(() => {
@@ -1511,6 +1542,7 @@ export default function App() {
       {activeView !== 'studio' && (
         <NewsStripBar
           news={cmsNews}
+          loading={cmsLoading}
           onReadArticle={handleOpenNewsArticle}
           onOpenAllNews={() => handleNavigateView('news')}
         />
@@ -1635,6 +1667,7 @@ export default function App() {
                 {/* Büyük Ekran Görselli Haber Vitrini */}
                 <NewsHeroSection
                   news={cmsNews}
+                  loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
                   onOpenAllNews={() => handleNavigateView('news')}
                 />
@@ -1723,8 +1756,10 @@ export default function App() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="inline-flex items-center rounded-xl bg-transparent p-0">
               <img
-                src="/assets/cegaajans-logo.png"
+                src="/assets/cegaajans-logo.webp"
                 alt="CegaAjans Photography"
+                width={512}
+                height={172}
                 loading="lazy"
                 decoding="async"
                 className="h-11 sm:h-13 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"

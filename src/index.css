@@ -16,6 +16,7 @@
     background-color: #f4f4f5;
     color: #09090b;
     scroll-behavior: smooth;
+    overflow-anchor: none;
     overflow-x: clip;
     overscroll-behavior-x: none;
     touch-action: pan-y pinch-zoom;
