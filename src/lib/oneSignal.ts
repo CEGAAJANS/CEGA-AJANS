@@ -144,7 +144,7 @@ export async function initOneSignal(): Promise<boolean> {
               resolve(false);
             }
           }),
-          2500,
+          6000,
           false
         );
 
@@ -178,9 +178,14 @@ export async function initOneSignal(): Promise<boolean> {
         return false;
       }
     })(),
-    3500,
+    7000,
     false
-  );
+  ).then((ok) => {
+    if (!ok) {
+      initPromise = null;
+    }
+    return ok;
+  });
 
   return initPromise;
 }
@@ -363,6 +368,13 @@ export async function subscribeToAllMatchesPush(matchIds: string[]): Promise<{
     const sdk = getActiveOneSignalSdk();
 
     if (ready && sdk?.User && permResult.granted) {
+      if (sdk.User.PushSubscription && !sdk.User.PushSubscription.optedIn) {
+        await withTimeout(
+          Promise.resolve(sdk.User.PushSubscription.optIn?.()),
+          3000,
+          undefined
+        );
+      }
       const uniqueIds = Array.from(new Set(matchIds.filter(Boolean)));
       const tagMap: Record<string, string> = { all_matches: 'true' };
       for (const id of uniqueIds) {

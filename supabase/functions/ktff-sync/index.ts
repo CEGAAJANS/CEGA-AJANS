@@ -1303,11 +1303,12 @@ async function sendOneSignalNotification(
   headingEn: string,
   contentEn: string,
   meta?: { iconUrl?: string | null; league?: string; scoreText?: string }
-): Promise<boolean> {
+): Promise<{ ok: boolean; error?: string }> {
   const apiKey = Deno.env.get('ONESIGNAL_REST_API_KEY')?.trim();
   if (!apiKey) {
-    console.warn('[ktff-sync] ONESIGNAL_REST_API_KEY secret is not configured; skipping push.');
-    return false;
+    const msg = 'ONESIGNAL_REST_API_KEY secret is not configured; skipping push.';
+    console.warn(`[ktff-sync] ${msg}`);
+    return { ok: false, error: msg };
   }
 
   const style = ONESIGNAL_PHASE_STYLE[phase];
@@ -1319,50 +1320,72 @@ async function sendOneSignalNotification(
       ? `_${meta.scoreText.replace(/[^0-9a-zA-Z]+/g, '-')}`
       : '';
 
-  const res = await fetch('https://api.onesignal.com/notifications', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Key ${apiKey}`,
+  const payload = JSON.stringify({
+    app_id: ONESIGNAL_APP_ID,
+    target_channel: 'push',
+    headings: { tr: headingTr, en: headingEn },
+    contents: { tr: contentTr, en: contentEn },
+    priority: 10,
+    ttl: 3600,
+    apns_push_type_override: 'alert',
+    ios_badgeType: 'Increase',
+    ios_badgeCount: 1,
+    chrome_web_icon: resolvedIcon,
+    chrome_web_badge: ONESIGNAL_BRAND_ICON,
+    firefox_icon: resolvedIcon,
+    large_icon: resolvedIcon,
+    android_accent_color: style.accentHex,
+    collapse_id: `match_${matchId}_${phase}${scoreCollapseSuffix}`,
+    filters: [
+      { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
+      { operator: 'OR' },
+      { field: 'tag', key: 'all_matches', relation: '=', value: 'true' },
+    ],
+    url: 'https://cegaajansphoto.com/?sayfa=ligler',
+    data: {
+      matchId,
+      statusPhase: phase,
+      statusBadge: style.badgeTr,
+      statusSymbol: style.symbol,
+      league: meta?.league || '',
+      scoreText: meta?.scoreText || '',
     },
-    body: JSON.stringify({
-      app_id: ONESIGNAL_APP_ID,
-      headings: { tr: headingTr, en: headingEn },
-      contents: { tr: contentTr, en: contentEn },
-      priority: 10,
-      ttl: 3600,
-      apns_push_type_override: 'alert',
-      ios_badgeType: 'Increase',
-      ios_badgeCount: 1,
-      chrome_web_icon: resolvedIcon,
-      chrome_web_badge: ONESIGNAL_BRAND_ICON,
-      firefox_icon: resolvedIcon,
-      large_icon: resolvedIcon,
-      android_accent_color: style.accentHex,
-      collapse_id: `match_${matchId}_${phase}${scoreCollapseSuffix}`,
-      filters: [
-        { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
-        { operator: 'OR' },
-        { field: 'tag', key: 'all_matches', relation: '=', value: 'true' },
-      ],
-      url: 'https://cegaajansphoto.com/?sayfa=ligler',
-      data: {
-        matchId,
-        statusPhase: phase,
-        statusBadge: style.badgeTr,
-        statusSymbol: style.symbol,
-        league: meta?.league || '',
-        scoreText: meta?.scoreText || '',
-      },
-    }),
   });
 
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => '');
-    console.warn(`[ktff-sync] OneSignal API error (${res.status}):`, errBody);
-    return false;
+  const authHeadersToTry =
+    /^(Key|Basic)\s+/i.test(apiKey)
+      ? [apiKey]
+      : apiKey.startsWith('os_v')
+        ? [`Key ${apiKey}`, `Basic ${apiKey}`]
+        : [`Basic ${apiKey}`, `Key ${apiKey}`];
+
+  let lastStatus = 0;
+  let lastErrBody = '';
+
+  for (const authHeader of authHeadersToTry) {
+    const res = await fetch('https://api.onesignal.com/notifications', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: authHeader,
+      },
+      body: payload,
+    });
+
+    if (res.ok) {
+      return { ok: true };
+    }
+
+    lastStatus = res.status;
+    lastErrBody = await res.text().catch(() => '');
+    if (res.status !== 401 && res.status !== 403) {
+      break;
+    }
   }
-  return true;
+
+  const errMsg = `OneSignal API error (${lastStatus}): ${lastErrBody.slice(0, 220)}`;
+  console.warn(`[ktff-sync] ${errMsg}`);
+  return { ok: false, error: errMsg };
 }
 
 Deno.serve(async (req) => {
@@ -1923,6 +1946,7 @@ Deno.serve(async (req) => {
 
     // 6. Detect Kickoff / Goal / Half Time / Full Time transitions & send deduplicated OneSignal push
     const notificationsSent: string[] = [];
+    const notificationErrors: string[] = [];
 
     const dispatchOnce = async (
       eventKey: string,
@@ -1941,7 +1965,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (existing) return;
 
-      const sent = await sendOneSignalNotification(
+      const sendRes = await sendOneSignalNotification(
         matchId,
         eventType,
         headingTr,
@@ -1950,7 +1974,7 @@ Deno.serve(async (req) => {
         contentEn,
         meta
       );
-      if (sent) {
+      if (sendRes.ok) {
         await supabase.from('match_notification_logs').upsert({
           event_key: eventKey,
           match_id: matchId,
@@ -1959,6 +1983,8 @@ Deno.serve(async (req) => {
           sent_at: new Date().toISOString(),
         });
         notificationsSent.push(eventKey);
+      } else if (sendRes.error && notificationErrors.length < 5) {
+        notificationErrors.push(`${eventKey}: ${sendRes.error}`);
       }
     };
 
@@ -2102,6 +2128,7 @@ Deno.serve(async (req) => {
         standingsSynced: allStandings.length,
         topScorersSynced: allTopScorers.length,
         notificationsSent,
+        notificationErrors,
         dbErrors,
       }),
       { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
