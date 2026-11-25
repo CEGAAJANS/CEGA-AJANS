@@ -1632,14 +1632,17 @@ export default function App() {
     const defaultUrl = 'https://cegaajansphoto.com/';
 
     let pageTitle = defaultTitle;
+    let ogTitle = defaultTitle;
     let pageDesc = defaultDesc;
     let pageImage = defaultImage;
     let pageUrl = defaultUrl;
 
     if (activeView === 'studio') {
       pageTitle = 'Yönetim Paneli — CEGA AJANS';
+      ogTitle = pageTitle;
     } else if (activeView === 'kunye') {
       pageTitle = 'Künye — CEGA AJANS';
+      ogTitle = pageTitle;
       pageDesc =
         'CegaAjans Photography resmi künye bilgileri: Sahibi Cemil Garip, Genel Yayın Yönetmeni Tandoğan Garip, Balıkesir / Lefkoşa.';
       pageUrl = 'https://cegaajansphoto.com/?sayfa=kunye';
@@ -1649,15 +1652,18 @@ export default function App() {
           publishedNews.find((n) => n.slug === selectedNewsSlug) || previewNewsArticle;
         if (article) {
           pageTitle = `${article.title} — CEGA AJANS`;
+          ogTitle = article.title;
           pageDesc = (article.summary || article.content || defaultDesc).slice(0, 158).trim();
           if (article.coverUrl) pageImage = article.coverUrl;
           pageUrl = `https://cegaajansphoto.com/?haber=${encodeURIComponent(article.slug)}`;
         } else {
           pageTitle = 'Spor Haberleri — CEGA AJANS';
+          ogTitle = pageTitle;
           pageUrl = 'https://cegaajansphoto.com/?sayfa=haberler';
         }
       } else {
         pageTitle = 'Spor Haberleri — CEGA AJANS';
+        ogTitle = pageTitle;
         pageDesc =
           'KKTC futbol liglerinden güncel maç raporları, kulüp gelişmeleri ve CegaAjans spor haberleri.';
         pageUrl = 'https://cegaajansphoto.com/?sayfa=haberler';
@@ -1668,10 +1674,12 @@ export default function App() {
         KTFF_LEAGUES.find((l) => l.slug === ktffLeagueSlug);
       const leagueTitle = leagueObj?.name || 'KTFF Ligleri';
       pageTitle = `${leagueTitle} Puan Durumu & Fikstür — CEGA AJANS`;
+      ogTitle = pageTitle;
       pageDesc = `${leagueTitle} güncel puan durumu, haftalık fikstür, canlı maç skorları ve gol krallığı tablosu.`;
       pageUrl = 'https://cegaajansphoto.com/?sayfa=ligler';
     } else if (selectedAlbum) {
       pageTitle = `${selectedAlbum.title} — CEGA AJANS`;
+      ogTitle = selectedAlbum.title;
       pageDesc = (
         selectedAlbum.description ||
         `${selectedAlbum.title} maç fotoğraf albümü · ${selectedAlbum.shootDate || ''} ${selectedAlbum.location || ''}`
@@ -1679,9 +1687,10 @@ export default function App() {
         .slice(0, 158)
         .trim();
       if (selectedAlbum.coverUrl) pageImage = selectedAlbum.coverUrl;
-      pageUrl = `https://cegaajansphoto.com/?sayfa=albumler&album=${encodeURIComponent(selectedAlbum.slug)}`;
+      pageUrl = `https://cegaajansphoto.com/?album=${encodeURIComponent(selectedAlbum.slug)}`;
     } else if (activeView === 'albums') {
       pageTitle = 'Maç Fotoğraf Albümleri — CEGA AJANS';
+      ogTitle = pageTitle;
       pageDesc =
         'KKTC futbol sahalarından çekilmiş yüksek çözünürlüklü maç fotoğraf albümleri ve arşiv.';
       pageUrl = 'https://cegaajansphoto.com/?sayfa=albumler';
@@ -1698,10 +1707,10 @@ export default function App() {
 
     setMetaContent('meta[name="description"]', pageDesc);
     setMetaContent('meta[property="og:url"]', pageUrl);
-    setMetaContent('meta[property="og:title"]', pageTitle);
+    setMetaContent('meta[property="og:title"]', ogTitle);
     setMetaContent('meta[property="og:description"]', pageDesc);
     setMetaContent('meta[property="og:image"]', pageImage);
-    setMetaContent('meta[name="twitter:title"]', pageTitle);
+    setMetaContent('meta[name="twitter:title"]', ogTitle);
     setMetaContent('meta[name="twitter:description"]', pageDesc);
     setMetaContent('meta[name="twitter:image"]', pageImage);
   }, [
@@ -1847,7 +1856,7 @@ export default function App() {
     window.history.pushState(
       { view: 'albums', albumSlug: album.slug },
       '',
-      `/?sayfa=albumler&album=${encodeURIComponent(album.slug)}`
+      `/?album=${encodeURIComponent(album.slug)}`
     );
     scrollPageToTopInstant();
   };

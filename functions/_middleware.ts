@@ -23,6 +23,10 @@ interface AlbumRow {
   title: string;
   league?: string | null;
   match_date?: string | null;
+  home_team?: string | null;
+  away_team?: string | null;
+  home_score?: number | null;
+  away_score?: number | null;
   cover_url?: string | null;
   status?: string | null;
 }
@@ -99,7 +103,7 @@ function matchBySlug<T extends { id: string; title: string }>(rows: T[], slug: s
 }
 
 async function fetchPublishedNewsBySlug(slug: string): Promise<NewsRow | null> {
-  const url = `${SUPABASE_URL}/rest/v1/news?select=id,title,category,summary,content,cover_url,status&status=neq.draft&order=published_at.desc&limit=250`;
+  const url = `${SUPABASE_URL}/rest/v1/news?select=id,title,category,summary,content,cover_url,status&status=neq.draft&order=published_at.desc&limit=500`;
   const res = await fetch(url, {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -113,7 +117,7 @@ async function fetchPublishedNewsBySlug(slug: string): Promise<NewsRow | null> {
 }
 
 async function fetchPublishedAlbumBySlug(slug: string): Promise<AlbumRow | null> {
-  const url = `${SUPABASE_URL}/rest/v1/albums?select=id,title,league,match_date,cover_url,status&status=neq.draft&order=created_at.desc&limit=250`;
+  const url = `${SUPABASE_URL}/rest/v1/albums?select=id,title,league,match_date,home_team,away_team,home_score,away_score,cover_url,status&status=neq.draft&order=created_at.desc&limit=500`;
   const res = await fetch(url, {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -123,7 +127,31 @@ async function fetchPublishedAlbumBySlug(slug: string): Promise<AlbumRow | null>
   if (!res.ok) return null;
   const rows = (await res.json()) as AlbumRow[];
   const published = Array.isArray(rows) ? rows.filter((r) => r.status !== 'draft') : [];
-  return matchBySlug(published, slug);
+  const matched = matchBySlug(published, slug);
+  if (!matched) return null;
+
+  if (!sanitizeAbsoluteImageUrl(matched.cover_url)) {
+    try {
+      const photoRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/photos?select=url&album_id=eq.${encodeURIComponent(matched.id)}&order=sort_order.asc,seq_num.asc&limit=1`,
+        {
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          },
+        }
+      );
+      if (photoRes.ok) {
+        const photos = (await photoRes.json()) as Array<{ url?: string | null }>;
+        if (Array.isArray(photos) && photos[0]?.url) {
+          matched.cover_url = photos[0].url;
+        }
+      }
+    } catch {
+      // Ignore fallback photo error
+    }
+  }
+  return matched;
 }
 
 function replaceTag(html: string, pattern: RegExp, replacement: string): string {
@@ -133,7 +161,8 @@ function replaceTag(html: string, pattern: RegExp, replacement: string): string 
 function injectOpenGraphHtml(
   html: string,
   meta: {
-    title: string;
+    docTitle: string;
+    ogTitle: string;
     description: string;
     image: string;
     url: string;
@@ -141,14 +170,15 @@ function injectOpenGraphHtml(
     imageAlt: string;
   }
 ): string {
-  const safeTitle = escapeHtml(meta.title);
+  const safeDocTitle = escapeHtml(meta.docTitle);
+  const safeOgTitle = escapeHtml(meta.ogTitle);
   const safeDesc = escapeHtml(meta.description);
   const safeImg = escapeHtml(meta.image);
   const safeUrl = escapeHtml(meta.url);
   const safeAlt = escapeHtml(meta.imageAlt);
 
   let out = html;
-  out = replaceTag(out, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  out = replaceTag(out, /<title>[\s\S]*?<\/title>/i, `<title>${safeDocTitle}</title>`);
   out = replaceTag(
     out,
     /<link\s+rel=["']canonical["'][^>]*>/i,
@@ -172,7 +202,7 @@ function injectOpenGraphHtml(
   out = replaceTag(
     out,
     /<meta\s+property=["']og:title["'][^>]*>/i,
-    `<meta property="og:title" content="${safeTitle}" />`
+    `<meta property="og:title" content="${safeOgTitle}" />`
   );
   out = replaceTag(
     out,
@@ -196,7 +226,7 @@ function injectOpenGraphHtml(
   out = replaceTag(
     out,
     /<meta\s+name=["']twitter:title["'][^>]*>/i,
-    `<meta name="twitter:title" content="${safeTitle}" />`
+    `<meta name="twitter:title" content="${safeOgTitle}" />`
   );
   out = replaceTag(
     out,
@@ -242,7 +272,8 @@ export async function onRequest(context: {
 
   try {
     let meta: {
-      title: string;
+      docTitle: string;
+      ogTitle: string;
       description: string;
       image: string;
       url: string;
@@ -258,7 +289,8 @@ export async function onRequest(context: {
           .trim()
           .slice(0, 180);
         meta = {
-          title: `${article.title} — CEGA AJANS`,
+          docTitle: `${article.title} — CEGA AJANS`,
+          ogTitle: article.title,
           description: summary || DEFAULT_DESC,
           image: sanitizeAbsoluteImageUrl(article.cover_url) || DEFAULT_IMAGE,
           url: `${CANONICAL_ORIGIN}/?haber=${encodeURIComponent(haberSlug)}`,
@@ -269,12 +301,26 @@ export async function onRequest(context: {
     } else if (albumSlug) {
       const album = await fetchPublishedAlbumBySlug(albumSlug);
       if (album) {
-        const desc = `${album.league || 'KTFF'}${album.match_date ? ` · ${album.match_date}` : ''} maç fotoğraf albümü — CegaAjans Photography.`;
+        const parts: string[] = [];
+        if (
+          album.home_team &&
+          album.away_team &&
+          album.home_score !== null &&
+          album.home_score !== undefined &&
+          album.away_score !== null &&
+          album.away_score !== undefined
+        ) {
+          parts.push(`${album.home_team} ${album.home_score}-${album.away_score} ${album.away_team}`);
+        }
+        parts.push(album.league || 'KTFF');
+        if (album.match_date) parts.push(album.match_date);
+        const desc = `${parts.join(' · ')} — CegaAjans Photography maç fotoğraf albümü.`;
         meta = {
-          title: `${album.title} — CEGA AJANS`,
+          docTitle: `${album.title} — CEGA AJANS`,
+          ogTitle: album.title,
           description: desc,
           image: sanitizeAbsoluteImageUrl(album.cover_url) || DEFAULT_IMAGE,
-          url: `${CANONICAL_ORIGIN}/?sayfa=albumler&album=${encodeURIComponent(albumSlug)}`,
+          url: `${CANONICAL_ORIGIN}/?album=${encodeURIComponent(albumSlug)}`,
           type: 'website',
           imageAlt: album.title,
         };
@@ -289,7 +335,8 @@ export async function onRequest(context: {
     const updatedHtml = injectOpenGraphHtml(html, meta);
     const headers = new Headers(baseResponse.headers);
     headers.set('Content-Type', 'text/html; charset=utf-8');
-    headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+    headers.set('Cache-Control', 'public, max-age=60, s-maxage=120');
+    headers.set('Vary', 'User-Agent');
 
     return new Response(request.method === 'HEAD' ? null : updatedHtml, {
       status: baseResponse.status,

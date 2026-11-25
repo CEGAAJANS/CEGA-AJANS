@@ -1400,6 +1400,7 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url);
     const forceFull = url.searchParams.get('force') === 'true';
+    const liveOnlyMode = url.searchParams.get('mode') === 'live' && !forceFull;
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -1433,6 +1434,10 @@ Deno.serve(async (req) => {
     const prevById = new Map<string, Record<string, unknown>>();
     const storedWeeksByLeague = new Map<string, Set<number>>();
     const incompleteLeagueWeeks = new Set<string>();
+    const activeWindowLeagueSlugs = new Set<string>();
+    const nowCheckMs = Date.now();
+    let latestUpdatedAtMs = 0;
+
     for (const row of prevRows) {
       prevById.set(String(row.id), row);
       const slug = typeof row.league_slug === 'string' ? row.league_slug : '';
@@ -1447,57 +1452,159 @@ Deno.serve(async (req) => {
           incompleteLeagueWeeks.add(`${slug}:${wk}`);
         }
       }
+
+      const updMs = typeof row.updated_at === 'string' ? Date.parse(row.updated_at) : Number.NaN;
+      if (Number.isFinite(updMs) && updMs > latestUpdatedAtMs) {
+        latestUpdatedAtMs = updMs;
+      }
+
+      if (liveOnlyMode && slug) {
+        const prevPhase = derivePrevPhase(row);
+        if (prevPhase.wasLive || prevPhase.wasHT) {
+          activeWindowLeagueSlugs.add(slug);
+        } else if (
+          typeof row.match_time === 'string' &&
+          row.match_time.trim() &&
+          !isCyprusMidnightIso(row.match_time)
+        ) {
+          const kickoffMs = Date.parse(row.match_time);
+          if (Number.isFinite(kickoffMs)) {
+            const diffMin = (nowCheckMs - kickoffMs) / 60_000;
+            if (diffMin >= -35 && diffMin <= 190) {
+              activeWindowLeagueSlugs.add(slug);
+            }
+          }
+        }
+      }
     }
 
-    // 2. Fetch /sezon-ligleri, /kupalar, and /canli-maclar in parallel
-    const [sezonRes, kupalarRes, liveRes] = await Promise.all([
-      fetchHtml(`${KTFF_BASE}/sezon-ligleri`, true),
-      fetchHtml(`${KTFF_BASE}/kupalar`, false),
-      fetchHtml(`${KTFF_BASE}/canli-maclar`, true),
-    ]);
-
-    const discoveredLeagues = discoverLeaguesAndCups(sezonRes.html, kupalarRes.html);
-    const liveMatchIds = parseLiveMatchIdsFromHtml(liveRes.html);
     const nowIso = new Date().toISOString();
+    let discoveredLeagues: LeagueSeed[] = [];
+    let liveMatchIds = new Set<string>();
+    let fetchModeLabel: 'direct' | 'browserless' | 'failed' = 'direct';
 
-    // Upsert discovered leagues (deduped by slug)
-    if (discoveredLeagues.length > 0) {
-      const leaguePayload = discoveredLeagues.map((lg) => ({
-        slug: lg.slug,
-        name: lg.name,
-        short_name: lg.short_name,
-        category: lg.category,
-        ktff_id: lg.ktff_id || null,
-        ktff_url: lg.ktff_url,
-        standings_url: lg.standings_url,
-        top_scorers_url: lg.top_scorers_url,
-        fixtures_url: lg.fixtures_url,
-        display_order: lg.display_order,
-        is_active: true,
-        updated_at: nowIso,
-      }));
-      const { error: lgErr } = await supabase
+    if (liveOnlyMode) {
+      const hasFreshIdleCache =
+        activeWindowLeagueSlugs.size === 0 &&
+        latestUpdatedAtMs > 0 &&
+        nowCheckMs - latestUpdatedAtMs < 75_000;
+
+      if (hasFreshIdleCache) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            mode: 'live-idle-skip',
+            skipped: true,
+            elapsedMs: Date.now() - startedAt,
+          }),
+          { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const liveRes = await fetchHtml(`${KTFF_BASE}/canli-maclar`, false);
+      fetchModeLabel = liveRes.via;
+      liveMatchIds = parseLiveMatchIdsFromHtml(liveRes.html);
+
+      for (const liveId of liveMatchIds) {
+        const existing = prevById.get(liveId);
+        if (existing && typeof existing.league_slug === 'string' && existing.league_slug) {
+          activeWindowLeagueSlugs.add(existing.league_slug);
+        }
+      }
+
+      if (activeWindowLeagueSlugs.size === 0 && liveMatchIds.size === 0) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            mode: 'live-idle-checked',
+            skipped: true,
+            liveNowCount: 0,
+            elapsedMs: Date.now() - startedAt,
+          }),
+          { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const { data: cachedLeagues } = await supabase
         .from('leagues')
-        .upsert(leaguePayload, { onConflict: 'slug' });
-      if (lgErr) dbErrors.push(`upsert leagues: ${lgErr.message}`);
+        .select('slug, name, short_name, category, ktff_id, ktff_url, fixtures_url, standings_url, top_scorers_url, display_order')
+        .eq('is_active', true)
+        .order('display_order', { ascending: true });
+
+      const leaguePool: LeagueSeed[] =
+        Array.isArray(cachedLeagues) && cachedLeagues.length > 0
+          ? cachedLeagues.map((lg) => ({
+              slug: String(lg.slug),
+              name: String(lg.name),
+              short_name: String(lg.short_name || lg.name),
+              category: lg.category === 'cup' ? 'cup' : 'league',
+              ktff_id: lg.ktff_id ? String(lg.ktff_id) : undefined,
+              ktff_url: String(lg.ktff_url || `${KTFF_BASE}/ligler/${lg.slug}/fikstur`),
+              fixtures_url: String(lg.fixtures_url || `${KTFF_BASE}/ligler/${lg.slug}/fikstur`),
+              standings_url: String(lg.standings_url || `${KTFF_BASE}/ligler/${lg.slug}/puan-durumu`),
+              top_scorers_url: String(lg.top_scorers_url || `${KTFF_BASE}/ligler/${lg.slug}/gol-kralligi`),
+              display_order: Number(lg.display_order || 100),
+            }))
+          : FALLBACK_LEAGUES;
+
+      const hasUnmappedLiveId = Array.from(liveMatchIds).some((id) => !prevById.has(id));
+      discoveredLeagues = hasUnmappedLiveId
+        ? leaguePool
+        : leaguePool.filter((lg) => activeWindowLeagueSlugs.has(lg.slug));
+    } else {
+      // 2. Full sync: Fetch /sezon-ligleri, /kupalar, and /canli-maclar in parallel
+      const [sezonRes, kupalarRes, liveRes] = await Promise.all([
+        fetchHtml(`${KTFF_BASE}/sezon-ligleri`, true),
+        fetchHtml(`${KTFF_BASE}/kupalar`, false),
+        fetchHtml(`${KTFF_BASE}/canli-maclar`, true),
+      ]);
+
+      fetchModeLabel = sezonRes.via;
+      discoveredLeagues = discoverLeaguesAndCups(sezonRes.html, kupalarRes.html);
+      liveMatchIds = parseLiveMatchIdsFromHtml(liveRes.html);
+
+      // Upsert discovered leagues (deduped by slug)
+      if (discoveredLeagues.length > 0) {
+        const leaguePayload = discoveredLeagues.map((lg) => ({
+          slug: lg.slug,
+          name: lg.name,
+          short_name: lg.short_name,
+          category: lg.category,
+          ktff_id: lg.ktff_id || null,
+          ktff_url: lg.ktff_url,
+          standings_url: lg.standings_url,
+          top_scorers_url: lg.top_scorers_url,
+          fixtures_url: lg.fixtures_url,
+          display_order: lg.display_order,
+          is_active: true,
+          updated_at: nowIso,
+        }));
+        const { error: lgErr } = await supabase
+          .from('leagues')
+          .upsert(leaguePayload, { onConflict: 'slug' });
+        if (lgErr) dbErrors.push(`upsert leagues: ${lgErr.message}`);
+      }
     }
 
     // Sync Standings & Top Scorers every 30 min (minute 0 or 30 for 1-min cron) OR when force=true OR if tables are empty
     const minuteNow = new Date().getUTCMinutes();
-    const { count: standingsCount } = await supabase
-      .from('standings')
-      .select('id', { count: 'exact', head: true });
-    const shouldSyncTables =
-      forceFull ||
-      (standingsCount ?? 0) === 0 ||
-      minuteNow === 0 ||
-      minuteNow === 30;
+    let shouldSyncTables = false;
+    if (!liveOnlyMode) {
+      const { count: standingsCount } = await supabase
+        .from('standings')
+        .select('id', { count: 'exact', head: true });
+      shouldSyncTables =
+        forceFull ||
+        (standingsCount ?? 0) === 0 ||
+        minuteNow === 0 ||
+        minuteNow === 30;
+    }
 
     const matchesById = new Map<string, ScrapedMatch>();
     const standingsById = new Map<string, ScrapedStanding>();
     const topScorersById = new Map<string, ScrapedTopScorer>();
 
-    // 3. Scrape active week + next upcoming week + all previous played weeks across ALL discovered leagues
+    // 3. Scrape active week + next upcoming week + all previous played weeks across selected leagues
     const extraRoundTasks: Array<{ league: LeagueSeed; round: FixtureRoundLink }> = [];
 
     await runWithConcurrency(discoveredLeagues, 6, async (league) => {
@@ -1520,7 +1627,7 @@ Deno.serve(async (req) => {
             matchesById.set(m.id, m);
           }
 
-          if (rounds.length > 1) {
+          if (!liveOnlyMode && rounds.length > 1) {
             const effActiveIdx = activeIndex >= 0 ? activeIndex : rounds.length - 1;
             const storedWeeks = storedWeeksByLeague.get(league.slug);
 
@@ -1743,12 +1850,15 @@ Deno.serve(async (req) => {
         detailTargetsMap.set(item.id, item);
       }
     }
-    for (const bucket of [
-      changedTargets,
-      upcomingSoonTargets,
-      playedNeedingDetail,
-      recentPlayedAuditTargets,
-    ]) {
+    const detailBuckets = liveOnlyMode
+      ? [changedTargets]
+      : [
+          changedTargets,
+          upcomingSoonTargets,
+          playedNeedingDetail,
+          recentPlayedAuditTargets,
+        ];
+    for (const bucket of detailBuckets) {
       for (const item of bucket) {
         if (!detailTargetsMap.has(item.id)) {
           detailTargetsMap.set(item.id, item);
@@ -2181,8 +2291,9 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         ok: dbErrors.length === 0,
+        mode: liveOnlyMode ? 'live' : 'full',
         elapsedMs: Date.now() - startedAt,
-        fetchMode: sezonRes.via,
+        fetchMode: fetchModeLabel,
         browserlessUnitsUsed: browserlessUsedThisRun,
         leaguesCount: discoveredLeagues.length,
         liveNowCount: liveMatchIds.size,
