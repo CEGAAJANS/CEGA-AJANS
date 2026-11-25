@@ -30,6 +30,7 @@ export interface SupabaseAlbumRow {
   photo_count: number | null;
   price_per_photo: number | null;
   status?: string | null;
+  view_count?: number | null;
   created_at: string;
 }
 
@@ -53,6 +54,7 @@ export interface SupabaseNewsRow {
   cover_url: string | null;
   published_at: string | null;
   status?: string | null;
+  view_count?: number | null;
 }
 
 export const NEWS_CATEGORIES = ['Maç Raporu', 'Haber', 'Transfer', 'Duyuru', 'Özel Haber'] as const;
@@ -151,6 +153,7 @@ export function mapAlbumRowToAlbum(row: SupabaseAlbumRow): Album {
     defaultPhotoPrice: pricePerPhoto,
     visibility: 'public',
     status: row.status === 'draft' ? 'draft' : 'published',
+    viewCount: typeof row.view_count === 'number' && row.view_count >= 0 ? row.view_count : 0,
     watermarkConfig: { ...INITIAL_WATERMARK },
     shareCount: 0,
     createdAt: row.created_at || new Date().toISOString(),
@@ -209,6 +212,7 @@ export function mapNewsRowToArticle(row: SupabaseNewsRow): NewsArticle {
     author: 'Cemil Garip & Tandoğan Garip',
     publishedAt: row.published_at || new Date().toISOString(),
     status: row.status === 'draft' ? 'draft' : 'published',
+    viewCount: typeof row.view_count === 'number' && row.view_count >= 0 ? row.view_count : 0,
     shareCount: 0,
     isSeedAsset: false,
     isSupabase: true,
@@ -475,7 +479,8 @@ export async function searchPhotosAcrossSupabase(query: string): Promise<PhotoIt
       `seq_num.eq.${seqNum},code.ilike.%${withoutHash}%,code.eq.${padded},original_filename.ilike.%${withoutHash}%`
     );
   } else {
-    const safeTerm = cleaned.replace(/[,()]/g, '');
+    const safeTerm = cleaned.replace(/[,().%\\*]/g, '').slice(0, 64);
+    if (!safeTerm) return [];
     builder = builder.or(`code.ilike.%${safeTerm}%,original_filename.ilike.%${safeTerm}%`);
   }
 
@@ -687,5 +692,99 @@ export async function deleteNewsFromSupabase(newsId: string, coverUrl?: string):
   if (error) {
     console.error('[Supabase news] Silme hatası:', error);
     throw new Error(`Haber silinemedi: ${error.message}`);
+  }
+}
+
+// ============================================================================
+// VISITOR VIEW COUNT TRACKING (DEDUPLICATED PER VISITOR, ADMIN-ONLY DISPLAY)
+// ============================================================================
+
+const VIEWED_ITEMS_STORAGE_KEY = 'cegaajans_viewed_items_v1';
+const VIEW_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 saat içinde aynı tarayıcıdan tekrar sayma
+const inFlightViewKeys = new Set<string>();
+
+function readViewedItemsMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(VIEWED_ITEMS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+function writeViewedItemsMap(map: Record<string, number>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const now = Date.now();
+    const pruned: Record<string, number> = {};
+    for (const [k, ts] of Object.entries(map)) {
+      if (typeof ts === 'number' && now - ts < VIEW_COOLDOWN_MS) {
+        pruned[k] = ts;
+      }
+    }
+    window.localStorage.setItem(VIEWED_ITEMS_STORAGE_KEY, JSON.stringify(pruned));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function shouldCountVisitorView(cacheKey: string): boolean {
+  if (typeof window === 'undefined') return false;
+  if (inFlightViewKeys.has(cacheKey)) return false;
+  const map = readViewedItemsMap();
+  const prevTs = map[cacheKey];
+  if (typeof prevTs === 'number' && Date.now() - prevTs < VIEW_COOLDOWN_MS) {
+    return false;
+  }
+  return true;
+}
+
+function markVisitorViewRecorded(cacheKey: string): void {
+  const map = readViewedItemsMap();
+  map[cacheKey] = Date.now();
+  writeViewedItemsMap(map);
+}
+
+export async function recordAlbumViewInSupabase(albumId: string): Promise<boolean> {
+  if (!albumId) return false;
+  const key = `album:${albumId}`;
+  if (!shouldCountVisitorView(key)) return false;
+
+  inFlightViewKeys.add(key);
+  try {
+    const { error } = await supabase.rpc('increment_album_view', { p_album_id: albumId });
+    if (error) {
+      return false;
+    }
+    markVisitorViewRecorded(key);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    inFlightViewKeys.delete(key);
+  }
+}
+
+export async function recordNewsViewInSupabase(newsId: string): Promise<boolean> {
+  if (!newsId) return false;
+  const key = `news:${newsId}`;
+  if (!shouldCountVisitorView(key)) return false;
+
+  inFlightViewKeys.add(key);
+  try {
+    const { error } = await supabase.rpc('increment_news_view', { p_news_id: newsId });
+    if (error) {
+      return false;
+    }
+    markVisitorViewRecorded(key);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    inFlightViewKeys.delete(key);
   }
 }

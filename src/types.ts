@@ -63,6 +63,7 @@ export interface Album {
   defaultPhotoPrice: number;
   visibility: 'public' | 'pin';
   status?: ContentStatus;
+  viewCount?: number;
   accessPin?: string;
   watermarkConfig: WatermarkConfig;
   shareCount: number;
@@ -126,6 +127,7 @@ export interface NewsArticle {
   author: string;
   publishedAt: string;
   status?: ContentStatus;
+  viewCount?: number;
   shareCount: number;
   albumId?: string;
   isSeedAsset?: boolean;

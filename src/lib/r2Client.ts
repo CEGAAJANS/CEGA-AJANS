@@ -26,6 +26,17 @@ const MAX_PUT_RETRIES = 1;
 // olursa aynı oturumdaki kalan fotoğraflar gereksiz "Failed to fetch" beklemeden Proxy kullanır.
 let useProxyFallbackForSession = false;
 
+async function getAdminAuthHeaders(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.auth.getSession();
+  const accessToken = data.session?.access_token;
+  if (error || !accessToken) {
+    throw new Error('Yönetici oturumunuz doğrulanamadı. Lütfen yönetim panelinden tekrar giriş yapın.');
+  }
+  return {
+    Authorization: `Bearer ${accessToken}`,
+  };
+}
+
 function isNetworkOrCorsFetchError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const msg = err.message.toLowerCase();
@@ -66,6 +77,7 @@ export async function uploadViaEdgeProxy(
   blob: Blob,
   contentType = 'image/jpeg'
 ): Promise<string> {
+  const authHeaders = await getAdminAuthHeaders();
   const formData = new FormData();
   formData.append('action', 'upload');
   formData.append('key', key);
@@ -75,6 +87,7 @@ export async function uploadViaEdgeProxy(
   formData.append('file', blob, filename);
 
   const { data, error } = await supabase.functions.invoke<R2ProxyUploadResponse>('r2-sign', {
+    headers: authHeaders,
     body: formData,
   });
 
@@ -86,7 +99,7 @@ export async function uploadViaEdgeProxy(
   // Eski r2-sign sürümü deploy edilmişse formData'yı tanımaz ve { urls: [] } döner.
   if (data && Array.isArray(data.urls) && data.urls.length === 0 && !data.ok) {
     throw new Error(
-      'R2 doğrudan bağlantı (TLS/CORS) engellendi ve Supabase "r2-sign" fonksiyonu henüz güncel proxy sürümüyle yayınlanmamış. Lütfen supabase/functions/r2-sign/index.ts kodunu Supabase Edge Functions bölümünde deploy edin.'
+      'R2 doğrudan bağlantı (TLS/CORS) engellendi ve Supabase "r2-sign" fonksiyonu henüz güncel sürümle yayınlanmamış. Lütfen supabase/functions/r2-sign/index.ts kodunu Supabase Edge Functions bölümünde deploy edin.'
     );
   }
 
@@ -108,7 +121,12 @@ export function extractR2KeyFromUrl(url: string | undefined | null): string | nu
   try {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.toLowerCase();
-    if (!host.endsWith('.r2.dev') && !host.endsWith('.r2.cloudflarestorage.com')) {
+    const isR2Host =
+      host.endsWith('.r2.dev') ||
+      host.endsWith('.r2.cloudflarestorage.com') ||
+      host === 'media.cegaajansphoto.com' ||
+      host === 'cdn.cegaajansphoto.com';
+    if (!isR2Host) {
       return null;
     }
     const key = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
@@ -125,9 +143,12 @@ export async function requestR2SignedUrls(
   const resultMap = new Map<string, R2SignedUrlEntry>();
   if (keys.length === 0) return resultMap;
 
+  const authHeaders = await getAdminAuthHeaders();
+
   for (let i = 0; i < keys.length; i += SIGN_BATCH_SIZE) {
     const chunk = keys.slice(i, i + SIGN_BATCH_SIZE);
     const { data, error } = await supabase.functions.invoke<R2SignResponse>('r2-sign', {
+      headers: authHeaders,
       body: {
         keys: chunk,
         contentType,
@@ -135,7 +156,8 @@ export async function requestR2SignedUrls(
     });
 
     if (error) {
-      throw new Error(`R2 imzalı URL alınamadı: ${error.message}`);
+      const detail = await extractInvokeErrorMessage(error);
+      throw new Error(`R2 imzalı URL alınamadı: ${detail}`);
     }
 
     if (data?.error) {
@@ -235,6 +257,7 @@ export async function deleteR2Keys(keys: string[], concurrency = 5): Promise<{
   const uniqueKeys = Array.from(new Set(keys.map((k) => k.trim()).filter(Boolean)));
   if (uniqueKeys.length === 0) return { deleted: 0, failed: 0 };
 
+  const authHeaders = await getAdminAuthHeaders();
   let deleted = 0;
   let failed = 0;
   let cursor = 0;
@@ -245,6 +268,7 @@ export async function deleteR2Keys(keys: string[], concurrency = 5): Promise<{
       const key = uniqueKeys[idx];
       try {
         const { error } = await supabase.functions.invoke('r2-sign', {
+          headers: authHeaders,
           body: { action: 'delete', key },
         });
         if (error) {

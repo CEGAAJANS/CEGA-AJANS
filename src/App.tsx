@@ -54,6 +54,8 @@ import {
   fetchAlbumsFromSupabase,
   fetchNewsFromSupabase,
   fetchPhotosByAlbumFromSupabase,
+  recordAlbumViewInSupabase,
+  recordNewsViewInSupabase,
 } from './data/supabaseCms';
 import {
   applyRealtimeMatchChange,
@@ -81,7 +83,13 @@ import {
   unsubscribeFromMatchPush,
 } from './lib/oneSignal';
 import { useLanguage } from './lib/i18n';
-import { getAdminSession } from './lib/adminAuth';
+import {
+  getAdminSession,
+  initAdminAuthListener,
+  restoreAdminSession,
+  subscribeAdminSession,
+  type AdminSession,
+} from './lib/adminAuth';
 import {
   readCachedAlbums,
   readCachedLeagues,
@@ -219,9 +227,28 @@ export default function App() {
   );
   const allNotifOpSeqRef = useRef<number>(0);
   const favoriteOpSeqRef = useRef<number>(0);
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(() => getAdminSession());
   const [matchAlerts, setMatchAlerts] = useState<MatchAlertNotification[]>([]);
   const [screenshotShieldActive, setScreenshotShieldActive] = useState(false);
   const [showMobileScrollTop, setShowMobileScrollTop] = useState(false);
+
+  useEffect(() => {
+    const stopAuth = initAdminAuthListener(() => {
+      setSelectedAlbumId(null);
+      setSelectedNewsSlug(null);
+      setActiveView('studio');
+    });
+    const unsubscribe = subscribeAdminSession((next) => {
+      setAdminSession(next);
+    });
+    void restoreAdminSession().then((restored) => {
+      setAdminSession(restored);
+    });
+    return () => {
+      unsubscribe();
+      stopAuth();
+    };
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -1162,14 +1189,10 @@ export default function App() {
   const refreshSupabaseCms = useCallback(async (showSpinner = false, includeDrafts?: boolean) => {
     if (showSpinner) setCmsLoading(true);
     try {
-      const isAdminUrl =
-        typeof window !== 'undefined' &&
-        (window.location.pathname.replace(/\/+$/, '') === '/admin' ||
-          new URLSearchParams(window.location.search).get('admin') === '1');
       const shouldIncludeDrafts =
         typeof includeDrafts === 'boolean'
           ? includeDrafts
-          : Boolean(getAdminSession()) || isAdminUrl;
+          : Boolean(getAdminSession());
 
       const [fetchedAlbums, fetchedNews] = await Promise.all([
         fetchAlbumsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
@@ -1196,10 +1219,10 @@ export default function App() {
   }, [refreshSupabaseCms]);
 
   useEffect(() => {
-    if (activeView === 'studio' && getAdminSession()) {
+    if (activeView === 'studio' && adminSession) {
       void refreshSupabaseCms(false, true);
     }
-  }, [activeView, refreshSupabaseCms]);
+  }, [activeView, adminSession, refreshSupabaseCms]);
 
   // Quietly warm up watermark logo & top hero/news covers after first paint so carousel switches and scrolls feel instant
   useEffect(() => {
@@ -1462,7 +1485,7 @@ export default function App() {
     const newsSlug = params.get('haber');
     const page = params.get('sayfa');
 
-    if (path === '/admin' || params.get('admin') === '1') {
+    if (path === '/admin' || params.get('admin') === '1' || window.location.hash.includes('type=recovery')) {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       setActiveView('studio');
@@ -1470,7 +1493,7 @@ export default function App() {
     }
 
     if (slug) {
-      const isAdmin = Boolean(getAdminSession());
+      const isAdmin = Boolean(adminSession);
       const pool = isAdmin ? albumsList : albumsList.filter((a) => a.status !== 'draft');
       const matched = pool.find((a) => a.slug === slug || a.id === slug);
       if (matched) {
@@ -1506,7 +1529,7 @@ export default function App() {
       setSelectedNewsSlug(null);
       setActiveView('storefront');
     }
-  }, []);
+  }, [adminSession]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -1522,14 +1545,50 @@ export default function App() {
   }, [cmsAlbums, syncRouteFromUrl]);
 
   const selectedAlbum = useMemo(() => {
-    const pool = getAdminSession() ? cmsAlbums : publishedAlbums;
+    const pool = adminSession ? cmsAlbums : publishedAlbums;
     return pool.find((a) => a.id === selectedAlbumId) || null;
-  }, [cmsAlbums, publishedAlbums, selectedAlbumId]);
+  }, [adminSession, cmsAlbums, publishedAlbums, selectedAlbumId]);
 
   const previewNewsArticle = useMemo(() => {
-    if (!selectedNewsSlug || !getAdminSession()) return null;
+    if (!selectedNewsSlug || !adminSession) return null;
     return cmsNews.find((n) => n.slug === selectedNewsSlug && n.status === 'draft') || null;
-  }, [cmsNews, selectedNewsSlug]);
+  }, [adminSession, cmsNews, selectedNewsSlug]);
+
+  // Track deduplicated visitor views for published albums (visible only in AdminPanel)
+  useEffect(() => {
+    if (!selectedAlbum || selectedAlbum.status === 'draft') return;
+    let cancelled = false;
+    void recordAlbumViewInSupabase(selectedAlbum.id).then((counted) => {
+      if (!counted || cancelled) return;
+      setCmsAlbums((prev) =>
+        prev.map((a) =>
+          a.id === selectedAlbum.id ? { ...a, viewCount: (a.viewCount ?? 0) + 1 } : a
+        )
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAlbum?.id, selectedAlbum?.status]);
+
+  // Track deduplicated visitor views for published news articles (visible only in AdminPanel)
+  useEffect(() => {
+    if (activeView !== 'news' || !selectedNewsSlug) return;
+    const activeArticle = publishedNews.find((n) => n.slug === selectedNewsSlug);
+    if (!activeArticle || activeArticle.status === 'draft') return;
+    let cancelled = false;
+    void recordNewsViewInSupabase(activeArticle.id).then((counted) => {
+      if (!counted || cancelled) return;
+      setCmsNews((prev) =>
+        prev.map((n) =>
+          n.id === activeArticle.id ? { ...n, viewCount: (n.viewCount ?? 0) + 1 } : n
+        )
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, selectedNewsSlug, publishedNews]);
 
   // Dynamic Page Title, Meta Description & Social Share Metadata per active view
   useEffect(() => {
