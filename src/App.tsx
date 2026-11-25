@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, ShieldAlert } from 'lucide-react';
 import { AdBanner } from './components/AdBanner';
 import { AdminPanel } from './components/AdminPanel';
@@ -147,6 +147,26 @@ function saveAllMatchNotificationsFlag(enabled: boolean): void {
   }
 }
 
+function scrollPageToTopInstant(): void {
+  if (typeof window === 'undefined') return;
+  const htmlEl = document.documentElement;
+  const bodyEl = document.body;
+  const prevHtmlBehavior = htmlEl.style.scrollBehavior;
+  const prevBodyBehavior = bodyEl.style.scrollBehavior;
+  htmlEl.style.scrollBehavior = 'auto';
+  bodyEl.style.scrollBehavior = 'auto';
+  htmlEl.scrollTop = 0;
+  bodyEl.scrollTop = 0;
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  window.requestAnimationFrame(() => {
+    htmlEl.scrollTop = 0;
+    bodyEl.scrollTop = 0;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    htmlEl.style.scrollBehavior = prevHtmlBehavior;
+    bodyEl.style.scrollBehavior = prevBodyBehavior;
+  });
+}
+
 export default function App() {
   const { t } = useLanguage();
   const [state, setState] = useState<StudioState>(() => loadStudioState());
@@ -231,8 +251,12 @@ export default function App() {
   const [matchAlerts, setMatchAlerts] = useState<MatchAlertNotification[]>([]);
   const [screenshotShieldActive, setScreenshotShieldActive] = useState(false);
   const [showMobileScrollTop, setShowMobileScrollTop] = useState(false);
+  const skipNextAutoScrollTopRef = useRef<boolean>(false);
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
     const stopAuth = initAdminAuthListener(() => {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
@@ -249,6 +273,14 @@ export default function App() {
       stopAuth();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (skipNextAutoScrollTopRef.current) {
+      skipNextAutoScrollTopRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [activeView, selectedNewsSlug, selectedAlbumId]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -352,10 +384,10 @@ export default function App() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
+      const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
       // Screenshot shortcuts: PrintScreen, Cmd/Ctrl+Shift+3/4/5/S, Win+Shift+S
       if (
-        e.key === 'PrintScreen' ||
+        key === 'printscreen' ||
         e.code === 'PrintScreen' ||
         ((e.metaKey || e.ctrlKey) && e.shiftKey && ['3', '4', '5', 's'].includes(key))
       ) {
@@ -1534,7 +1566,7 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       syncRouteFromUrl(cmsAlbums);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -1727,7 +1759,7 @@ export default function App() {
     setSelectedNewsSlug(null);
     setActiveView('studio');
     window.history.pushState({ view: 'studio' }, '', '/admin');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageToTopInstant();
   };
 
   const handleOpenKunyePage = () => {
@@ -1735,16 +1767,19 @@ export default function App() {
     setSelectedNewsSlug(null);
     setActiveView('kunye');
     window.history.pushState({ view: 'kunye' }, '', '/?sayfa=kunye');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageToTopInstant();
   };
 
   const handleNavigateView = (view: ActiveSection, anchor?: string) => {
+    if (view === 'storefront' && anchor && anchor !== 'top') {
+      skipNextAutoScrollTopRef.current = true;
+    }
     setActiveView(view);
     if (view === 'studio') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'studio' }, '', '/admin');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
       return;
     }
     if (view === 'storefront') {
@@ -1756,30 +1791,30 @@ export default function App() {
           document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
         }, 50);
       } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollPageToTopInstant();
       }
     } else if (view === 'albums') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'albums' }, '', '/?sayfa=albumler');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     } else if (view === 'ktff') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     } else if (view === 'news') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'news' }, '', '/?sayfa=haberler');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     } else if (view === 'kunye') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'kunye' }, '', '/?sayfa=kunye');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     }
   };
 
@@ -1789,7 +1824,7 @@ export default function App() {
     setSelectedNewsSlug(null);
     setActiveView('ktff');
     window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageToTopInstant();
   };
 
   const handleOpenNewsArticle = (article: NewsArticle | null) => {
@@ -1802,7 +1837,7 @@ export default function App() {
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'news' }, '', '/?sayfa=haberler');
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageToTopInstant();
   };
 
   const handleSelectAlbum = (album: Album) => {
@@ -1814,14 +1849,14 @@ export default function App() {
       '',
       `/?sayfa=albumler&album=${encodeURIComponent(album.slug)}`
     );
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageToTopInstant();
   };
 
   const handleBackToAlbums = () => {
     setSelectedAlbumId(null);
     setActiveView('albums');
     window.history.pushState({ view: 'albums' }, '', '/?sayfa=albumler');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageToTopInstant();
   };
 
   const formatCartPhotoTitle = (photo: PhotoItem): string => {

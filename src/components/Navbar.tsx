@@ -4,17 +4,23 @@ import {
   Home,
   Images,
   Menu,
+  Moon,
   MoreVertical,
   Newspaper,
   Settings,
   Share,
   ShoppingBag,
   Smartphone,
+  Star,
+  Sun,
   Trophy,
   X,
 } from 'lucide-react';
 import type { ContactSettings } from '../types';
-import type { FavoriteTeamOption } from '../utils/favoriteTeam';
+import {
+  isFavoriteTeamMatchName,
+  type FavoriteTeamOption,
+} from '../utils/favoriteTeam';
 import {
   applyAndSaveAccentColor,
   applyAndSaveThemeMode,
@@ -23,6 +29,8 @@ import {
   type ThemeMode,
 } from '../utils/themeSettings';
 import { useLanguage } from '../lib/i18n';
+import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
+import { TeamLogo } from './TeamLogo';
 import { ThemeSettingsModal } from './ThemeSettingsModal';
 
 export type ActiveSection = 'storefront' | 'albums' | 'ktff' | 'news' | 'kunye' | 'studio';
@@ -95,8 +103,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [mobileBarDismissed, setMobileBarDismissed] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
   const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccentColor());
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadSavedThemeMode());
+
+  const isDark = themeMode === 'dark';
+  const selectedFavoriteOption = favoriteTeam
+    ? availableFavoriteTeams.find((item) => isFavoriteTeamMatchName(item.name, favoriteTeam))
+    : undefined;
 
   useEffect(() => {
     const savedMode = loadSavedThemeMode();
@@ -163,6 +177,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     setThemeMode(applied);
   };
 
+  const handleToggleThemeMode = () => {
+    handleChangeThemeMode(isDark ? 'light' : 'dark');
+  };
+
   const handleInstallClick = async () => {
     setMobileOpen(false);
     const activePrompt = deferredPrompt || window.__deferredPwaInstallPrompt || null;
@@ -192,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-zinc-800/90 bg-white/92 dark:bg-[#050505]/92 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-2.5 sm:gap-6">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-1.5 sm:gap-4 lg:gap-6">
         {/* Zone 1: Official brand logo */}
         <a
           href="#top"
@@ -211,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="h-9 sm:h-12 md:h-14 w-auto object-contain"
+            className="h-8 sm:h-12 md:h-14 w-auto object-contain"
           />
         </a>
 
@@ -273,24 +291,74 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        {/* Zone 3: Settings Button + Install App + Primary Cart CTA */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Zone 3: Single-Tap Theme Icon + Favorite Team + Settings + Install App + Cart */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleThemeMode}
+            aria-label={isDark ? t('settingsLightMode') : t('settingsDarkMode')}
+            title={isDark ? t('settingsLightMode') : t('settingsDarkMode')}
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center active:scale-90 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
+              isDark
+                ? 'border-amber-400/50 bg-[#1A1C24] text-amber-300 hover:border-amber-400 hover:bg-amber-400/15 shadow-[0_0_12px_rgba(242,183,5,0.14)]'
+                : 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-accent hover:bg-zinc-200/80'
+            }`}
+          >
+            {isDark ? (
+              <Sun className="w-4 h-4 transition-transform duration-200" />
+            ) : (
+              <Moon className="w-4 h-4 transition-transform duration-200" />
+            )}
+          </button>
+
+          {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setFavoritePickerOpen(true)}
+              aria-label={
+                favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
+              }
+              title={
+                favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
+              }
+              className={`inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-2.5 md:px-2 lg:px-3 rounded-lg border text-xs font-bold active:scale-95 transition-all duration-100 touch-manipulation select-none shrink-0 cursor-pointer ${
+                favoriteTeam
+                  ? 'border-amber-500/60 bg-amber-500/12 dark:bg-amber-500/15 text-zinc-950 dark:text-white hover:border-amber-400'
+                  : 'border-amber-500/45 dark:border-amber-400/45 bg-amber-500/10 dark:bg-[#1A1C24] text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent'
+              }`}
+            >
+              {favoriteTeam ? (
+                <TeamLogo
+                  src={selectedFavoriteOption?.logoUrl}
+                  alt={favoriteTeam}
+                  imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                  shieldClassName="w-4 h-4 text-amber-500 shrink-0"
+                />
+              ) : (
+                <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
+              )}
+              <span className="hidden sm:inline md:hidden lg:inline max-w-[105px] xl:max-w-[135px] truncate">
+                {favoriteTeam || t('favoriteTeam')}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setSettingsModalOpen(true)}
             aria-label={t('navSettings')}
             title={t('navSettings')}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-2.5 md:px-2 lg:px-3 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none shrink-0 cursor-pointer"
           >
             <Settings className="w-4 h-4 text-accent shrink-0" />
-            <span className="hidden sm:inline">{t('navSettings')}</span>
+            <span className="hidden sm:inline md:hidden lg:inline">{t('navSettings')}</span>
           </button>
 
           {!isInstalled && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/50 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/50 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-accent shrink-0" />
               <span>{t('navInstallApp')}</span>
@@ -300,9 +368,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenCart}
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold tracking-tight hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="inline-flex items-center gap-1 sm:gap-2 h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-accent text-accent-fg text-[11px] sm:text-xs font-bold tracking-tight hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <ShoppingBag className="w-3.5 h-3.5" strokeWidth={2.2} />
+            <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
             <span className="tabular-nums">
               {t('navMyCart')} ({cartCount})
             </span>
@@ -312,9 +380,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-lg border border-zinc-300 dark:border-zinc-700/90 text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-600 cursor-pointer"
+            className="md:hidden w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg border border-zinc-300 dark:border-zinc-700/90 text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-600 shrink-0 cursor-pointer"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
         </div>
       </div>
@@ -355,7 +423,35 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>{t('navLeaguesStandingsFull')}</span>
           </button>
 
-          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2">
+          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2 space-y-1">
+            {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setFavoritePickerOpen(true);
+                }}
+                className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0">
+                  {favoriteTeam ? (
+                    <TeamLogo
+                      src={selectedFavoriteOption?.logoUrl}
+                      alt={favoriteTeam}
+                      imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                      shieldClassName="w-4 h-4 text-amber-500 shrink-0"
+                    />
+                  ) : (
+                    <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
+                  )}
+                  <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
+                </span>
+                <span className="text-[11px] font-semibold text-amber-500 shrink-0">
+                  {favoriteTeam ? t('changeFavoriteTeam') : t('selectFavoriteTeam')}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -409,6 +505,16 @@ export const Navbar: React.FC<NavbarProps> = ({
         onToggleAllMatchNotifications={onToggleAllMatchNotifications}
         onClose={() => setSettingsModalOpen(false)}
       />
+
+      {onSelectFavoriteTeam && (
+        <FavoriteTeamPickerModal
+          open={favoritePickerOpen}
+          favoriteTeam={favoriteTeam}
+          teams={availableFavoriteTeams}
+          onSelectTeam={onSelectFavoriteTeam}
+          onClose={() => setFavoritePickerOpen(false)}
+        />
+      )}
 
       {showInstallGuide && (
         <div

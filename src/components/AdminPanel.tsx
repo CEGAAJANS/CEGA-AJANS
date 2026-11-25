@@ -24,6 +24,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
   Send,
   ShieldCheck,
   Sparkles,
@@ -46,6 +47,8 @@ import {
   type AdminSession,
 } from '../lib/adminAuth';
 import {
+  deleteR2Keys,
+  extractR2KeyFromUrl,
   requestR2SignedUrls,
   runWithConcurrency,
   uploadBlobToR2,
@@ -250,11 +253,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [newsTitle, setNewsTitle] = useState('');
   const [newsCategory, setNewsCategory] = useState<string>(NEWS_CATEGORIES[0]);
+  const [newsDate, setNewsDate] = useState<string>(getTodayIso());
   const [newsSummary, setNewsSummary] = useState('');
   const [newsContent, setNewsContent] = useState('');
   const [newsCoverUrl, setNewsCoverUrl] = useState('');
+  const [newsOriginalCoverUrl, setNewsOriginalCoverUrl] = useState('');
   const [newsStatus, setNewsStatus] = useState<ContentStatus>('published');
   const [newsStatusFilter, setNewsStatusFilter] = useState<StatusFilter>('all');
+  const [newsSearchQuery, setNewsSearchQuery] = useState('');
   const [togglingNewsStatusId, setTogglingNewsStatusId] = useState<string | null>(null);
   const [uploadingNewsCover, setUploadingNewsCover] = useState(false);
   const [savingNews, setSavingNews] = useState(false);
@@ -265,6 +271,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [schemaSqlNotice, setSchemaSqlNotice] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const newsCoverInputRef = useRef<HTMLInputElement>(null);
+  const newsFormRef = useRef<HTMLFormElement>(null);
+  const newsTitleInputRef = useRef<HTMLInputElement>(null);
 
   const loadNextSeq = useCallback(async () => {
     try {
@@ -315,10 +323,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [news]);
 
   const filteredNews = useMemo(() => {
-    if (newsStatusFilter === 'published') return news.filter((n) => n.status !== 'draft');
-    if (newsStatusFilter === 'draft') return news.filter((n) => n.status === 'draft');
-    return news;
-  }, [news, newsStatusFilter]);
+    const q = newsSearchQuery.trim().toLocaleLowerCase('tr-TR');
+    return news.filter((n) => {
+      const matchesStatus =
+        newsStatusFilter === 'published'
+          ? n.status !== 'draft'
+          : newsStatusFilter === 'draft'
+            ? n.status === 'draft'
+            : true;
+      if (!matchesStatus) return false;
+      if (!q) return true;
+      return (
+        n.title.toLocaleLowerCase('tr-TR').includes(q) ||
+        (n.category || '').toLocaleLowerCase('tr-TR').includes(q) ||
+        (n.summary || '').toLocaleLowerCase('tr-TR').includes(q)
+      );
+    });
+  }, [news, newsStatusFilter, newsSearchQuery]);
 
   const formatCmsError = (err: unknown, fallback: string): string => {
     const msg = err instanceof Error ? err.message : fallback;
@@ -819,9 +840,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingNewsId(null);
     setNewsTitle('');
     setNewsCategory(NEWS_CATEGORIES[0]);
+    setNewsDate(getTodayIso());
     setNewsSummary('');
     setNewsContent('');
     setNewsCoverUrl('');
+    setNewsOriginalCoverUrl('');
     setNewsStatus('published');
     setNewsError('');
   };
@@ -830,13 +853,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingNewsId(article.id);
     setNewsTitle(article.title);
     setNewsCategory(article.category || NEWS_CATEGORIES[0]);
+    const existingDateIso =
+      article.publishedAt && /^\d{4}-\d{2}-\d{2}/.test(article.publishedAt)
+        ? article.publishedAt.slice(0, 10)
+        : getTodayIso();
+    setNewsDate(existingDateIso);
     setNewsSummary(article.summary || '');
     setNewsContent(article.content || '');
     setNewsCoverUrl(article.coverUrl || '');
+    setNewsOriginalCoverUrl(article.coverUrl || '');
     setNewsStatus(article.status === 'draft' ? 'draft' : 'published');
     setNewsError('');
     setNewsSuccess('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (newsFormRef.current) {
+      newsFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    window.setTimeout(() => {
+      newsTitleInputRef.current?.focus({ preventScroll: true });
+    }, 250);
   };
 
   const handleUploadNewsCover = async (file: File | undefined) => {
@@ -879,17 +915,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     setSavingNews(true);
     try {
+      const existingArticle = editingNewsId
+        ? news.find((n) => n.id === editingNewsId)
+        : undefined;
+      const existingDatePart = existingArticle?.publishedAt?.slice(0, 10);
+      const resolvedPublishedAt =
+        editingNewsId && existingArticle?.publishedAt && existingDatePart === newsDate
+          ? existingArticle.publishedAt
+          : newsDate
+            ? newsDate === getTodayIso() && !editingNewsId
+              ? new Date().toISOString()
+              : `${newsDate}T12:00:00.000Z`
+            : new Date().toISOString();
+
+      const nextCoverUrl = newsCoverUrl.trim();
       const payload = {
         title: newsTitle.trim(),
         category: newsCategory,
         summary: newsSummary.trim() || newsContent.trim().slice(0, 180),
         content: newsContent.trim(),
-        coverUrl: newsCoverUrl.trim(),
+        coverUrl: nextCoverUrl,
+        publishedAt: resolvedPublishedAt,
         status: newsStatus,
       };
 
       if (editingNewsId) {
         await updateNewsInSupabase(editingNewsId, payload);
+        if (newsOriginalCoverUrl && newsOriginalCoverUrl !== nextCoverUrl) {
+          const oldKey = extractR2KeyFromUrl(newsOriginalCoverUrl);
+          if (oldKey) {
+            void deleteR2Keys([oldKey], 1).catch(() => undefined);
+          }
+        }
         const msg =
           newsStatus === 'draft'
             ? 'Haber taslak olarak güncellendi.'
@@ -1933,13 +1990,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {filteredAlbums.map((alb) => {
                   const isDraft = alb.status === 'draft';
                   const isToggling = togglingAlbumStatusId === alb.id;
+                  const isEditingThis = editingAlbumId === alb.id;
                   return (
                     <article
                       key={alb.id}
-                      className={`rounded-2xl border bg-white dark:bg-[#111114] overflow-hidden flex flex-col justify-between ${
-                        isDraft
-                          ? 'border-amber-500/50 dark:border-amber-500/40'
-                          : 'border-zinc-200 dark:border-zinc-800'
+                      className={`rounded-2xl border bg-white dark:bg-[#111114] overflow-hidden flex flex-col justify-between transition-all ${
+                        isEditingThis
+                          ? 'border-accent ring-1 ring-accent/40'
+                          : isDraft
+                            ? 'border-amber-500/50 dark:border-amber-500/40'
+                            : 'border-zinc-200 dark:border-zinc-800'
                       }`}
                     >
                       <div>
@@ -2092,23 +2152,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 2: HABER EKLE & YÖNET                                             */}
       {/* ===================================================================== */}
       {activeTab === 'news' && (
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Create / Edit News Form */}
           <form
+            ref={newsFormRef}
             onSubmit={handleSubmitNews}
-            className="lg:col-span-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-4 h-fit"
+            className={`lg:col-span-5 lg:sticky lg:top-24 rounded-2xl border bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-4 h-fit transition-all ${
+              editingNewsId
+                ? 'border-accent ring-1 ring-accent/35'
+                : 'border-zinc-200 dark:border-zinc-800'
+            }`}
           >
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-              <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                {editingNewsId ? 'Haberi Düzenle' : 'Yeni Haber Yayınla'}
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+              <div>
+                <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+                  {editingNewsId ? 'Haberi Düzenle' : 'Yeni Haber Yayınla'}
+                </h2>
+                {editingNewsId && (
+                  <p className="mt-0.5 text-[11px] font-medium text-accent">
+                    Düzenleme modu aktif — değişiklikleri kaydedip yayınlayabilirsiniz.
+                  </p>
+                )}
+              </div>
               {editingNewsId && (
                 <button
                   type="button"
                   onClick={resetNewsForm}
-                  className="text-xs font-semibold text-zinc-500 hover:text-accent cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent cursor-pointer"
                 >
-                  İptal
+                  <X className="w-3.5 h-3.5" />
+                  <span>Düzenlemeyi İptal Et</span>
                 </button>
               )}
             </div>
@@ -2118,6 +2191,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 Başlık *
               </label>
               <input
+                ref={newsTitleInputRef}
                 type="text"
                 required
                 value={newsTitle}
@@ -2127,21 +2201,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Kategori *
-              </label>
-              <select
-                value={newsCategory}
-                onChange={(e) => setNewsCategory(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
-              >
-                {NEWS_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Kategori *
+                </label>
+                <select
+                  value={newsCategory}
+                  onChange={(e) => setNewsCategory(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                >
+                  {NEWS_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                  {!NEWS_CATEGORIES.includes(newsCategory as (typeof NEWS_CATEGORIES)[number]) &&
+                    newsCategory && <option value={newsCategory}>{newsCategory}</option>}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Yayın Tarihi
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={newsDate}
+                    onChange={(e) => setNewsDate(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
             </div>
 
             <div>
@@ -2369,18 +2462,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
 
+            {/* Search bar for finding news quickly to edit/delete */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={newsSearchQuery}
+                onChange={(e) => setNewsSearchQuery(e.target.value)}
+                placeholder="Haber başlığı, kategori veya içerikte ara..."
+                aria-label="Haberlerde ara"
+                className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              />
+              {newsSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setNewsSearchQuery('')}
+                  aria-label="Aramayı temizle"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
             {filteredNews.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-10 text-center">
                 <Newspaper className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
                 <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  {newsStatusFilter === 'draft'
-                    ? 'Henüz taslak haber yok'
-                    : newsStatusFilter === 'published'
-                      ? 'Henüz yayında haber yok'
-                      : 'Henüz yayınlanmış haber yok'}
+                  {newsSearchQuery
+                    ? 'Aramanızla eşleşen haber bulunamadı'
+                    : newsStatusFilter === 'draft'
+                      ? 'Henüz taslak haber yok'
+                      : newsStatusFilter === 'published'
+                        ? 'Henüz yayında haber yok'
+                        : 'Henüz yayınlanmış haber yok'}
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  Sol taraftaki formdan yeni bir spor haberi ekleyebilir, dilerseniz taslak olarak kaydedip kontrol ettikten sonra yayınlayabilirsiniz.
+                  {newsSearchQuery
+                    ? 'Farklı bir anahtar kelime deneyebilir veya arama kutusunu temizleyebilirsiniz.'
+                    : 'Sol taraftaki formdan yeni bir spor haberi ekleyebilir, dilerseniz taslak olarak kaydedip kontrol ettikten sonra yayınlayabilirsiniz.'}
                 </p>
               </div>
             ) : (
@@ -2388,13 +2508,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {filteredNews.map((article) => {
                   const isDraft = article.status === 'draft';
                   const isToggling = togglingNewsStatusId === article.id;
+                  const isEditingThis = editingNewsId === article.id;
                   return (
                     <article
                       key={article.id}
-                      className={`rounded-2xl border bg-white dark:bg-[#111114] p-4 flex flex-col sm:flex-row gap-4 ${
-                        isDraft
-                          ? 'border-amber-500/50 dark:border-amber-500/40'
-                          : 'border-zinc-200 dark:border-zinc-800'
+                      className={`rounded-2xl border bg-white dark:bg-[#111114] p-4 flex flex-col sm:flex-row gap-4 transition-all ${
+                        isEditingThis
+                          ? 'border-accent ring-1 ring-accent/40'
+                          : isDraft
+                            ? 'border-amber-500/50 dark:border-amber-500/40'
+                            : 'border-zinc-200 dark:border-zinc-800'
                       }`}
                     >
                       <div className="relative w-full sm:w-36 aspect-[16/10] sm:aspect-auto sm:h-24 rounded-xl overflow-hidden bg-zinc-200 dark:bg-zinc-950 shrink-0">
@@ -2416,6 +2539,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {isEditingThis && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-accent text-accent-fg">
+                                Düzenleniyor
+                              </span>
+                            )}
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
                                 isDraft

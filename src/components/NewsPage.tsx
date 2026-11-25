@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Images, Newspaper, Search, Share2 } from 'lucide-react';
 import type { Album, NewsArticle } from '../types';
 import { NewsCoverPhoto } from './NewsCoverPhoto';
@@ -42,6 +42,21 @@ export const NewsPage: React.FC<NewsPageProps> = ({
   const { lang, t } = useLanguage();
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    const prevHtml = htmlEl.style.scrollBehavior;
+    const prevBody = bodyEl.style.scrollBehavior;
+    htmlEl.style.scrollBehavior = 'auto';
+    bodyEl.style.scrollBehavior = 'auto';
+    htmlEl.scrollTop = 0;
+    bodyEl.scrollTop = 0;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    htmlEl.style.scrollBehavior = prevHtml;
+    bodyEl.style.scrollBehavior = prevBody;
+  }, [selectedSlug]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(['ALL']);

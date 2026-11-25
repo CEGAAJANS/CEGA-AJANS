@@ -385,8 +385,13 @@ export async function deleteAlbumFromSupabase(albumId: string): Promise<{
   const coverKey = extractR2KeyFromUrl((albumRow as { cover_url?: string } | null)?.cover_url);
   if (coverKey) r2Keys.push(coverKey);
 
-  // 2. Attempt R2 deletion (best-effort; never block DB deletion if R2 reports missing object)
-  const r2Result = await deleteR2Keys(r2Keys, 5);
+  // 2. Attempt R2 deletion (best-effort; never block DB deletion if R2 fails or reports missing object)
+  let r2Result = { deleted: 0, failed: 0 };
+  try {
+    r2Result = await deleteR2Keys(r2Keys, 5);
+  } catch (err) {
+    console.warn('[R2] Albüm görselleri silinirken hata oluştu, veritabanı kaydı yine siliniyor:', err);
+  }
 
   // 3. Delete photos rows then album row in Supabase
   const { error: photosErr } = await supabase.from('photos').delete().eq('album_id', albumId);
@@ -567,6 +572,7 @@ export interface NewsMutationPayload {
   summary: string;
   content: string;
   coverUrl: string;
+  publishedAt?: string;
   status?: ContentStatus;
 }
 
@@ -578,7 +584,7 @@ export async function createNewsInSupabase(payload: NewsMutationPayload): Promis
     summary: payload.summary.trim(),
     content: payload.content.trim(),
     cover_url: sanitizeImageUrl(payload.coverUrl),
-    published_at: new Date().toISOString(),
+    published_at: payload.publishedAt?.trim() || new Date().toISOString(),
   };
 
   let { data, error } = await supabase
@@ -617,6 +623,9 @@ export async function updateNewsInSupabase(
     content: payload.content.trim(),
     cover_url: sanitizeImageUrl(payload.coverUrl),
   };
+  if (payload.publishedAt && payload.publishedAt.trim()) {
+    updateBody.published_at = payload.publishedAt.trim();
+  }
   if (payload.status !== undefined) {
     updateBody.status = payload.status === 'draft' ? 'draft' : 'published';
   }
@@ -685,7 +694,11 @@ export async function updateNewsStatusInSupabase(
 export async function deleteNewsFromSupabase(newsId: string, coverUrl?: string): Promise<void> {
   const key = extractR2KeyFromUrl(coverUrl);
   if (key) {
-    await deleteR2Keys([key], 1);
+    try {
+      await deleteR2Keys([key], 1);
+    } catch (err) {
+      console.warn('[R2] Haber kapak görseli silinemedi, veritabanı kaydı yine siliniyor:', err);
+    }
   }
 
   const { error } = await supabase.from('news').delete().eq('id', newsId);
