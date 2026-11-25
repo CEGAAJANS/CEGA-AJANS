@@ -1415,7 +1415,7 @@ Deno.serve(async (req) => {
       const { data: chunk, error: prevErr } = await supabase
         .from('matches')
         .select(
-          'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups'
+          'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, updated_at'
         )
         .order('id', { ascending: true })
         .range(from, from + 999);
@@ -1688,6 +1688,8 @@ Deno.serve(async (req) => {
       );
     });
 
+    const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+
     const playedNeedingDetail = allScrapedMatches
       .filter(
         (m) =>
@@ -1709,7 +1711,32 @@ Deno.serve(async (req) => {
         return tb - ta;
       });
 
+    // Recently played matches (<48h): KTFF officials often enter yellow/red cards,
+    // substitutions, and late substitutes minutes or hours after final whistle.
+    // Rotate through all <48h matches oldest-updated first so none ever stay incomplete.
+    const recentPlayedAuditTargets = allScrapedMatches
+      .filter((m) => {
+        if (!m.match_url || !m._isPlayed || !m.match_time || isCyprusMidnightIso(m.match_time)) {
+          return false;
+        }
+        const kickoffMs = Date.parse(m.match_time);
+        return (
+          Number.isFinite(kickoffMs) &&
+          nowMs >= kickoffMs &&
+          nowMs - kickoffMs <= TWO_DAYS_MS
+        );
+      })
+      .sort((a, b) => {
+        const prevA = prevById.get(a.id);
+        const prevB = prevById.get(b.id);
+        const updA = typeof prevA?.updated_at === 'string' ? Date.parse(prevA.updated_at) || 0 : 0;
+        const updB = typeof prevB?.updated_at === 'string' ? Date.parse(prevB.updated_at) || 0 : 0;
+        return updA - updB;
+      })
+      .slice(0, 10);
+
     const detailTargetsMap = new Map<string, ScrapedMatch>();
+    const recentAuditIds = new Set(recentPlayedAuditTargets.map((m) => m.id));
     // Always enrich ALL active-window matches without truncation
     for (const item of activeWindowTargets) {
       if (!detailTargetsMap.has(item.id)) {
@@ -1720,14 +1747,15 @@ Deno.serve(async (req) => {
       changedTargets,
       upcomingSoonTargets,
       playedNeedingDetail,
+      recentPlayedAuditTargets,
     ]) {
       for (const item of bucket) {
         if (!detailTargetsMap.has(item.id)) {
           detailTargetsMap.set(item.id, item);
         }
-        if (detailTargetsMap.size >= 36) break;
+        if (detailTargetsMap.size >= 40) break;
       }
-      if (detailTargetsMap.size >= 36) break;
+      if (detailTargetsMap.size >= 40) break;
     }
     const detailTargets = Array.from(detailTargetsMap.values());
 
@@ -1736,8 +1764,10 @@ Deno.serve(async (req) => {
       const prev = prevById.get(match.id);
       const prevPhase = prev ? derivePrevPhase(prev) : null;
       const cleanMatchUrl = stripUrlHash(match.match_url);
-      const needOfficials = match.referees.length === 0 || isPlaceholderStadium(match.stadium);
-      const needLineups = !hasCompleteLineups(match.lineups);
+      const isRecentAudit = recentAuditIds.has(match.id);
+      const needOfficials =
+        isRecentAudit || match.referees.length === 0 || isPlaceholderStadium(match.stadium);
+      const needLineups = isRecentAudit || !hasCompleteLineups(match.lineups);
       const [detailRes, infoRes, lineupsRes] = await Promise.all([
         fetchHtml(cleanMatchUrl, false),
         needOfficials
@@ -1988,7 +2018,40 @@ Deno.serve(async (req) => {
       }
     };
 
+    const isPushExcludedLeague = (leagueSlug?: string | null, leagueName?: string | null): boolean => {
+      const slug = (leagueSlug || '').toLowerCase().trim();
+      const name = normalizeTr(leagueName || '');
+      if (
+        slug === 'aksa-a2-super-lig-165' ||
+        slug === 'aksa-a2-1lig-166' ||
+        slug === 'digiturk-kibris-btm-1lig-kirmizi-grup' ||
+        slug === 'digiturk-kibris-btm-1lig-beyaz-grup' ||
+        slug === 'u17-elit-lig-245' ||
+        slug.startsWith('u17-bolgesel-lig') ||
+        slug.includes('u17-bolgesel') ||
+        slug.includes('u17-elit') ||
+        slug.includes('a2-super') ||
+        slug.includes('a2-1lig') ||
+        slug.includes('btm-1lig-kirmizi') ||
+        slug.includes('btm-1lig-beyaz')
+      ) {
+        return true;
+      }
+      return (
+        name.includes('a2 super') ||
+        name.includes('a2 1.') ||
+        name.includes('a2 1 ') ||
+        name.includes('btm 1. lig kirmizi') ||
+        name.includes('btm 1.lig kirmizi') ||
+        name.includes('btm 1. lig beyaz') ||
+        name.includes('btm 1.lig beyaz') ||
+        name.includes('u17 elit') ||
+        name.includes('u17 bolgesel')
+      );
+    };
+
     for (const next of allScrapedMatches) {
+      if (isPushExcludedLeague(next.league_slug, next.league)) continue;
       const prev = prevById.get(next.id);
       const prevPhase = prev ? derivePrevPhase(prev) : { wasLive: false, wasPlayed: false, wasHT: false };
       const { wasLive, wasPlayed, wasHT } = prevPhase;

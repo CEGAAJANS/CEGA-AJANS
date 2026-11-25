@@ -94,6 +94,7 @@ import {
 import {
   getFiredMatchAlertKeys,
   hasFiredMatchAlertKey,
+  isReminderDisabledLeague,
   loadMatchReminders,
   markMatchAlertKeyFired,
   parseTurkishMatchDateTime,
@@ -433,8 +434,11 @@ export default function App() {
   );
 
   const trackableMatches = useMemo(() => {
-    const active = supabaseMatches.filter((m) => !m.isPlayed);
-    return active.length > 0 ? active : supabaseMatches;
+    const eligible = supabaseMatches.filter(
+      (m) => !isReminderDisabledLeague(m.leagueSlug, m.leagueName)
+    );
+    const active = eligible.filter((m) => !m.isPlayed);
+    return active.length > 0 ? active : eligible;
   }, [supabaseMatches]);
 
   // Keep newly loaded trackable matches automatically subscribed when All Match Notifications is ON
@@ -530,6 +534,10 @@ export default function App() {
 
   const handleToggleMatchReminder = useCallback(
     (match: KtffMatchItem, minutesBefore = 30) => {
+      if (isReminderDisabledLeague(match.leagueSlug, match.leagueName)) {
+        return;
+      }
+
       // Haptic tactile feedback on supported mobile devices
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         try {

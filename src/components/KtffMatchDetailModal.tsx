@@ -32,7 +32,10 @@ import {
   getMatchSortTimestamp,
   isUnknownMatchTime,
 } from '../data/supabaseMatches';
-import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
+import {
+  isMatchWithinMinutesOfStarting,
+  isReminderDisabledLeague,
+} from '../utils/matchReminders';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
@@ -681,7 +684,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#1E212B] flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-zinc-500 dark:text-zinc-300">{t('liveMatchDataNote')}</span>
           <div className="flex flex-wrap items-center gap-2">
-            {!isPlayed && onToggleReminder && (
+            {!isPlayed &&
+              onToggleReminder &&
+              !isReminderDisabledLeague(match.leagueSlug, match.leagueName) && (
               <div className="inline-flex items-center gap-1.5">
                 {!hasReminder && !isLive && (
                   <select

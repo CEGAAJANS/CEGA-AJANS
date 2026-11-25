@@ -4,12 +4,76 @@ import { getCyprusOffsetStringForLocal } from '../data/supabaseMatches';
 const LEGACY_STORAGE_KEY = 'cegaajans_match_reminders';
 const STORAGE_KEY = 'cegaajans_match_reminders_v2';
 
+function normalizeLeagueText(raw?: string): string {
+  return (raw || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Option B: Temporarily disable reminders / live score push alerts for the 6 leagues
+ * where KTFF does not consistently report live events/scores:
+ * - AKSA A2 Süper Lig
+ * - AKSA A2 1. Lig
+ * - BTM 1. Lig Kırmızı Grup
+ * - BTM 1. Lig Beyaz Grup
+ * - Digiturk Kıbrıs U17 Elit Lig
+ * - Digiturk Kıbrıs U17 Bölgesel Lig (all regional groups)
+ */
+export function isReminderDisabledLeague(leagueSlug?: string, leagueName?: string): boolean {
+  const slug = normalizeLeagueText(leagueSlug);
+  const name = normalizeLeagueText(leagueName);
+
+  if (
+    slug === 'aksa-a2-super-lig-165' ||
+    slug === 'aksa-a2-1lig-166' ||
+    slug === 'digiturk-kibris-btm-1lig-kirmizi-grup' ||
+    slug === 'digiturk-kibris-btm-1lig-beyaz-grup' ||
+    slug === 'u17-elit-lig-245' ||
+    slug.startsWith('u17-bolgesel-lig') ||
+    slug.includes('u17-bolgesel') ||
+    slug.includes('u17-elit') ||
+    slug.includes('a2-super') ||
+    slug.includes('a2-1lig') ||
+    slug.includes('btm-1lig-kirmizi') ||
+    slug.includes('btm-1lig-beyaz')
+  ) {
+    return true;
+  }
+
+  if (
+    name.includes('a2 super') ||
+    name.includes('a2 1.') ||
+    name.includes('a2 1 ') ||
+    name.includes('btm 1. lig kirmizi') ||
+    name.includes('btm 1.lig kirmizi') ||
+    name.includes('btm 1. lig beyaz') ||
+    name.includes('btm 1.lig beyaz') ||
+    name.includes('u17 elit') ||
+    name.includes('u17 bolgesel')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function pruneStaleMatchReminders(
   reminders: MatchReminder[],
   now = Date.now()
 ): MatchReminder[] {
   return reminders.filter((r) => {
     if (!r || !r.matchId || r.finishedNotified) return false;
+    if (isReminderDisabledLeague(r.leagueSlug, r.leagueName)) return false;
     const kickoffAt = r.kickoffAt || parseTurkishMatchDateTime(r.dateLabel, r.time);
     if (typeof kickoffAt === 'number' && now > kickoffAt + 120 * 60_000) {
       return false;

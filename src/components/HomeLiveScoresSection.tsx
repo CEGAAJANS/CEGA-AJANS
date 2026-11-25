@@ -24,7 +24,10 @@ import {
   getCyprusDateKey,
   getMatchSortTimestamp,
 } from '../data/supabaseMatches';
-import { isMatchWithinMinutesOfStarting } from '../utils/matchReminders';
+import {
+  isMatchWithinMinutesOfStarting,
+  isReminderDisabledLeague,
+} from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { useLanguage } from '../lib/i18n';
@@ -1126,32 +1129,34 @@ const LiveEditorialCard: React.FC<{
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleReminder(match, 30);
-          }}
-          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            hasReminder
-              ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold'
-              : 'border-red-500/30 bg-red-500/[0.06] text-red-600 dark:text-red-400 hover:bg-red-500/15'
-          }`}
-        >
-          {hasReminder ? (
-            <>
-              <BellRing
-                className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
-              />
-              <span>{t('remindingShort')}</span>
-            </>
-          ) : (
-            <>
-              <Bell className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`} />
-              <span>{t('remind')}</span>
-            </>
-          )}
-        </button>
+        {!isReminderDisabledLeague(match.leagueSlug, match.leagueName) && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleReminder(match, 30);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              hasReminder
+                ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold'
+                : 'border-red-500/30 bg-red-500/[0.06] text-red-600 dark:text-red-400 hover:bg-red-500/15'
+            }`}
+          >
+            {hasReminder ? (
+              <>
+                <BellRing
+                  className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
+                />
+                <span>{t('remindingShort')}</span>
+              </>
+            ) : (
+              <>
+                <Bell className={`w-3 h-3 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`} />
+                <span>{t('remind')}</span>
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
@@ -1264,7 +1269,7 @@ const EditorialTicketCard: React.FC<{
           {isFinished ? `${t('fullTimeShort')} · ${shortDate}` : shortDate || '—'}
         </span>
 
-        {!match.isPlayed ? (
+        {!match.isPlayed && !isReminderDisabledLeague(match.leagueSlug, match.leagueName) ? (
           <button
             type="button"
             title={isStartingSoon ? 'Karşılaşmanın başlamasına 30 dakikadan az kaldı' : undefined}

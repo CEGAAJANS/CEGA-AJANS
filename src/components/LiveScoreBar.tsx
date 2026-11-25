@@ -10,12 +10,17 @@ import {
 import type { KtffLivePayload, KtffMatchItem, MatchReminder } from '../types';
 import {
   isMatchWithinMinutesOfStarting,
+  isReminderDisabledLeague,
   isReminderWithinMinutesOfStarting,
 } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
 import { requestNotificationPermissionNow } from '../lib/oneSignal';
-import { translateMatchStatus, useLanguage } from '../lib/i18n';
-import { isUnknownMatchTime } from '../data/supabaseMatches';
+import { useLanguage } from '../lib/i18n';
+import {
+  getCyprusUtcOffsetHours,
+  getMatchSortTimestamp,
+  isUnknownMatchTime,
+} from '../data/supabaseMatches';
 
 interface LiveScoreBarProps {
   liveData: KtffLivePayload | null;
@@ -46,7 +51,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   onSelectMatch,
   onOpenKtffPage,
 }) => {
-  const { lang, t } = useLanguage();
+  const { t } = useLanguage();
   const [reminderMenuOpen, setReminderMenuOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [seenReminderIds, setSeenReminderIds] = useState<string[]>(() => {
@@ -109,10 +114,12 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
     const activePool = [...liveMatches, ...todayMatches];
     return reminders.filter((r) => {
       if (!r || r.finishedNotified) return false;
+      if (isReminderDisabledLeague(r.leagueSlug, r.leagueName)) return false;
       if (!liveData || activePool.length === 0) return true;
       return activePool.some(
         (m) =>
           !m.isPlayed &&
+          !isReminderDisabledLeague(m.leagueSlug, m.leagueName) &&
           (m.id === r.matchId ||
             (m.homeTeam.toLowerCase() === r.homeTeam.toLowerCase() &&
               m.awayTeam.toLowerCase() === r.awayTeam.toLowerCase()))
@@ -145,11 +152,39 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
     }
   };
 
-  // Always combine liveMatches FIRST, then upcoming todayMatches, then newest recentResults so no match ever disappears when it starts live
+  // Rolling 1-week Cyprus calendar window (Mon 00:00 -> Sun 23:59), automatically rotating each week
   const baseItems = useMemo(() => {
+    const offsetMs = getCyprusUtcOffsetHours(nowTick) * 3_600_000;
+    const cyprusNow = new Date(nowTick + offsetMs);
+    const dayOfWeek = cyprusNow.getUTCDay(); // 0=Sun..6=Sat
+    const daysSinceMonday = (dayOfWeek + 6) % 7;
+    const weekStartLocalMs = Date.UTC(
+      cyprusNow.getUTCFullYear(),
+      cyprusNow.getUTCMonth(),
+      cyprusNow.getUTCDate() - daysSinceMonday,
+      0,
+      0,
+      0,
+      0
+    );
+    const weekStartMs = weekStartLocalMs - offsetMs;
+    const weekEndMs = weekStartMs + 7 * 86_400_000 - 1;
+
+    const isInCurrentWeek = (m: KtffMatchItem) => {
+      const ts = getMatchSortTimestamp(m);
+      return Number.isFinite(ts) && ts >= weekStartMs && ts <= weekEndMs;
+    };
+
+    const weekUpcoming = todayMatches.filter(isInCurrentWeek);
+    const weekRecent = recentResults.filter(isInCurrentWeek);
+
+    const hasWeekPool = weekUpcoming.length > 0 || weekRecent.length > 0;
+    const poolUpcoming = hasWeekPool ? weekUpcoming : todayMatches.slice(0, 14);
+    const poolRecent = hasWeekPool ? weekRecent : recentResults.slice(0, 8);
+
     const seen = new Set<string>();
     const list: KtffMatchItem[] = [];
-    for (const m of [...liveMatches, ...todayMatches, ...recentResults]) {
+    for (const m of [...liveMatches, ...poolUpcoming, ...poolRecent]) {
       const key = `${m.leagueSlug || 'ktff'}-${m.id}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -157,12 +192,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       }
     }
     return list;
-  }, [liveMatches, todayMatches, recentResults]);
+  }, [liveMatches, todayMatches, recentResults, nowTick]);
 
   const reminderCandidates = useMemo(() => {
     const seen = new Set<string>();
     const list: KtffMatchItem[] = [];
-    for (const m of [...liveMatches, ...todayMatches, ...recentResults.slice(0, 6)]) {
+    for (const m of [...liveMatches, ...todayMatches.slice(0, 20), ...recentResults.slice(0, 6)]) {
+      if (isReminderDisabledLeague(m.leagueSlug, m.leagueName)) continue;
       if (!seen.has(m.id)) {
         seen.add(m.id);
         list.push(m);
@@ -172,13 +208,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   }, [liveMatches, todayMatches, recentResults]);
 
   const repeatCount =
-    baseItems.length > 0 ? Math.max(1, Math.ceil(8 / baseItems.length)) : 1;
+    baseItems.length > 0 && baseItems.length < 5 ? Math.ceil(5 / baseItems.length) : 1;
   const halfItems = Array.from({ length: repeatCount }, (_, repIdx) =>
     baseItems.map((match) => ({ match, repIdx }))
   ).flat();
 
   // Desktop ticker speed (smooth continuous right-to-left marquee)
-  const desktopDurationSeconds = Math.max(28, halfItems.length * 5.5);
+  const desktopDurationSeconds = Math.max(28, halfItems.length * 4.5);
   const hasStartingSoonReminder =
     activeReminders.some((r) => isReminderWithinMinutesOfStarting(r, 30, nowTick)) ||
     baseItems.some(
@@ -561,35 +597,35 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
 
   return (
     <>
-      {/* PHONE-ONLY LIVE SCORE VIEW (< 640px): Slow-moving marquee strip of scoreboard cards */}
+      {/* PHONE-ONLY COMPACT LIVE SCORE STRIP (< 640px) */}
       <div className="sm:hidden bg-[#EEEEF1] dark:bg-[#12141B] border-b border-zinc-200 dark:border-zinc-700/80">
-        {/* Top Mobile Control Strip */}
-        <div className="px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2">
+        {/* Compact Top Mobile Control Row */}
+        <div className="px-3 pt-1.5 pb-1.5 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onOpenKtffPage()}
-            className="inline-flex items-center gap-2 font-display text-sm font-bold text-red-600 dark:text-red-500 active:opacity-80 cursor-pointer"
+            className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-red-600 dark:text-red-500 active:opacity-80 cursor-pointer"
           >
             <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 bg-red-500 ${
+              className={`w-2 h-2 rounded-full shrink-0 bg-red-500 ${
                 liveMatches.length > 0 ? 'animate-pulse' : ''
               }`}
             />
             <span>{t('liveScoreTracker')}</span>
             {liveMatches.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] font-extrabold">
+              <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[9px] font-extrabold">
                 {liveMatches.length} {t('liveBadge')}
               </span>
             )}
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <div ref={mobileMenuRef} className="relative">
               <button
                 type="button"
                 onClick={handleToggleReminderMenu}
                 aria-label={t('reminders')}
-                className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                className={`h-7 inline-flex items-center gap-1 px-2 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
                   activeReminders.length > 0
                     ? 'border-red-500/60 bg-red-500/15 text-red-600 dark:text-red-400'
                     : 'border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] text-zinc-800 dark:text-zinc-100'
@@ -597,19 +633,19 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
               >
                 {activeReminders.length > 0 ? (
                   <BellRing
-                    className={`w-3.5 h-3.5 ${
+                    className={`w-3 h-3 ${
                       hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
                     }`}
                   />
                 ) : (
                   <Bell
-                    className={`w-3.5 h-3.5 ${
+                    className={`w-3 h-3 ${
                       hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
                     }`}
                   />
                 )}
                 {unseenReminderCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white font-mono text-[10px] font-extrabold">
+                  <span className="px-1 rounded-full bg-red-600 text-white font-mono text-[9px] font-extrabold">
                     {unseenReminderCount}
                   </span>
                 )}
@@ -621,34 +657,34 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
               type="button"
               onClick={onRefresh}
               aria-label={t('refresh')}
-              className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              className="w-7 h-7 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
             <button
               type="button"
               onClick={() => onOpenKtffPage()}
-              className="h-8 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] text-[11px] font-bold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] text-[10px] font-bold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-0.5 cursor-pointer"
             >
               <span>{t('leagues')}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
+              <ChevronRight className="w-3 h-3 text-red-600 dark:text-red-500" />
             </button>
           </div>
         </div>
 
-        {/* Mobile Slowly Moving Marquee Scoreboard Cards */}
-        <div className="relative pb-3 min-h-[148px]">
+        {/* Sleek Compact Mobile Marquee Cards */}
+        <div className="relative pb-2 min-h-[92px]">
           {loading && baseItems.length === 0 ? (
-            <div className="px-3.5">
-              <div className="h-[136px] rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] animate-pulse" />
+            <div className="px-3">
+              <div className="h-[84px] rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] animate-pulse" />
             </div>
           ) : baseItems.length === 0 ? (
-            <div className="px-3.5">
+            <div className="px-3">
               <button
                 type="button"
                 onClick={() => onOpenKtffPage()}
-                className="w-full py-4 px-4 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-xs font-medium text-zinc-600 dark:text-zinc-200 text-center"
+                className="w-full py-3 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-[11px] font-medium text-zinc-600 dark:text-zinc-200 text-center"
               >
                 {t('mobileEmptyScoresHint')}
               </button>
@@ -720,20 +756,21 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                     key={`mob-dup-${dupIndex}`}
                     ref={dupIndex === 0 ? mobileFirstSetRef : undefined}
                     aria-hidden={dupIndex === 1}
-                    className="flex items-stretch gap-3 pr-3 shrink-0"
+                    className="flex items-stretch gap-2 pr-2 shrink-0"
                   >
                     {halfItems.map(({ match, repIdx }) => {
                       const hasReminder = reminders.some((r) => r.matchId === match.id);
+                      const reminderAllowed =
+                        !match.isPlayed && !isReminderDisabledLeague(match.leagueSlug, match.leagueName);
+                      const showStatusPill = match.isHalfTime || match.isLive || match.isPlayed;
                       const shortDateLabel =
                         match.shortDate ||
                         (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
                       const statusText = match.isHalfTime
-                        ? t('halfTime').toUpperCase()
+                        ? t('halfTimeShort').toUpperCase()
                         : match.isLive
                           ? match.minute || t('liveBadge')
-                          : match.isPlayed
-                            ? t('fullTimeShort')
-                            : translateMatchStatus(match.status, lang).toUpperCase();
+                          : t('fullTimeShort');
 
                       return (
                         <div
@@ -753,143 +790,112 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
                               onSelectMatch(match);
                             }
                           }}
-                          className={`w-[308px] shrink-0 rounded-2xl border p-3.5 flex flex-col justify-between shadow-sm dark:shadow-[0_12px_28px_rgba(0,0,0,0.45)] cursor-pointer active:scale-[0.99] transition-transform ${
+                          className={`w-[248px] shrink-0 rounded-xl border px-2.5 py-2 flex flex-col justify-between shadow-xs dark:shadow-[0_6px_16px_rgba(0,0,0,0.35)] cursor-pointer active:scale-[0.99] transition-transform ${
                             match.isLive
                               ? 'border-red-500/65 bg-red-50 dark:bg-[#261219]'
                               : 'border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22]'
                           }`}
                         >
-                          {/* League & Status Top Row */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-red-600 dark:text-red-400 truncate">
+                          {/* Compact Top Row: League · Status (Live/HT/FT only) + Tiny Bell if eligible */}
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[10px] font-bold text-red-600 dark:text-red-400 truncate">
                               {match.leagueName || 'AKSA Süper Lig'}
                             </span>
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
-                                match.isHalfTime
-                                  ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
-                                  : match.isLive
-                                    ? 'bg-red-500/15 dark:bg-red-500/20 text-red-600 dark:text-red-300 border border-red-500/40'
-                                    : match.isPlayed
-                                      ? 'bg-zinc-100 dark:bg-[#232630] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700/80'
-                                      : 'bg-zinc-100 dark:bg-[#232630] text-red-600 dark:text-red-400 border border-zinc-200 dark:border-zinc-700/80'
-                              }`}
-                            >
-                              {match.isLive && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              {showStatusPill && (
                                 <span
-                                  className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-                                    match.isHalfTime ? 'bg-amber-500' : 'bg-red-500'
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${
+                                    match.isHalfTime
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                      : match.isLive
+                                        ? 'bg-red-500/15 text-red-600 dark:text-red-300'
+                                        : 'bg-zinc-100 dark:bg-[#232630] text-zinc-600 dark:text-zinc-300'
                                   }`}
-                                />
+                                >
+                                  {match.isLive && (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                                        match.isHalfTime ? 'bg-amber-500' : 'bg-red-500'
+                                      }`}
+                                    />
+                                  )}
+                                  <span>{statusText}</span>
+                                </span>
                               )}
-                              <span>{statusText}</span>
-                            </span>
+                              {reminderAllowed && (
+                                <button
+                                  type="button"
+                                  aria-label={hasReminder ? t('reminding') : t('remind')}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleReminder(match, 30);
+                                  }}
+                                  className={`w-5 h-5 rounded flex items-center justify-center transition-colors cursor-pointer ${
+                                    hasReminder
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/35'
+                                  }`}
+                                >
+                                  {hasReminder ? (
+                                    <BellRing className="w-2.5 h-2.5" />
+                                  ) : (
+                                    <Bell className="w-2.5 h-2.5" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
                           </div>
 
-                          {/* Main Scoreboard Row */}
-                          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                            {/* Home Team */}
-                            <div className="flex items-center gap-2 min-w-0">
+                          {/* Compact Single-Line Scoreboard Row */}
+                          <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               <TeamLogo
                                 src={match.homeLogo}
                                 alt={match.homeTeam}
-                                imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
-                                shieldWrapperClassName="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0"
-                                shieldClassName="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-400"
+                                imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                                shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-3 h-3 text-zinc-400"
                               />
-                              <span className="text-xs font-bold text-zinc-950 dark:text-white leading-snug line-clamp-2 text-left">
+                              <span className="text-[11px] font-bold text-zinc-950 dark:text-white leading-tight truncate text-left">
                                 {match.homeTeam}
                               </span>
                             </div>
 
-                            {/* Score / Time Badge */}
                             {match.isPlayed || match.isLive ? (
                               <span
-                                className={`px-3 py-1.5 rounded-xl font-mono text-base font-extrabold tabular-nums whitespace-nowrap border ${
+                                className={`px-2 py-0.5 rounded-lg font-mono text-xs font-extrabold tabular-nums whitespace-nowrap border ${
                                   match.isLive
-                                    ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
+                                    ? 'bg-red-600 text-white border-red-400'
                                     : 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border-red-300 dark:border-red-500/40'
                                 }`}
                               >
                                 {`${match.homeScore} - ${match.awayScore}`}
                               </span>
                             ) : (
-                              <div className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#232630] flex flex-col items-center justify-center leading-none">
-                                <span className="font-mono text-sm font-extrabold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap">
+                              <div className="px-2 py-0.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#232630] flex flex-col items-center justify-center leading-none">
+                                <span className="font-mono text-[11px] font-extrabold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap">
                                   {match.time}
                                 </span>
                                 {shortDateLabel && (
-                                  <span className="mt-0.5 text-[10px] font-semibold text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
+                                  <span className="mt-0.5 text-[8px] font-semibold text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
                                     {shortDateLabel}
                                   </span>
                                 )}
                               </div>
                             )}
 
-                            {/* Away Team */}
-                            <div className="flex items-center justify-end gap-2 min-w-0">
-                              <span className="text-xs font-bold text-zinc-950 dark:text-white leading-snug line-clamp-2 text-right">
+                            <div className="flex items-center justify-end gap-1.5 min-w-0">
+                              <span className="text-[11px] font-bold text-zinc-950 dark:text-white leading-tight truncate text-right">
                                 {match.awayTeam}
                               </span>
                               <TeamLogo
                                 src={match.awayLogo}
                                 alt={match.awayTeam}
-                                imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0 shadow"
-                                shieldWrapperClassName="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0"
-                                shieldClassName="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-400"
+                                imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                                shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                shieldClassName="w-3 h-3 text-zinc-400"
                               />
                             </div>
-                          </div>
-
-                          {/* Bottom Footer Row */}
-                          <div className="mt-2.5 pt-2 border-t border-zinc-200 dark:border-zinc-700/70 flex items-center justify-between gap-2 text-[11px]">
-                            <span className="text-zinc-500 dark:text-zinc-300 truncate">
-                              {match.dateLabel ? `${match.dateLabel.split(',')[0]} · ` : ''}
-                              {t('tapForDetails')}
-                            </span>
-                            {!match.isPlayed ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onToggleReminder(match, 30);
-                                }}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold shrink-0 active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
-                                  hasReminder
-                                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                                    : 'bg-red-600 text-white hover:bg-red-500'
-                                }`}
-                              >
-                                {hasReminder ? (
-                                  <>
-                                    <BellRing
-                                      className={`w-3 h-3 ${
-                                        isMatchWithinMinutesOfStarting(match, 30, nowTick)
-                                          ? 'animate-reminder-pulse'
-                                          : ''
-                                      }`}
-                                    />
-                                    <span>{t('reminding')}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Bell
-                                      className={`w-3 h-3 ${
-                                        isMatchWithinMinutesOfStarting(match, 30, nowTick)
-                                          ? 'animate-reminder-pulse'
-                                          : ''
-                                      }`}
-                                    />
-                                    <span>{t('remind')}</span>
-                                  </>
-                                )}
-                              </button>
-                            ) : (
-                              <span className="font-semibold text-red-600 dark:text-red-400 inline-flex items-center gap-0.5 shrink-0">
-                                <span>{t('matchCenter')}</span>
-                                <ChevronRight className="w-3.5 h-3.5" />
-                              </span>
-                            )}
                           </div>
                         </div>
                       );

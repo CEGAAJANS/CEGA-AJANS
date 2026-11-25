@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Eye,
   Home,
@@ -42,6 +43,20 @@ interface MatchedPhotoEntry {
   numCode: string;
 }
 
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+function isAlbumWithinLastMonth(album: Album, nowMs = Date.now()): boolean {
+  const candidates = [album.createdAt, album.shootDate];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const ts = Date.parse(raw);
+    if (Number.isFinite(ts)) {
+      return ts >= nowMs - THIRTY_DAYS_MS;
+    }
+  }
+  return false;
+}
+
 export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   albums,
   photos,
@@ -58,10 +73,24 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const leagueMenuRef = useRef<HTMLDivElement>(null);
+  const carouselRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [remoteMatchedPhotos, setRemoteMatchedPhotos] = useState<PhotoItem[]>([]);
   const [searchingRemote, setSearchingRemote] = useState(false);
   const [showAllMatchedPhotos, setShowAllMatchedPhotos] = useState(false);
+
+  const isSearching = searchQuery.trim().length > 0;
+  const showRecentOnly = !isDedicatedPage && !isSearching;
+
+  const scopedAlbums = useMemo(() => {
+    if (!showRecentOnly) return albums;
+    const nowMs = Date.now();
+    return albums.filter((alb) => isAlbumWithinLastMonth(alb, nowMs));
+  }, [albums, showRecentOnly]);
+
+  const scrollCarousel = (dir: -1 | 1) => {
+    carouselRef.current?.scrollBy({ left: dir * 380, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     if (!leagueMenuOpen) return;
@@ -83,26 +112,26 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
   const categories = useMemo(() => {
     const set = new Set<string>(['Tümü', ...ALBUM_LEAGUE_CATEGORIES]);
-    for (const alb of albums) {
+    for (const alb of scopedAlbums) {
       const cat = (alb.category || '').trim();
       if (cat && !Array.from(set).some((item) => item.toLowerCase() === cat.toLowerCase())) {
         set.add(cat);
       }
     }
     return Array.from(set);
-  }, [albums]);
+  }, [scopedAlbums]);
 
   const albumCountByCategory = useMemo(() => {
     const map = new Map<string, number>();
-    map.set('tümü', albums.length);
-    for (const alb of albums) {
+    map.set('tümü', scopedAlbums.length);
+    for (const alb of scopedAlbums) {
       const key = (alb.category || '').trim().toLowerCase();
       if (key) {
         map.set(key, (map.get(key) || 0) + 1);
       }
     }
     return map;
-  }, [albums]);
+  }, [scopedAlbums]);
 
   const photoCountByAlbum = useMemo(() => {
     const countMap = new Map<string, number>();
@@ -207,7 +236,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
   const filteredAlbums = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return albums.filter((album) => {
+    return scopedAlbums.filter((album) => {
       const catMatch = matchesCategory(album);
       const searchMatch =
         !q ||
@@ -219,9 +248,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         matchedPhotoAlbumIds.has(album.id);
       return catMatch && searchMatch;
     });
-  }, [albums, selectedCategory, searchQuery, matchedPhotoAlbumIds]);
-
-  const isSearching = searchQuery.trim().length > 0;
+  }, [scopedAlbums, selectedCategory, searchQuery, matchedPhotoAlbumIds]);
 
   return (
     <section id="albumler" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
@@ -522,13 +549,23 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         </div>
       )}
 
-      {/* Modern Dark-Theme Match Album Grid */}
+      {/* M1 Horizontal Swipe Carousel on Home / Full Multi-Column Grid on Dedicated Albums Page */}
       {loading && albums.length === 0 ? (
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div
+          className={
+            isDedicatedPage
+              ? 'mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
+              : 'mt-8 flex items-stretch gap-4 sm:gap-5 overflow-x-auto pb-3 no-scrollbar'
+          }
+        >
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden animate-pulse"
+              className={`${
+                isDedicatedPage
+                  ? ''
+                  : 'w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0'
+              } rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden animate-pulse`}
             >
               <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-800" />
               <div className="p-5 space-y-3">
@@ -539,19 +576,23 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           ))}
         </div>
       ) : filteredAlbums.length === 0 ? (
-        <div className="mt-10 p-12 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-center">
+        <div className="mt-10 p-10 sm:p-12 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-center">
           <Camera className="w-9 h-9 text-zinc-400 dark:text-zinc-500 mx-auto mb-3" />
           <p className="text-base font-semibold text-zinc-950 dark:text-white">
             {isSearching
               ? 'Eşleşen albüm veya fotoğraf bulunamadı'
-              : selectedCategory === 'Tümü'
-                ? 'Henüz yayınlanmış maç albümü bulunmuyor'
-                : `${selectedCategory} kategorisinde henüz albüm yok`}
+              : selectedCategory !== 'Tümü'
+                ? `${selectedCategory} kategorisinde henüz albüm yok`
+                : !isDedicatedPage && albums.length > 0
+                  ? t('noRecentAlbumsTitle')
+                  : 'Henüz yayınlanmış maç albümü bulunmuyor'}
           </p>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
             {isSearching
               ? 'Arama terimini temizleyerek veya başka bir lig seçerek mevcut albümleri görüntüleyebilirsiniz.'
-              : 'Yönetim panelinden (/admin) yeni maç albümü yüklendiğinde burada anında listelenecektir.'}
+              : !isDedicatedPage && albums.length > 0
+                ? t('noRecentAlbumsHint')
+                : 'Yönetim panelinden (/admin) yeni maç albümü yüklendiğinde burada anında listelenecektir.'}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             {isSearching && (
@@ -572,16 +613,68 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 Tüm Ligleri Göster
               </button>
             )}
+            {!isDedicatedPage && albums.length > 0 && onOpenAlbumsPage && (
+              <button
+                type="button"
+                onClick={onOpenAlbumsPage}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+              >
+                <span>{t('viewAllAlbums')}</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       ) : (
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           {isSearching && matchedPhotos.length > 0 && (
             <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white mb-4">
               Eşleşen Albümler
             </h3>
           )}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+          {!isDedicatedPage && (
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <Calendar className="w-3.5 h-3.5 text-accent shrink-0" />
+                <span>
+                  {isSearching
+                    ? `${filteredAlbums.length} albüm eşleşti`
+                    : `${t('lastMonthAlbumsNote')} · ${filteredAlbums.length}`}
+                </span>
+              </div>
+
+              {filteredAlbums.length > 1 && (
+                <div className="hidden sm:flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => scrollCarousel(-1)}
+                    aria-label="Önceki albümler"
+                    className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollCarousel(1)}
+                    aria-label="Sonraki albümler"
+                    className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div
+            ref={carouselRef}
+            className={
+              isDedicatedPage
+                ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
+                : 'flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar'
+            }
+          >
             {filteredAlbums.map((album) => {
               const count = photoCountByAlbum.get(album.id) ?? album.photoCount ?? 0;
               const firstPhoto = photos.find((p) => p.albumId === album.id);
@@ -598,7 +691,11 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               return (
                 <article
                   key={album.id}
-                  className="group rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col transition-all duration-200 hover:border-accent/60 shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_36px_rgba(0,0,0,0.45)]"
+                  className={`group rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col transition-all duration-200 hover:border-accent/60 shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_36px_rgba(0,0,0,0.45)] ${
+                    isDedicatedPage
+                      ? ''
+                      : 'w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0 snap-start'
+                  }`}
                 >
                   {/* Top: Cover photo with top-right photo count badge */}
                   <div
