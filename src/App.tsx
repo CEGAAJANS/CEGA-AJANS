@@ -1596,9 +1596,13 @@ export default function App() {
     const defaultTitle = 'CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları';
     const defaultDesc =
       'KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri.';
+    const defaultImage = 'https://cegaajansphoto.com/assets/aistudio/web-cega-logo-v3.jpg';
+    const defaultUrl = 'https://cegaajansphoto.com/';
 
     let pageTitle = defaultTitle;
     let pageDesc = defaultDesc;
+    let pageImage = defaultImage;
+    let pageUrl = defaultUrl;
 
     if (activeView === 'studio') {
       pageTitle = 'Yönetim Paneli — CEGA AJANS';
@@ -1606,6 +1610,7 @@ export default function App() {
       pageTitle = 'Künye — CEGA AJANS';
       pageDesc =
         'CegaAjans Photography resmi künye bilgileri: Sahibi Cemil Garip, Genel Yayın Yönetmeni Tandoğan Garip, Balıkesir / Lefkoşa.';
+      pageUrl = 'https://cegaajansphoto.com/?sayfa=kunye';
     } else if (activeView === 'news') {
       if (selectedNewsSlug) {
         const article =
@@ -1613,13 +1618,17 @@ export default function App() {
         if (article) {
           pageTitle = `${article.title} — CEGA AJANS`;
           pageDesc = (article.summary || article.content || defaultDesc).slice(0, 158).trim();
+          if (article.coverUrl) pageImage = article.coverUrl;
+          pageUrl = `https://cegaajansphoto.com/?haber=${encodeURIComponent(article.slug)}`;
         } else {
           pageTitle = 'Spor Haberleri — CEGA AJANS';
+          pageUrl = 'https://cegaajansphoto.com/?sayfa=haberler';
         }
       } else {
         pageTitle = 'Spor Haberleri — CEGA AJANS';
         pageDesc =
           'KKTC futbol liglerinden güncel maç raporları, kulüp gelişmeleri ve CegaAjans spor haberleri.';
+        pageUrl = 'https://cegaajansphoto.com/?sayfa=haberler';
       }
     } else if (activeView === 'ktff') {
       const leagueObj =
@@ -1628,6 +1637,7 @@ export default function App() {
       const leagueTitle = leagueObj?.name || 'KTFF Ligleri';
       pageTitle = `${leagueTitle} Puan Durumu & Fikstür — CEGA AJANS`;
       pageDesc = `${leagueTitle} güncel puan durumu, haftalık fikstür, canlı maç skorları ve gol krallığı tablosu.`;
+      pageUrl = 'https://cegaajansphoto.com/?sayfa=ligler';
     } else if (selectedAlbum) {
       pageTitle = `${selectedAlbum.title} — CEGA AJANS`;
       pageDesc = (
@@ -1636,10 +1646,13 @@ export default function App() {
       )
         .slice(0, 158)
         .trim();
+      if (selectedAlbum.coverUrl) pageImage = selectedAlbum.coverUrl;
+      pageUrl = `https://cegaajansphoto.com/?sayfa=albumler&album=${encodeURIComponent(selectedAlbum.slug)}`;
     } else if (activeView === 'albums') {
       pageTitle = 'Maç Fotoğraf Albümleri — CEGA AJANS';
       pageDesc =
         'KKTC futbol sahalarından çekilmiş yüksek çözünürlüklü maç fotoğraf albümleri ve arşiv.';
+      pageUrl = 'https://cegaajansphoto.com/?sayfa=albumler';
     }
 
     document.title = pageTitle;
@@ -1648,11 +1661,17 @@ export default function App() {
       const el = document.querySelector<HTMLMetaElement>(selector);
       if (el) el.content = content;
     };
+    const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.href = pageUrl;
+
     setMetaContent('meta[name="description"]', pageDesc);
+    setMetaContent('meta[property="og:url"]', pageUrl);
     setMetaContent('meta[property="og:title"]', pageTitle);
     setMetaContent('meta[property="og:description"]', pageDesc);
+    setMetaContent('meta[property="og:image"]', pageImage);
     setMetaContent('meta[name="twitter:title"]', pageTitle);
     setMetaContent('meta[name="twitter:description"]', pageDesc);
+    setMetaContent('meta[name="twitter:image"]', pageImage);
   }, [
     activeView,
     selectedAlbum,

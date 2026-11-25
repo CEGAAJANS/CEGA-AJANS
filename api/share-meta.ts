@@ -1,0 +1,282 @@
+export const config = {
+  runtime: 'edge',
+};
+
+const SUPABASE_URL = 'https://vgnwzczkskytuozuducz.supabase.co';
+const SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZnbnd6Y3prc2t5dHVvenVkdWN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNDQ0MzgsImV4cCI6MjExMDgyMDQzOH0.oTa1ODNgDTfT2GBcZNgBR4Ep_d_N_BEQUq5RQws7QUo';
+
+const CANONICAL_ORIGIN = 'https://cegaajansphoto.com';
+const DEFAULT_TITLE = 'CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları';
+const DEFAULT_DESC =
+  'KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri.';
+const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/assets/aistudio/web-cega-logo-v3.jpg`;
+
+interface NewsRow {
+  id: string;
+  title: string;
+  category?: string | null;
+  summary?: string | null;
+  content?: string | null;
+  cover_url?: string | null;
+  status?: string | null;
+}
+
+interface AlbumRow {
+  id: string;
+  title: string;
+  league?: string | null;
+  match_date?: string | null;
+  cover_url?: string | null;
+  status?: string | null;
+}
+
+function slugifyTr(input: string): string {
+  const map: Record<string, string> = {
+    ç: 'c',
+    ğ: 'g',
+    ı: 'i',
+    İ: 'i',
+    ö: 'o',
+    ş: 's',
+    ü: 'u',
+    Ç: 'c',
+    Ğ: 'g',
+    Ö: 'o',
+    Ş: 's',
+    Ü: 'u',
+  };
+  return input
+    .split('')
+    .map((ch) => map[ch] ?? ch)
+    .join('')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeAbsoluteImageUrl(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/')) {
+    return `${CANONICAL_ORIGIN}${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+function matchBySlug<T extends { id: string; title: string }>(rows: T[], slug: string): T | null {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug) return null;
+
+  const exact = rows.find((row) => {
+    const base = slugifyTr(row.title || '') || 'item';
+    const shortId = row.id.slice(0, 6).toLowerCase();
+    return `${base}-${shortId}` === cleanSlug || row.id.toLowerCase() === cleanSlug;
+  });
+  if (exact) return exact;
+
+  const lastDash = cleanSlug.lastIndexOf('-');
+  const suffix = lastDash >= 0 ? cleanSlug.slice(lastDash + 1) : cleanSlug;
+  if (suffix.length >= 6) {
+    return rows.find((row) => row.id.toLowerCase().startsWith(suffix)) ?? null;
+  }
+  return null;
+}
+
+async function fetchPublishedNewsBySlug(slug: string): Promise<NewsRow | null> {
+  const url = `${SUPABASE_URL}/rest/v1/news?select=id,title,category,summary,content,cover_url,status&status=neq.draft&order=published_at.desc&limit=250`;
+  const res = await fetch(url, {
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    },
+  });
+  if (!res.ok) return null;
+  const rows = (await res.json()) as NewsRow[];
+  const published = Array.isArray(rows) ? rows.filter((r) => r.status !== 'draft') : [];
+  return matchBySlug(published, slug);
+}
+
+async function fetchPublishedAlbumBySlug(slug: string): Promise<AlbumRow | null> {
+  const url = `${SUPABASE_URL}/rest/v1/albums?select=id,title,league,match_date,cover_url,status&status=neq.draft&order=created_at.desc&limit=250`;
+  const res = await fetch(url, {
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    },
+  });
+  if (!res.ok) return null;
+  const rows = (await res.json()) as AlbumRow[];
+  const published = Array.isArray(rows) ? rows.filter((r) => r.status !== 'draft') : [];
+  return matchBySlug(published, slug);
+}
+
+function replaceTag(html: string, pattern: RegExp, replacement: string): string {
+  return pattern.test(html) ? html.replace(pattern, replacement) : html;
+}
+
+function injectOpenGraphHtml(
+  html: string,
+  meta: {
+    title: string;
+    description: string;
+    image: string;
+    url: string;
+    type: 'article' | 'website';
+    imageAlt: string;
+  }
+): string {
+  const safeTitle = escapeHtml(meta.title);
+  const safeDesc = escapeHtml(meta.description);
+  const safeImg = escapeHtml(meta.image);
+  const safeUrl = escapeHtml(meta.url);
+  const safeAlt = escapeHtml(meta.imageAlt);
+
+  let out = html;
+  out = replaceTag(out, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  out = replaceTag(
+    out,
+    /<link\s+rel=["']canonical["'][^>]*>/i,
+    `<link rel="canonical" href="${safeUrl}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+name=["']description["'][^>]*>/i,
+    `<meta name="description" content="${safeDesc}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:url["'][^>]*>/i,
+    `<meta property="og:url" content="${safeUrl}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:type["'][^>]*>/i,
+    `<meta property="og:type" content="${meta.type}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:title["'][^>]*>/i,
+    `<meta property="og:title" content="${safeTitle}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:description["'][^>]*>/i,
+    `<meta property="og:description" content="${safeDesc}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:image["'][^>]*>/i,
+    `<meta property="og:image" content="${safeImg}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:image:alt["'][^>]*>/i,
+    `<meta property="og:image:alt" content="${safeAlt}" />`
+  );
+  if (meta.image !== DEFAULT_IMAGE) {
+    out = out.replace(/<meta\s+property=["']og:image:(?:width|height)["'][^>]*>\s*/gi, '');
+  }
+  out = replaceTag(
+    out,
+    /<meta\s+name=["']twitter:title["'][^>]*>/i,
+    `<meta name="twitter:title" content="${safeTitle}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+name=["']twitter:description["'][^>]*>/i,
+    `<meta name="twitter:description" content="${safeDesc}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+name=["']twitter:image["'][^>]*>/i,
+    `<meta name="twitter:image" content="${safeImg}" />`
+  );
+  return out;
+}
+
+export default async function handler(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const haberSlug = url.searchParams.get('haber')?.trim() || '';
+  const albumSlug = url.searchParams.get('album')?.trim() || '';
+
+  const indexRes = await fetch(`${url.origin}/index.html`);
+  const baseHtml = await indexRes.text();
+
+  let meta: {
+    title: string;
+    description: string;
+    image: string;
+    url: string;
+    type: 'article' | 'website';
+    imageAlt: string;
+  } = {
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESC,
+    image: DEFAULT_IMAGE,
+    url: CANONICAL_ORIGIN,
+    type: 'website',
+    imageAlt: 'CegaAjans Photography',
+  };
+
+  try {
+    if (haberSlug) {
+      const article = await fetchPublishedNewsBySlug(haberSlug);
+      if (article) {
+        const summary = (article.summary || article.content || DEFAULT_DESC)
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 180);
+        meta = {
+          title: `${article.title} — CEGA AJANS`,
+          description: summary || DEFAULT_DESC,
+          image: sanitizeAbsoluteImageUrl(article.cover_url) || DEFAULT_IMAGE,
+          url: `${CANONICAL_ORIGIN}/?haber=${encodeURIComponent(haberSlug)}`,
+          type: 'article',
+          imageAlt: article.title,
+        };
+      }
+    } else if (albumSlug) {
+      const album = await fetchPublishedAlbumBySlug(albumSlug);
+      if (album) {
+        meta = {
+          title: `${album.title} — CEGA AJANS`,
+          description: `${album.league || 'KTFF'}${album.match_date ? ` · ${album.match_date}` : ''} maç fotoğraf albümü — CegaAjans Photography.`,
+          image: sanitizeAbsoluteImageUrl(album.cover_url) || DEFAULT_IMAGE,
+          url: `${CANONICAL_ORIGIN}/?sayfa=albumler&album=${encodeURIComponent(albumSlug)}`,
+          type: 'website',
+          imageAlt: album.title,
+        };
+      }
+    }
+  } catch {
+    // Keep default metadata if Supabase lookup temporarily fails
+  }
+
+  return new Response(injectOpenGraphHtml(baseHtml, meta), {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=120, s-maxage=300',
+    },
+  });
+}

@@ -1,4 +1,30 @@
 {
+  "rewrites": [
+    {
+      "source": "/",
+      "has": [
+        { "type": "query", "key": "haber" },
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare|W3C_Validator).*"
+        }
+      ],
+      "destination": "/api/share-meta"
+    },
+    {
+      "source": "/",
+      "has": [
+        { "type": "query", "key": "album" },
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare|W3C_Validator).*"
+        }
+      ],
+      "destination": "/api/share-meta"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
