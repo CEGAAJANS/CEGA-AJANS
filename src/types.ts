@@ -40,6 +40,8 @@ export interface PhotoItem {
   createdAt: string;
 }
 
+export type ContentStatus = 'published' | 'draft';
+
 export interface Album {
   id: string;
   slug: string;
@@ -60,6 +62,7 @@ export interface Album {
   bundlePrice: number;
   defaultPhotoPrice: number;
   visibility: 'public' | 'pin';
+  status?: ContentStatus;
   accessPin?: string;
   watermarkConfig: WatermarkConfig;
   shareCount: number;
@@ -122,6 +125,7 @@ export interface NewsArticle {
   coverUrl: string;
   author: string;
   publishedAt: string;
+  status?: ContentStatus;
   shareCount: number;
   albumId?: string;
   isSeedAsset?: boolean;
@@ -296,6 +300,7 @@ export interface MatchReminder {
   halfTimeNotified?: boolean;
   finishedNotified?: boolean;
   lastScore?: string;
+  source?: 'manual' | 'favorite' | 'all';
   createdAt: string;
 }
 

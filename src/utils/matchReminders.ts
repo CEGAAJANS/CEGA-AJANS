@@ -576,8 +576,8 @@ export function sendBrowserMatchNotification(
   const resolvedIcon =
     options?.icon && options.icon.startsWith('http')
       ? options.icon
-      : '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
-  const badgeIcon = '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
+      : '/assets/aistudio/app-icon-192-v3.png';
+  const badgeIcon = '/assets/aistudio/app-icon-192-v3.png';
 
   const triggerWindowNotification = () => {
     try {

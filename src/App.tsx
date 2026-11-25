@@ -13,6 +13,7 @@ import { HeroSection } from './components/HeroSection';
 import { HomeLiveScoresSection } from './components/HomeLiveScoresSection';
 import { KtffCenterPage } from './components/KtffCenterPage';
 import { KtffMatchDetailModal } from './components/KtffMatchDetailModal';
+import { KunyePage } from './components/KunyePage';
 import { LightboxModal } from './components/LightboxModal';
 import { LiveScoreBar } from './components/LiveScoreBar';
 import { MatchAlertStack } from './components/MatchAlertStack';
@@ -68,15 +69,19 @@ import {
   subscribeToMatchesRealtime,
   subscribeToNotificationLogsRealtime,
 } from './data/supabaseMatches';
+import { KTFF_LEAGUES, findKtffTeamLogo } from './data/ktffStaticData';
 import {
   initOneSignal,
   subscribeToAllMatchesPush,
+  subscribeToFavoriteTeamPush,
   subscribeToMatchPush,
   syncOneSignalTagsIfSubscribed,
   unsubscribeFromAllMatchesPush,
+  unsubscribeFromFavoriteTeamPush,
   unsubscribeFromMatchPush,
 } from './lib/oneSignal';
 import { useLanguage } from './lib/i18n';
+import { getAdminSession } from './lib/adminAuth';
 import {
   readCachedAlbums,
   readCachedLeagues,
@@ -106,6 +111,13 @@ import {
 } from './utils/matchReminders';
 import { pickBestSourceForWidth } from './utils/responsiveImage';
 import { ensureWatermarkLogoLoaded } from './utils/watermark';
+import {
+  isFavoriteTeamMatchName,
+  loadFavoriteTeam,
+  normalizeFavoriteTeamName,
+  saveFavoriteTeam,
+  type FavoriteTeamOption,
+} from './utils/favoriteTeam';
 
 const ALL_MATCH_NOTIF_STORAGE_KEY = 'cegaajans_all_match_notifications';
 
@@ -149,6 +161,9 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     if (path === '/admin' || params.get('admin') === '1') {
       return 'studio';
+    }
+    if (path === '/kunye' || params.get('sayfa') === 'kunye') {
+      return 'kunye';
     }
     return 'storefront';
   });
@@ -198,10 +213,12 @@ export default function App() {
   });
   const [toastMsg, setToastMsg] = useState('');
   const [matchReminders, setMatchReminders] = useState<MatchReminder[]>(() => loadMatchReminders());
+  const [favoriteTeam, setFavoriteTeam] = useState<string | null>(() => loadFavoriteTeam());
   const [allMatchNotificationsEnabled, setAllMatchNotificationsEnabled] = useState<boolean>(() =>
     loadAllMatchNotificationsFlag()
   );
   const allNotifOpSeqRef = useRef<number>(0);
+  const favoriteOpSeqRef = useRef<number>(0);
   const [matchAlerts, setMatchAlerts] = useState<MatchAlertNotification[]>([]);
   const [screenshotShieldActive, setScreenshotShieldActive] = useState(false);
   const [showMobileScrollTop, setShowMobileScrollTop] = useState(false);
@@ -405,7 +422,11 @@ export default function App() {
   }, [ktffLive, pushMatchAlert]);
 
   const buildReminderFromMatch = useCallback(
-    (match: KtffMatchItem, minutesBefore = 30): MatchReminder => {
+    (
+      match: KtffMatchItem,
+      minutesBefore = 30,
+      source: 'manual' | 'favorite' | 'all' = 'manual'
+    ): MatchReminder => {
       const parsedKickoffIso = match.kickoffIso ? Date.parse(match.kickoffIso) : Number.NaN;
       const kickoffAt = Number.isFinite(parsedKickoffIso)
         ? parsedKickoffIso
@@ -427,11 +448,77 @@ export default function App() {
         halfTimeNotified: match.isHalfTime ? true : false,
         finishedNotified: match.isPlayed ? true : false,
         lastScore: match.scoreText,
+        source,
         createdAt: new Date().toISOString(),
       };
     },
     []
   );
+
+  const availableFavoriteTeams = useMemo<FavoriteTeamOption[]>(() => {
+    const teamMap = new Map<string, FavoriteTeamOption>();
+    const leagueMeta = new Map<string, string>();
+    for (const lg of KTFF_LEAGUES) {
+      leagueMeta.set(lg.slug, lg.name);
+    }
+    for (const lg of supabaseLeagues) {
+      if (lg.slug && lg.name) leagueMeta.set(lg.slug, lg.name);
+    }
+
+    const upsertTeam = (
+      rawName?: string,
+      logoUrl?: string,
+      leagueSlug?: string,
+      leagueName?: string,
+      preferOverwrite = false
+    ) => {
+      const cleanName = (rawName || '').trim();
+      if (!cleanName || cleanName.toLowerCase() === 'bay') return;
+      const key = normalizeFavoriteTeamName(cleanName);
+      if (!key) return;
+      const resolvedLogo = logoUrl || findKtffTeamLogo(cleanName);
+      const resolvedLeagueName = leagueName || (leagueSlug ? leagueMeta.get(leagueSlug) : undefined);
+      const existing = teamMap.get(key);
+      if (!existing) {
+        teamMap.set(key, {
+          name: cleanName,
+          logoUrl: resolvedLogo,
+          leagueSlug,
+          leagueName: resolvedLeagueName,
+        });
+      } else {
+        teamMap.set(key, {
+          name: preferOverwrite ? cleanName : existing.name,
+          logoUrl: existing.logoUrl || resolvedLogo,
+          leagueSlug: preferOverwrite && leagueSlug ? leagueSlug : existing.leagueSlug || leagueSlug,
+          leagueName:
+            preferOverwrite && resolvedLeagueName
+              ? resolvedLeagueName
+              : existing.leagueName || resolvedLeagueName,
+        });
+      }
+    };
+
+    const seniorPriority = ['aksa-super-lig-163', 'aksa-1lig-164'];
+    for (const slug of seniorPriority) {
+      const rows = supabaseStandings[slug] || [];
+      for (const r of rows) {
+        upsertTeam(r.team, r.logoUrl, slug, leagueMeta.get(slug), true);
+      }
+    }
+    for (const [slug, rows] of Object.entries(supabaseStandings)) {
+      if (seniorPriority.includes(slug)) continue;
+      for (const r of rows) {
+        upsertTeam(r.team, r.logoUrl, slug, leagueMeta.get(slug), false);
+      }
+    }
+    for (const m of supabaseMatches) {
+      upsertTeam(m.homeTeam, m.homeLogo, m.leagueSlug, m.leagueName, false);
+      upsertTeam(m.awayTeam, m.awayLogo, m.leagueSlug, m.leagueName, false);
+    }
+
+    return Array.from(teamMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  }, [supabaseLeagues, supabaseStandings, supabaseMatches]);
 
   const trackableMatches = useMemo(() => {
     const eligible = supabaseMatches.filter(
@@ -441,6 +528,138 @@ export default function App() {
     return active.length > 0 ? active : eligible;
   }, [supabaseMatches]);
 
+  const handleSelectFavoriteTeam = useCallback(
+    (teamName: string | null) => {
+      const opSeq = favoriteOpSeqRef.current + 1;
+      favoriteOpSeqRef.current = opSeq;
+
+      const cleanTeam = teamName ? teamName.trim() : null;
+      setFavoriteTeam(cleanTeam);
+      saveFavoriteTeam(cleanTeam);
+
+      if (!cleanTeam) {
+        const removedFavoriteIds = matchReminders
+          .filter((r) => r.source === 'favorite')
+          .map((r) => r.matchId);
+        if (!allMatchNotificationsEnabled && removedFavoriteIds.length > 0) {
+          setMatchReminders((prev) => {
+            const next = prev.filter((r) => r.source !== 'favorite');
+            saveMatchReminders(next);
+            return next;
+          });
+        }
+        void unsubscribeFromFavoriteTeamPush(
+          allMatchNotificationsEnabled ? [] : removedFavoriteIds,
+          true
+        );
+        showToast(t('toastFavoriteTeamCleared'));
+        return;
+      }
+
+      const matchingUpcoming = supabaseMatches.filter(
+        (m) =>
+          !m.isPlayed &&
+          !isReminderDisabledLeague(m.leagueSlug, m.leagueName) &&
+          (isFavoriteTeamMatchName(m.homeTeam, cleanTeam) ||
+            isFavoriteTeamMatchName(m.awayTeam, cleanTeam))
+      );
+
+      const oldFavoriteIdsToRemove = allMatchNotificationsEnabled
+        ? []
+        : matchReminders
+            .filter(
+              (r) =>
+                r.source === 'favorite' &&
+                !isFavoriteTeamMatchName(r.homeTeam, cleanTeam) &&
+                !isFavoriteTeamMatchName(r.awayTeam, cleanTeam)
+            )
+            .map((r) => r.matchId);
+
+      setMatchReminders((prev) => {
+        const kept = allMatchNotificationsEnabled
+          ? prev
+          : prev.filter(
+              (r) =>
+                r.source !== 'favorite' ||
+                isFavoriteTeamMatchName(r.homeTeam, cleanTeam) ||
+                isFavoriteTeamMatchName(r.awayTeam, cleanTeam)
+            );
+        const existingIds = new Set(kept.map((r) => r.matchId));
+        const additions = matchingUpcoming
+          .filter((m) => !existingIds.has(m.id))
+          .map((m) => buildReminderFromMatch(m, 30, 'favorite'));
+        const next = [...kept, ...additions];
+        saveMatchReminders(next);
+        return next;
+      });
+
+      if (oldFavoriteIdsToRemove.length > 0) {
+        void unsubscribeFromFavoriteTeamPush(oldFavoriteIdsToRemove, false);
+      }
+
+      const targetIds = matchingUpcoming.map((m) => m.id);
+      void subscribeToFavoriteTeamPush(targetIds, cleanTeam)
+        .then((res) => {
+          if (favoriteOpSeqRef.current !== opSeq) return;
+          if (res.permission === 'denied' && !res.permissionGranted) {
+            showToast(`${cleanTeam} ${t('toastFavoriteTeamVisualOnly')}`);
+          } else {
+            showToast(`★ ${cleanTeam} ${t('toastFavoriteTeamSelected')}`);
+          }
+        })
+        .catch(() => {
+          if (favoriteOpSeqRef.current === opSeq) {
+            showToast(`★ ${cleanTeam} ${t('toastFavoriteTeamSelected')}`);
+          }
+        });
+    },
+    [
+      allMatchNotificationsEnabled,
+      buildReminderFromMatch,
+      matchReminders,
+      showToast,
+      supabaseMatches,
+      t,
+    ]
+  );
+
+  // Keep newly synced eligible matches for Favorite Team automatically subscribed
+  useEffect(() => {
+    if (!favoriteTeam || supabaseMatches.length === 0) return;
+    const eligibleFavMatches = supabaseMatches.filter(
+      (m) =>
+        !m.isPlayed &&
+        !isReminderDisabledLeague(m.leagueSlug, m.leagueName) &&
+        (isFavoriteTeamMatchName(m.homeTeam, favoriteTeam) ||
+          isFavoriteTeamMatchName(m.awayTeam, favoriteTeam))
+    );
+    if (eligibleFavMatches.length === 0) return;
+
+    let addedIds: string[] = [];
+    setMatchReminders((prev) => {
+      const existingIds = new Set(prev.map((r) => r.matchId));
+      const missing = eligibleFavMatches.filter((m) => !existingIds.has(m.id));
+      if (missing.length === 0) return prev;
+      addedIds = missing.map((m) => m.id);
+      const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 30, 'favorite'))];
+      saveMatchReminders(next);
+      return next;
+    });
+
+    if (addedIds.length > 0) {
+      void syncOneSignalTagsIfSubscribed(
+        allMatchNotificationsEnabled,
+        addedIds,
+        favoriteTeam
+      );
+    }
+  }, [
+    favoriteTeam,
+    supabaseMatches,
+    buildReminderFromMatch,
+    allMatchNotificationsEnabled,
+  ]);
+
   // Keep newly loaded trackable matches automatically subscribed when All Match Notifications is ON
   useEffect(() => {
     if (!allMatchNotificationsEnabled || trackableMatches.length === 0) return;
@@ -448,7 +667,7 @@ export default function App() {
       const existingIds = new Set(prev.map((r) => r.matchId));
       const missing = trackableMatches.filter((m) => !existingIds.has(m.id));
       if (missing.length === 0) return prev;
-      const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 30))];
+      const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 30, 'all'))];
       saveMatchReminders(next);
       return next;
     });
@@ -930,18 +1149,40 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [matchReminders, ktffLive, pushMatchAlert]);
 
+  const publishedAlbums = useMemo(
+    () => cmsAlbums.filter((a) => a.status !== 'draft'),
+    [cmsAlbums]
+  );
+  const publishedNews = useMemo(
+    () => cmsNews.filter((n) => n.status !== 'draft'),
+    [cmsNews]
+  );
+
   // Live Supabase CMS (albums & news) background revalidation + SWR cache sync
-  const refreshSupabaseCms = useCallback(async (showSpinner = false) => {
+  const refreshSupabaseCms = useCallback(async (showSpinner = false, includeDrafts?: boolean) => {
     if (showSpinner) setCmsLoading(true);
     try {
+      const isAdminUrl =
+        typeof window !== 'undefined' &&
+        (window.location.pathname.replace(/\/+$/, '') === '/admin' ||
+          new URLSearchParams(window.location.search).get('admin') === '1');
+      const shouldIncludeDrafts =
+        typeof includeDrafts === 'boolean'
+          ? includeDrafts
+          : Boolean(getAdminSession()) || isAdminUrl;
+
       const [fetchedAlbums, fetchedNews] = await Promise.all([
-        fetchAlbumsFromSupabase(),
-        fetchNewsFromSupabase(),
+        fetchAlbumsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
+        fetchNewsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
       ]);
+      const publicAlbumsOnly = fetchedAlbums.filter((a) => a.status !== 'draft');
+      const publicNewsOnly = fetchedNews.filter((n) => n.status !== 'draft');
+
       setCmsAlbums(fetchedAlbums);
       setCmsNews(fetchedNews);
-      writeCachedAlbums(fetchedAlbums);
-      writeCachedNews(fetchedNews);
+      // Only published items enter public SWR localStorage cache (zero draft leakage)
+      writeCachedAlbums(publicAlbumsOnly);
+      writeCachedNews(publicNewsOnly);
       setPhotosByAlbum({});
     } catch (err) {
       console.error('[Supabase CMS] Veri yükleme hatası:', err);
@@ -954,11 +1195,17 @@ export default function App() {
     void refreshSupabaseCms(false);
   }, [refreshSupabaseCms]);
 
+  useEffect(() => {
+    if (activeView === 'studio' && getAdminSession()) {
+      void refreshSupabaseCms(false, true);
+    }
+  }, [activeView, refreshSupabaseCms]);
+
   // Quietly warm up watermark logo & top hero/news covers after first paint so carousel switches and scrolls feel instant
   useEffect(() => {
     const urlsToWarm = [
-      ...cmsAlbums.slice(0, 5).map((a) => pickBestSourceForWidth(a.coverUrl, 1100)),
-      ...cmsNews.slice(0, 5).map((n) => pickBestSourceForWidth(n.coverUrl, 1200)),
+      ...publishedAlbums.slice(0, 5).map((a) => pickBestSourceForWidth(a.coverUrl, 1100)),
+      ...publishedNews.slice(0, 5).map((n) => pickBestSourceForWidth(n.coverUrl, 1200)),
     ].filter((u): u is string => Boolean(u && !u.startsWith('data:')));
 
     const warmAssets = () => {
@@ -981,7 +1228,7 @@ export default function App() {
     }
     const timer = window.setTimeout(warmAssets, 250);
     return () => window.clearTimeout(timer);
-  }, [cmsAlbums, cmsNews]);
+  }, [publishedAlbums, publishedNews]);
 
   // Defer OneSignal Web Push SDK initialization by 1.5 seconds after first paint
   // and quietly re-sync tags for existing granted subscribers on the unified service worker
@@ -991,7 +1238,8 @@ export default function App() {
         if (ready) {
           const savedAll = loadAllMatchNotificationsFlag();
           const savedIds = loadMatchReminders().map((r) => r.matchId);
-          void syncOneSignalTagsIfSubscribed(savedAll, savedIds);
+          const savedFav = loadFavoriteTeam();
+          void syncOneSignalTagsIfSubscribed(savedAll, savedIds, savedFav);
         }
       });
     }, 1500);
@@ -1222,7 +1470,9 @@ export default function App() {
     }
 
     if (slug) {
-      const matched = albumsList.find((a) => a.slug === slug || a.id === slug);
+      const isAdmin = Boolean(getAdminSession());
+      const pool = isAdmin ? albumsList : albumsList.filter((a) => a.status !== 'draft');
+      const matched = pool.find((a) => a.slug === slug || a.id === slug);
       if (matched) {
         setSelectedAlbumId(matched.id);
         setSelectedNewsSlug(null);
@@ -1247,6 +1497,10 @@ export default function App() {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       setActiveView('news');
+    } else if (page === 'kunye' || path === '/kunye') {
+      setSelectedAlbumId(null);
+      setSelectedNewsSlug(null);
+      setActiveView('kunye');
     } else {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
@@ -1267,10 +1521,88 @@ export default function App() {
     syncRouteFromUrl(cmsAlbums);
   }, [cmsAlbums, syncRouteFromUrl]);
 
-  const selectedAlbum = useMemo(
-    () => cmsAlbums.find((a) => a.id === selectedAlbumId) || null,
-    [cmsAlbums, selectedAlbumId]
-  );
+  const selectedAlbum = useMemo(() => {
+    const pool = getAdminSession() ? cmsAlbums : publishedAlbums;
+    return pool.find((a) => a.id === selectedAlbumId) || null;
+  }, [cmsAlbums, publishedAlbums, selectedAlbumId]);
+
+  const previewNewsArticle = useMemo(() => {
+    if (!selectedNewsSlug || !getAdminSession()) return null;
+    return cmsNews.find((n) => n.slug === selectedNewsSlug && n.status === 'draft') || null;
+  }, [cmsNews, selectedNewsSlug]);
+
+  // Dynamic Page Title, Meta Description & Social Share Metadata per active view
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const defaultTitle = 'CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları';
+    const defaultDesc =
+      'KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri.';
+
+    let pageTitle = defaultTitle;
+    let pageDesc = defaultDesc;
+
+    if (activeView === 'studio') {
+      pageTitle = 'Yönetim Paneli — CEGA AJANS';
+    } else if (activeView === 'kunye') {
+      pageTitle = 'Künye — CEGA AJANS';
+      pageDesc =
+        'CegaAjans Photography resmi künye bilgileri: Sahibi Cemil Garip, Genel Yayın Yönetmeni Tandoğan Garip, Balıkesir / Lefkoşa.';
+    } else if (activeView === 'news') {
+      if (selectedNewsSlug) {
+        const article =
+          publishedNews.find((n) => n.slug === selectedNewsSlug) || previewNewsArticle;
+        if (article) {
+          pageTitle = `${article.title} — CEGA AJANS`;
+          pageDesc = (article.summary || article.content || defaultDesc).slice(0, 158).trim();
+        } else {
+          pageTitle = 'Spor Haberleri — CEGA AJANS';
+        }
+      } else {
+        pageTitle = 'Spor Haberleri — CEGA AJANS';
+        pageDesc =
+          'KKTC futbol liglerinden güncel maç raporları, kulüp gelişmeleri ve CegaAjans spor haberleri.';
+      }
+    } else if (activeView === 'ktff') {
+      const leagueObj =
+        supabaseLeagues.find((l) => l.slug === ktffLeagueSlug) ||
+        KTFF_LEAGUES.find((l) => l.slug === ktffLeagueSlug);
+      const leagueTitle = leagueObj?.name || 'KTFF Ligleri';
+      pageTitle = `${leagueTitle} Puan Durumu & Fikstür — CEGA AJANS`;
+      pageDesc = `${leagueTitle} güncel puan durumu, haftalık fikstür, canlı maç skorları ve gol krallığı tablosu.`;
+    } else if (selectedAlbum) {
+      pageTitle = `${selectedAlbum.title} — CEGA AJANS`;
+      pageDesc = (
+        selectedAlbum.description ||
+        `${selectedAlbum.title} maç fotoğraf albümü · ${selectedAlbum.shootDate || ''} ${selectedAlbum.location || ''}`
+      )
+        .slice(0, 158)
+        .trim();
+    } else if (activeView === 'albums') {
+      pageTitle = 'Maç Fotoğraf Albümleri — CEGA AJANS';
+      pageDesc =
+        'KKTC futbol sahalarından çekilmiş yüksek çözünürlüklü maç fotoğraf albümleri ve arşiv.';
+    }
+
+    document.title = pageTitle;
+
+    const setMetaContent = (selector: string, content: string) => {
+      const el = document.querySelector<HTMLMetaElement>(selector);
+      if (el) el.content = content;
+    };
+    setMetaContent('meta[name="description"]', pageDesc);
+    setMetaContent('meta[property="og:title"]', pageTitle);
+    setMetaContent('meta[property="og:description"]', pageDesc);
+    setMetaContent('meta[name="twitter:title"]', pageTitle);
+    setMetaContent('meta[name="twitter:description"]', pageDesc);
+  }, [
+    activeView,
+    selectedAlbum,
+    selectedNewsSlug,
+    publishedNews,
+    previewNewsArticle,
+    ktffLeagueSlug,
+    supabaseLeagues,
+  ]);
 
   // Lazy-load photos from Supabase when an album is opened
   useEffect(() => {
@@ -1308,8 +1640,8 @@ export default function App() {
   );
 
   const totalSupabasePhotoCount = useMemo(
-    () => cmsAlbums.reduce((sum, alb) => sum + (alb.photoCount || 0), 0),
-    [cmsAlbums]
+    () => publishedAlbums.reduce((sum, alb) => sum + (alb.photoCount || 0), 0),
+    [publishedAlbums]
   );
 
   const handleOpenAdminPanel = () => {
@@ -1317,6 +1649,14 @@ export default function App() {
     setSelectedNewsSlug(null);
     setActiveView('studio');
     window.history.pushState({ view: 'studio' }, '', '/admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenKunyePage = () => {
+    setSelectedAlbumId(null);
+    setSelectedNewsSlug(null);
+    setActiveView('kunye');
+    window.history.pushState({ view: 'kunye' }, '', '/?sayfa=kunye');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1354,6 +1694,11 @@ export default function App() {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       window.history.pushState({ view: 'news' }, '', '/?sayfa=haberler');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (view === 'kunye') {
+      setSelectedAlbumId(null);
+      setSelectedNewsSlug(null);
+      window.history.pushState({ view: 'kunye' }, '', '/?sayfa=kunye');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1544,12 +1889,15 @@ export default function App() {
         allMatchNotificationsEnabled={allMatchNotificationsEnabled}
         activeReminderCount={matchReminders.length}
         totalTrackableMatchesCount={trackableMatches.length}
+        favoriteTeam={favoriteTeam}
+        availableFavoriteTeams={availableFavoriteTeams}
+        onSelectFavoriteTeam={handleSelectFavoriteTeam}
         onToggleAllMatchNotifications={handleToggleAllMatchNotifications}
       />
 
       {activeView !== 'studio' && (
         <NewsStripBar
-          news={cmsNews}
+          news={publishedNews}
           loading={cmsLoading}
           onReadArticle={handleOpenNewsArticle}
           onOpenAllNews={() => handleNavigateView('news')}
@@ -1564,6 +1912,7 @@ export default function App() {
             supabaseMatches={supabaseMatches}
             onRefreshCms={refreshSupabaseCms}
             onOpenAlbum={handleSelectAlbum}
+            onOpenNews={(article) => handleOpenNewsArticle(article)}
             onBackHome={() => handleNavigateView('storefront', 'top')}
             onNotify={showToast}
           />
@@ -1575,6 +1924,7 @@ export default function App() {
             supabaseLeagues={supabaseLeagues}
             supabaseStandings={supabaseStandings}
             supabaseTopScorers={supabaseTopScorers}
+            favoriteTeam={favoriteTeam}
             loading={ktffLiveLoading}
             error={ktffLiveError}
             onRefreshLive={fetchKtffLive}
@@ -1583,21 +1933,24 @@ export default function App() {
           />
         ) : activeView === 'news' ? (
           <NewsPage
-            news={cmsNews}
-            albums={cmsAlbums}
+            news={publishedNews}
+            albums={publishedAlbums}
             loading={cmsLoading}
             selectedSlug={selectedNewsSlug}
+            previewArticle={previewNewsArticle}
             onSelectArticle={handleOpenNewsArticle}
             onShareArticle={(article) => setShareNewsArticle(article)}
             onOpenAlbum={handleSelectAlbum}
             onBackHome={() => handleNavigateView('storefront', 'top')}
           />
+        ) : activeView === 'kunye' ? (
+          <KunyePage onBackHome={() => handleNavigateView('storefront', 'top')} />
         ) : selectedAlbum ? (
           <AlbumDetailView
             album={selectedAlbum}
             photos={selectedAlbumPhotos}
             loadingPhotos={loadingAlbumPhotos}
-            allAlbums={cmsAlbums}
+            allAlbums={publishedAlbums}
             onBack={handleBackToAlbums}
             onGoHome={() => handleNavigateView('storefront', 'top')}
             onSelectOtherAlbum={handleSelectAlbum}
@@ -1609,7 +1962,7 @@ export default function App() {
           />
         ) : activeView === 'albums' ? (
           <AlbumShowcase
-            albums={cmsAlbums}
+            albums={publishedAlbums}
             photos={allLoadedPhotos}
             loading={cmsLoading}
             isDedicatedPage
@@ -1648,9 +2001,9 @@ export default function App() {
 
                 {/* Büyük Ekran Görselli Albüm Vitrini */}
                 <HeroSection
-                  albums={cmsAlbums}
+                  albums={publishedAlbums}
                   photos={allLoadedPhotos}
-                  albumCount={cmsAlbums.length}
+                  albumCount={publishedAlbums.length}
                   photoCount={totalSupabasePhotoCount}
                   watermarkConfig={state.globalWatermark}
                   onExploreAlbums={() => handleNavigateView('albums')}
@@ -1674,7 +2027,7 @@ export default function App() {
 
                 {/* Büyük Ekran Görselli Haber Vitrini */}
                 <NewsHeroSection
-                  news={cmsNews}
+                  news={publishedNews}
                   loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
                   onOpenAllNews={() => handleNavigateView('news')}
@@ -1688,6 +2041,9 @@ export default function App() {
                   loading={ktffLiveLoading}
                   error={ktffLiveError}
                   reminderIds={reminderIds}
+                  favoriteTeam={favoriteTeam}
+                  availableFavoriteTeams={availableFavoriteTeams}
+                  onSelectFavoriteTeam={handleSelectFavoriteTeam}
                   onToggleReminder={handleToggleMatchReminder}
                   onRefresh={fetchKtffLive}
                   onSelectMatch={(match) => setSelectedKtffMatch(match)}
@@ -1702,7 +2058,7 @@ export default function App() {
                 )}
 
                 <AlbumShowcase
-                  albums={cmsAlbums}
+                  albums={publishedAlbums}
                   photos={allLoadedPhotos}
                   loading={cmsLoading}
                   onOpenAlbumsPage={() => handleNavigateView('albums')}
@@ -1714,7 +2070,7 @@ export default function App() {
 
                 {/* Ana Sayfa Paylaşılabilir Spor Haberleri */}
                 <NewsSection
-                  news={cmsNews}
+                  news={publishedNews}
                   loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
                   onShareArticle={(article) => setShareNewsArticle(article)}
@@ -1764,13 +2120,13 @@ export default function App() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="inline-flex items-center rounded-xl bg-transparent p-0">
               <img
-                src="/assets/cegaajans-logo.webp"
+                src="/assets/cegaajans-logo-2026.webp"
                 alt="CegaAjans Photography"
                 width={512}
                 height={172}
                 loading="lazy"
                 decoding="async"
-                className="h-11 sm:h-13 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
+                className="h-11 sm:h-13 w-auto object-contain"
               />
             </div>
             <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-medium text-zinc-800 dark:text-zinc-200">
@@ -1812,11 +2168,26 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-300">
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-300">
             <p className="text-zinc-800 dark:text-zinc-200 font-medium">
               © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
+
+            <button
+              type="button"
+              onClick={handleOpenKunyePage}
+              className="inline-flex items-center gap-2 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 hover:text-accent transition-colors whitespace-nowrap shrink-0 self-start lg:self-center cursor-pointer"
+            >
+              <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 font-normal">
+                |
+              </span>
+              <span>Künye</span>
+              <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 font-normal">
+                |
+              </span>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-3 lg:justify-end">
               <p>
                 Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
                 işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.

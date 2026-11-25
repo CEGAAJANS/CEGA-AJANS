@@ -1,7 +1,19 @@
 import { supabase } from '../lib/supabaseClient';
 import { deleteR2Keys, extractR2KeyFromUrl } from '../lib/r2Client';
 import { INITIAL_WATERMARK } from './studioStore';
-import type { Album, NewsArticle, PhotoItem } from '../types';
+import type { Album, ContentStatus, NewsArticle, PhotoItem } from '../types';
+
+export const MISSING_STATUS_COLUMN_PREFIX = 'MISSING_STATUS_COLUMN:';
+
+export function isMissingStatusColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  const code = (error.code || '').toUpperCase();
+  return (
+    (code === 'PGRST204' || code === '42703' || msg.includes('column') || msg.includes('schema cache')) &&
+    msg.includes('status')
+  );
+}
 
 export interface SupabaseAlbumRow {
   id: string;
@@ -17,6 +29,7 @@ export interface SupabaseAlbumRow {
   cover_url: string | null;
   photo_count: number | null;
   price_per_photo: number | null;
+  status?: string | null;
   created_at: string;
 }
 
@@ -39,6 +52,7 @@ export interface SupabaseNewsRow {
   content: string | null;
   cover_url: string | null;
   published_at: string | null;
+  status?: string | null;
 }
 
 export const NEWS_CATEGORIES = ['Maç Raporu', 'Haber', 'Transfer', 'Duyuru', 'Özel Haber'] as const;
@@ -136,6 +150,7 @@ export function mapAlbumRowToAlbum(row: SupabaseAlbumRow): Album {
     bundlePrice: Math.max(1000, pricePerPhoto * 10),
     defaultPhotoPrice: pricePerPhoto,
     visibility: 'public',
+    status: row.status === 'draft' ? 'draft' : 'published',
     watermarkConfig: { ...INITIAL_WATERMARK },
     shareCount: 0,
     createdAt: row.created_at || new Date().toISOString(),
@@ -193,6 +208,7 @@ export function mapNewsRowToArticle(row: SupabaseNewsRow): NewsArticle {
     coverUrl: sanitizeImageUrl(row.cover_url),
     author: 'Cemil Garip & Tandoğan Garip',
     publishedAt: row.published_at || new Date().toISOString(),
+    status: row.status === 'draft' ? 'draft' : 'published',
     shareCount: 0,
     isSeedAsset: false,
     isSupabase: true,
@@ -203,7 +219,9 @@ export function mapNewsRowToArticle(row: SupabaseNewsRow): NewsArticle {
 // ALBUMS CRUD
 // ============================================================================
 
-export async function fetchAlbumsFromSupabase(): Promise<Album[]> {
+export async function fetchAlbumsFromSupabase(options?: {
+  includeDrafts?: boolean;
+}): Promise<Album[]> {
   const { data, error } = await supabase
     .from('albums')
     .select('*')
@@ -214,7 +232,8 @@ export async function fetchAlbumsFromSupabase(): Promise<Album[]> {
     throw new Error(`Albümler yüklenemedi: ${error.message}`);
   }
 
-  return ((data || []) as SupabaseAlbumRow[]).map(mapAlbumRowToAlbum);
+  const mapped = ((data || []) as SupabaseAlbumRow[]).map(mapAlbumRowToAlbum);
+  return options?.includeDrafts ? mapped : mapped.filter((alb) => alb.status !== 'draft');
 }
 
 export interface AlbumMutationPayload {
@@ -230,6 +249,7 @@ export interface AlbumMutationPayload {
   coverUrl?: string;
   photoCount?: number;
   pricePerPhoto?: number;
+  status?: ContentStatus;
 }
 
 function parseNullableScore(raw: string): number | null {
@@ -240,24 +260,38 @@ function parseNullableScore(raw: string): number | null {
 }
 
 export async function createAlbumInSupabase(payload: AlbumMutationPayload): Promise<Album> {
-  const { data, error } = await supabase
+  const desiredStatus: ContentStatus = payload.status === 'draft' ? 'draft' : 'published';
+  const baseInsert = {
+    title: payload.title.trim(),
+    league: payload.league.trim() || 'AKSA Süper Lig',
+    match_date: payload.matchDate.trim() || new Date().toISOString().slice(0, 10),
+    home_team: payload.homeTeam.trim(),
+    away_team: payload.awayTeam.trim(),
+    home_logo: sanitizeImageUrl(payload.homeLogo),
+    away_logo: sanitizeImageUrl(payload.awayLogo),
+    home_score: parseNullableScore(payload.homeScore),
+    away_score: parseNullableScore(payload.awayScore),
+    cover_url: sanitizeImageUrl(payload.coverUrl),
+    photo_count: payload.photoCount ?? 0,
+    price_per_photo: payload.pricePerPhoto ?? 100,
+  };
+
+  let { data, error } = await supabase
     .from('albums')
-    .insert({
-      title: payload.title.trim(),
-      league: payload.league.trim() || 'AKSA Süper Lig',
-      match_date: payload.matchDate.trim() || new Date().toISOString().slice(0, 10),
-      home_team: payload.homeTeam.trim(),
-      away_team: payload.awayTeam.trim(),
-      home_logo: sanitizeImageUrl(payload.homeLogo),
-      away_logo: sanitizeImageUrl(payload.awayLogo),
-      home_score: parseNullableScore(payload.homeScore),
-      away_score: parseNullableScore(payload.awayScore),
-      cover_url: sanitizeImageUrl(payload.coverUrl),
-      photo_count: payload.photoCount ?? 0,
-      price_per_photo: payload.pricePerPhoto ?? 100,
-    })
+    .insert({ ...baseInsert, status: desiredStatus })
     .select('*')
     .single();
+
+  if (error && isMissingStatusColumnError(error)) {
+    if (desiredStatus === 'draft') {
+      throw new Error(
+        `${MISSING_STATUS_COLUMN_PREFIX} Taslak olarak kaydetmek için Supabase 'albums' ve 'news' tablolarına 'status' sütunu eklenmelidir.`
+      );
+    }
+    const retry = await supabase.from('albums').insert(baseInsert).select('*').single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     console.error('[Supabase albums] Oluşturma hatası:', error);
@@ -284,13 +318,33 @@ export async function updateAlbumInSupabase(
   if (patch.coverUrl !== undefined) updateBody.cover_url = sanitizeImageUrl(patch.coverUrl);
   if (patch.photoCount !== undefined) updateBody.photo_count = patch.photoCount;
   if (patch.pricePerPhoto !== undefined) updateBody.price_per_photo = patch.pricePerPhoto;
+  if (patch.status !== undefined) {
+    updateBody.status = patch.status === 'draft' ? 'draft' : 'published';
+  }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('albums')
     .update(updateBody)
     .eq('id', albumId)
     .select('*')
     .single();
+
+  if (error && isMissingStatusColumnError(error)) {
+    if (patch.status === 'draft') {
+      throw new Error(
+        `${MISSING_STATUS_COLUMN_PREFIX} Taslak modunu kullanmak için Supabase 'albums' ve 'news' tablolarına 'status' sütunu eklenmelidir.`
+      );
+    }
+    const { status: _ignoredStatus, ...withoutStatus } = updateBody;
+    const retry = await supabase
+      .from('albums')
+      .update(withoutStatus)
+      .eq('id', albumId)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     console.error('[Supabase albums] Güncelleme hatası:', error);
@@ -298,6 +352,13 @@ export async function updateAlbumInSupabase(
   }
 
   return mapAlbumRowToAlbum(data as SupabaseAlbumRow);
+}
+
+export async function updateAlbumStatusInSupabase(
+  albumId: string,
+  status: ContentStatus
+): Promise<Album> {
+  return updateAlbumInSupabase(albumId, { status });
 }
 
 export async function deleteAlbumFromSupabase(albumId: string): Promise<{
@@ -478,7 +539,9 @@ export async function deletePhotoFromSupabase(
 // NEWS CRUD
 // ============================================================================
 
-export async function fetchNewsFromSupabase(): Promise<NewsArticle[]> {
+export async function fetchNewsFromSupabase(options?: {
+  includeDrafts?: boolean;
+}): Promise<NewsArticle[]> {
   const { data, error } = await supabase
     .from('news')
     .select('*')
@@ -489,7 +552,8 @@ export async function fetchNewsFromSupabase(): Promise<NewsArticle[]> {
     throw new Error(`Haberler yüklenemedi: ${error.message}`);
   }
 
-  return ((data || []) as SupabaseNewsRow[]).map(mapNewsRowToArticle);
+  const mapped = ((data || []) as SupabaseNewsRow[]).map(mapNewsRowToArticle);
+  return options?.includeDrafts ? mapped : mapped.filter((item) => item.status !== 'draft');
 }
 
 export interface NewsMutationPayload {
@@ -498,21 +562,36 @@ export interface NewsMutationPayload {
   summary: string;
   content: string;
   coverUrl: string;
+  status?: ContentStatus;
 }
 
 export async function createNewsInSupabase(payload: NewsMutationPayload): Promise<NewsArticle> {
-  const { data, error } = await supabase
+  const desiredStatus: ContentStatus = payload.status === 'draft' ? 'draft' : 'published';
+  const baseInsert = {
+    title: payload.title.trim(),
+    category: payload.category.trim() || 'Maç Raporu',
+    summary: payload.summary.trim(),
+    content: payload.content.trim(),
+    cover_url: sanitizeImageUrl(payload.coverUrl),
+    published_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabase
     .from('news')
-    .insert({
-      title: payload.title.trim(),
-      category: payload.category.trim() || 'Maç Raporu',
-      summary: payload.summary.trim(),
-      content: payload.content.trim(),
-      cover_url: sanitizeImageUrl(payload.coverUrl),
-      published_at: new Date().toISOString(),
-    })
+    .insert({ ...baseInsert, status: desiredStatus })
     .select('*')
     .single();
+
+  if (error && isMissingStatusColumnError(error)) {
+    if (desiredStatus === 'draft') {
+      throw new Error(
+        `${MISSING_STATUS_COLUMN_PREFIX} Haberi taslak olarak kaydetmek için Supabase 'albums' ve 'news' tablolarına 'status' sütunu eklenmelidir.`
+      );
+    }
+    const retry = await supabase.from('news').insert(baseInsert).select('*').single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     console.error('[Supabase news] Oluşturma hatası:', error);
@@ -526,22 +605,73 @@ export async function updateNewsInSupabase(
   newsId: string,
   payload: NewsMutationPayload
 ): Promise<NewsArticle> {
-  const { data, error } = await supabase
+  const updateBody: Record<string, unknown> = {
+    title: payload.title.trim(),
+    category: payload.category.trim() || 'Maç Raporu',
+    summary: payload.summary.trim(),
+    content: payload.content.trim(),
+    cover_url: sanitizeImageUrl(payload.coverUrl),
+  };
+  if (payload.status !== undefined) {
+    updateBody.status = payload.status === 'draft' ? 'draft' : 'published';
+  }
+
+  let { data, error } = await supabase
     .from('news')
-    .update({
-      title: payload.title.trim(),
-      category: payload.category.trim() || 'Maç Raporu',
-      summary: payload.summary.trim(),
-      content: payload.content.trim(),
-      cover_url: sanitizeImageUrl(payload.coverUrl),
-    })
+    .update(updateBody)
     .eq('id', newsId)
     .select('*')
     .single();
 
+  if (error && isMissingStatusColumnError(error)) {
+    if (payload.status === 'draft') {
+      throw new Error(
+        `${MISSING_STATUS_COLUMN_PREFIX} Haberi taslağa almak için Supabase 'albums' ve 'news' tablolarına 'status' sütunu eklenmelidir.`
+      );
+    }
+    const { status: _ignoredStatus, ...withoutStatus } = updateBody;
+    const retry = await supabase
+      .from('news')
+      .update(withoutStatus)
+      .eq('id', newsId)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
   if (error || !data) {
     console.error('[Supabase news] Güncelleme hatası:', error);
     throw new Error(`Haber güncellenemedi: ${error?.message || 'Bilinmeyen hata'}`);
+  }
+
+  return mapNewsRowToArticle(data as SupabaseNewsRow);
+}
+
+export async function updateNewsStatusInSupabase(
+  newsId: string,
+  status: ContentStatus
+): Promise<NewsArticle> {
+  const nextStatus: ContentStatus = status === 'draft' ? 'draft' : 'published';
+  const { data, error } = await supabase
+    .from('news')
+    .update({ status: nextStatus })
+    .eq('id', newsId)
+    .select('*')
+    .single();
+
+  if (error) {
+    if (isMissingStatusColumnError(error)) {
+      throw new Error(
+        `${MISSING_STATUS_COLUMN_PREFIX} Yayın durumunu değiştirmek için Supabase 'albums' ve 'news' tablolarına 'status' sütunu eklenmelidir.`
+      );
+    }
+    console.error('[Supabase news] Durum güncelleme hatası:', error);
+    throw new Error(`Haber yayın durumu güncellenemedi: ${error.message}`);
+  }
+
+  if (!data) {
+    throw new Error('Haber bulunamadı.');
   }
 
   return mapNewsRowToArticle(data as SupabaseNewsRow);

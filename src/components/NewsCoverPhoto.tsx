@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Newspaper } from 'lucide-react';
 import { getResponsiveSrcSet, pickBestSourceForWidth } from '../utils/responsiveImage';
 
-export const NEWS_SIGNATURE_LOGO_URL = '/assets/cegaajans-news-signature.webp';
+export const NEWS_SIGNATURE_LOGO_URL = '/assets/cegaajans-news-signature-2026.webp';
 
 interface NewsCoverPhotoProps {
   src: string;

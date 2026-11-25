@@ -4,11 +4,15 @@ import {
   ArrowLeft,
   Calendar,
   Camera,
+  Check,
   CheckCircle2,
+  Copy,
   Edit3,
   Eye,
   EyeOff,
+  FileText,
   FolderOpen,
+  Globe,
   ImagePlus,
   KeyRound,
   Layers,
@@ -19,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Send,
   Sparkles,
   Trash2,
   Trophy,
@@ -26,7 +31,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { Album, KtffMatchItem, NewsArticle } from '../types';
+import type { Album, ContentStatus, KtffMatchItem, NewsArticle } from '../types';
 import {
   changeAdminPassword,
   clearAdminSession,
@@ -49,10 +54,13 @@ import {
   formatPhotoCode,
   getNextPhotoSeqNum,
   insertPhotosBatchInSupabase,
+  MISSING_STATUS_COLUMN_PREFIX,
   NEWS_CATEGORIES,
   slugifyTr,
   updateAlbumInSupabase,
+  updateAlbumStatusInSupabase,
   updateNewsInSupabase,
+  updateNewsStatusInSupabase,
   type NewPhotoInsertRow,
 } from '../data/supabaseCms';
 import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
@@ -69,13 +77,18 @@ interface AdminPanelProps {
   albums: Album[];
   news: NewsArticle[];
   supabaseMatches: KtffMatchItem[];
-  onRefreshCms: () => Promise<void>;
+  onRefreshCms: (showSpinner?: boolean, includeDrafts?: boolean) => Promise<void>;
   onOpenAlbum: (album: Album) => void;
+  onOpenNews: (article: NewsArticle) => void;
   onBackHome: () => void;
   onNotify: (msg: string) => void;
 }
 
 type AdminTab = 'albums' | 'news';
+type StatusFilter = 'all' | 'published' | 'draft';
+
+const DRAFT_STATUS_MIGRATION_SQL = `ALTER TABLE public.albums ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';
+ALTER TABLE public.news ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';`;
 
 interface UploadProgressState {
   active: boolean;
@@ -135,6 +148,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   supabaseMatches,
   onRefreshCms,
   onOpenAlbum,
+  onOpenNews,
   onBackHome,
   onNotify,
 }) => {
@@ -175,6 +189,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [homeScore, setHomeScore] = useState('');
   const [awayScore, setAwayScore] = useState('');
   const [existingCoverUrl, setExistingCoverUrl] = useState('');
+  const [albumStatus, setAlbumStatus] = useState<ContentStatus>('published');
+  const [albumStatusFilter, setAlbumStatusFilter] = useState<StatusFilter>('all');
+  const [togglingAlbumStatusId, setTogglingAlbumStatusId] = useState<string | null>(null);
 
   // Multi-file Queue State (500-800 photos)
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -201,12 +218,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newsSummary, setNewsSummary] = useState('');
   const [newsContent, setNewsContent] = useState('');
   const [newsCoverUrl, setNewsCoverUrl] = useState('');
+  const [newsStatus, setNewsStatus] = useState<ContentStatus>('published');
+  const [newsStatusFilter, setNewsStatusFilter] = useState<StatusFilter>('all');
+  const [togglingNewsStatusId, setTogglingNewsStatusId] = useState<string | null>(null);
   const [uploadingNewsCover, setUploadingNewsCover] = useState(false);
   const [savingNews, setSavingNews] = useState(false);
   const [newsError, setNewsError] = useState('');
   const [newsSuccess, setNewsSuccess] = useState('');
   const [confirmDeleteNews, setConfirmDeleteNews] = useState<NewsArticle | null>(null);
   const [deletingNewsId, setDeletingNewsId] = useState<string | null>(null);
+  const [schemaSqlNotice, setSchemaSqlNotice] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
   const newsCoverInputRef = useRef<HTMLInputElement>(null);
 
   const loadNextSeq = useCallback(async () => {
@@ -237,6 +259,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     [selectedFiles]
   );
 
+  const albumCounts = useMemo(() => {
+    const draft = albums.filter((a) => a.status === 'draft').length;
+    const published = albums.length - draft;
+    return { all: albums.length, published, draft };
+  }, [albums]);
+
+  const filteredAlbums = useMemo(() => {
+    if (albumStatusFilter === 'published') return albums.filter((a) => a.status !== 'draft');
+    if (albumStatusFilter === 'draft') return albums.filter((a) => a.status === 'draft');
+    return albums;
+  }, [albums, albumStatusFilter]);
+
+  const newsCounts = useMemo(() => {
+    const draft = news.filter((n) => n.status === 'draft').length;
+    const published = news.length - draft;
+    return { all: news.length, published, draft };
+  }, [news]);
+
+  const filteredNews = useMemo(() => {
+    if (newsStatusFilter === 'published') return news.filter((n) => n.status !== 'draft');
+    if (newsStatusFilter === 'draft') return news.filter((n) => n.status === 'draft');
+    return news;
+  }, [news, newsStatusFilter]);
+
+  const formatCmsError = (err: unknown, fallback: string): string => {
+    const msg = err instanceof Error ? err.message : fallback;
+    if (msg.startsWith(MISSING_STATUS_COLUMN_PREFIX)) {
+      setSchemaSqlNotice(true);
+      return msg.slice(MISSING_STATUS_COLUMN_PREFIX.length).trim();
+    }
+    return msg;
+  };
+
   // Auth handlers
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,6 +306,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setSession(res.session);
       setUsernameInput('');
       setPasswordInput('');
+      void onRefreshCms(false, true);
       onNotify('Yönetim paneli oturumu açıldı.');
     } finally {
       setLoggingIn(false);
@@ -262,6 +318,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setSession(null);
     setUsernameInput('');
     setPasswordInput('');
+    void onRefreshCms(false, false);
     onNotify('Yönetim paneli oturumu kapatıldı.');
   };
 
@@ -327,6 +384,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setHomeScore('');
     setAwayScore('');
     setExistingCoverUrl('');
+    setAlbumStatus('published');
     setSelectedFiles([]);
     setAlbumFormError('');
   };
@@ -344,6 +402,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setHomeScore(album.homeScore ?? '');
     setAwayScore(album.awayScore ?? '');
     setExistingCoverUrl(album.coverUrl || '');
+    setAlbumStatus(album.status === 'draft' ? 'draft' : 'published');
     setSelectedFiles([]);
     setAlbumFormError('');
     setAlbumFormSuccess('');
@@ -404,13 +463,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           awayLogo,
           homeScore,
           awayScore,
+          status: albumStatus,
         });
-        await onRefreshCms();
-        setAlbumFormSuccess(`"${resolvedTitle}" albüm bilgileri güncellendi.`);
-        onNotify('Albüm bilgileri güncellendi.');
+        await onRefreshCms(false, true);
+        const statusMsg =
+          albumStatus === 'draft'
+            ? `"${resolvedTitle}" taslak olarak güncellendi.`
+            : `"${resolvedTitle}" albüm bilgileri güncellendi.`;
+        setAlbumFormSuccess(statusMsg);
+        onNotify(statusMsg);
         resetAlbumForm();
       } catch (err) {
-        setAlbumFormError(err instanceof Error ? err.message : 'Albüm güncellenemedi.');
+        setAlbumFormError(formatCmsError(err, 'Albüm güncellenemedi.'));
       } finally {
         setSavingAlbumMeta(false);
       }
@@ -431,6 +495,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     try {
       const startSeq = await getNextPhotoSeqNum(editingAlbumId);
+      const existingAlbumRecord = editingAlbumId
+        ? albums.find((a) => a.id === editingAlbumId)
+        : undefined;
+      const hadExistingCover = Boolean(
+        existingCoverUrl.trim() || existingAlbumRecord?.coverUrl?.trim()
+      );
+      // Yeni veya henüz kapak fotoğrafı olmayan albümleri, tüm fotoğraflar R2'ye yüklenip
+      // kapak görseli atanana kadar veritabanında 'draft' (gizli) tutuyoruz.
+      const interimStatus: ContentStatus =
+        !editingAlbumId || !hadExistingCover
+          ? 'draft'
+          : existingAlbumRecord?.status === 'draft' || albumStatus === 'draft'
+            ? 'draft'
+            : 'published';
 
       let targetAlbum: Album;
       if (editingAlbumId) {
@@ -444,6 +522,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           awayLogo,
           homeScore,
           awayScore,
+          status: interimStatus,
         });
       } else {
         targetAlbum = await createAlbumInSupabase({
@@ -458,6 +537,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           awayScore,
           coverUrl: '',
           photoCount: 0,
+          status: 'draft',
         });
       }
 
@@ -564,14 +644,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await flushingPromise;
       await flushPendingRows(true);
 
-      // Update album cover_url (first uploaded photo) & total photo_count
+      // Update album cover_url (first uploaded photo), total photo_count, and finalize status
+      // only AFTER photos and cover are ready (never publish an empty/coverless album!)
       const finalPhotoCount = existingCount + uploadedCount;
+      const resolvedFinalStatus: ContentStatus =
+        uploadedCount > 0 || hadExistingCover ? albumStatus : 'draft';
       await updateAlbumInSupabase(targetAlbum.id, {
         coverUrl: firstCoverUrl || targetAlbum.coverUrl || '',
         photoCount: finalPhotoCount,
+        status: resolvedFinalStatus,
       });
 
-      await onRefreshCms();
+      await onRefreshCms(false, true);
       await loadNextSeq();
 
       if (uploadedCount > 0) {
@@ -581,7 +665,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         const summaryMsg =
           failedCount > 0
             ? `"${resolvedTitle}" kaydedildi: ${uploadedCount} / ${totalCount} fotoğraf yüklendi (${codeRange}), ${failedCount} hata oluştu.`
-            : `"${resolvedTitle}" yayında! ${uploadedCount} fotoğraf (${codeRange}) Cloudflare R2 ve Supabase'e kaydedildi.`;
+            : albumStatus === 'draft'
+              ? `"${resolvedTitle}" taslak olarak kaydedildi! ${uploadedCount} fotoğraf (${codeRange}) yüklendi; yayınlayana kadar ziyaretçilere gizli kalacak.`
+              : `"${resolvedTitle}" yayında! ${uploadedCount} fotoğraf (${codeRange}) Cloudflare R2 ve Supabase'e kaydedildi.`;
         setAlbumFormSuccess(summaryMsg);
         onNotify(summaryMsg);
         if (firstErrors.length > 0) {
@@ -595,9 +681,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         );
       }
     } catch (err) {
-      setAlbumFormError(err instanceof Error ? err.message : 'Toplu yükleme sırasında hata oluştu.');
+      setAlbumFormError(formatCmsError(err, 'Toplu yükleme sırasında hata oluştu.'));
     } finally {
       setUploadProgress((prev) => ({ ...prev, active: false }));
+    }
+  };
+
+  const handleToggleAlbumStatus = async (album: Album) => {
+    const nextStatus: ContentStatus = album.status === 'draft' ? 'published' : 'draft';
+    setTogglingAlbumStatusId(album.id);
+    setAlbumFormError('');
+    try {
+      await updateAlbumStatusInSupabase(album.id, nextStatus);
+      await onRefreshCms(false, true);
+      if (editingAlbumId === album.id) {
+        setAlbumStatus(nextStatus);
+      }
+      onNotify(
+        nextStatus === 'published'
+          ? `"${album.title}" albümü yayına alındı.`
+          : `"${album.title}" albümü taslağa çekildi (ziyaretçilere gizlendi).`
+      );
+    } catch (err) {
+      setAlbumFormError(formatCmsError(err, 'Albüm yayın durumu değiştirilemedi.'));
+    } finally {
+      setTogglingAlbumStatusId(null);
     }
   };
 
@@ -611,7 +719,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (editingAlbumId === target.id) {
         resetAlbumForm();
       }
-      await onRefreshCms();
+      await onRefreshCms(false, true);
       await loadNextSeq();
       onNotify(`"${target.title}" albümü ve fotoğrafları silindi.`);
     } catch (err) {
@@ -630,6 +738,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setNewsSummary('');
     setNewsContent('');
     setNewsCoverUrl('');
+    setNewsStatus('published');
     setNewsError('');
   };
 
@@ -640,6 +749,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setNewsSummary(article.summary || '');
     setNewsContent(article.content || '');
     setNewsCoverUrl(article.coverUrl || '');
+    setNewsStatus(article.status === 'draft' ? 'draft' : 'published');
     setNewsError('');
     setNewsSuccess('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -673,6 +783,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setNewsError('');
     setNewsSuccess('');
 
+    if (uploadingNewsCover) {
+      setNewsError('Kapak fotoğrafı yükleniyor, lütfen tamamlanmasını bekleyin.');
+      return;
+    }
+
     if (!newsTitle.trim() || !newsContent.trim()) {
       setNewsError('Başlık ve detaylı içerik alanları zorunludur.');
       return;
@@ -686,24 +801,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         summary: newsSummary.trim() || newsContent.trim().slice(0, 180),
         content: newsContent.trim(),
         coverUrl: newsCoverUrl.trim(),
+        status: newsStatus,
       };
 
       if (editingNewsId) {
         await updateNewsInSupabase(editingNewsId, payload);
-        setNewsSuccess('Haber başarıyla güncellendi.');
-        onNotify('Haber güncellendi.');
+        const msg =
+          newsStatus === 'draft'
+            ? 'Haber taslak olarak güncellendi.'
+            : 'Haber başarıyla güncellendi.';
+        setNewsSuccess(msg);
+        onNotify(msg);
       } else {
         await createNewsInSupabase(payload);
-        setNewsSuccess('Haber Supabase üzerinde yayınlandı.');
-        onNotify('Yeni haber yayınlandı.');
+        const msg =
+          newsStatus === 'draft'
+            ? 'Haber taslak olarak kaydedildi (yayınlayana kadar gizli).'
+            : 'Haber Supabase üzerinde yayınlandı.';
+        setNewsSuccess(msg);
+        onNotify(newsStatus === 'draft' ? 'Haber taslağa kaydedildi.' : 'Yeni haber yayınlandı.');
       }
 
-      await onRefreshCms();
+      await onRefreshCms(false, true);
       resetNewsForm();
     } catch (err) {
-      setNewsError(err instanceof Error ? err.message : 'Haber kaydedilemedi.');
+      setNewsError(formatCmsError(err, 'Haber kaydedilemedi.'));
     } finally {
       setSavingNews(false);
+    }
+  };
+
+  const handleToggleNewsStatus = async (article: NewsArticle) => {
+    const nextStatus: ContentStatus = article.status === 'draft' ? 'published' : 'draft';
+    setTogglingNewsStatusId(article.id);
+    setNewsError('');
+    try {
+      await updateNewsStatusInSupabase(article.id, nextStatus);
+      await onRefreshCms(false, true);
+      if (editingNewsId === article.id) {
+        setNewsStatus(nextStatus);
+      }
+      onNotify(
+        nextStatus === 'published'
+          ? `"${article.title}" haberi yayına alındı.`
+          : `"${article.title}" haberi taslağa çekildi.`
+      );
+    } catch (err) {
+      setNewsError(formatCmsError(err, 'Haber yayın durumu güncellenemedi.'));
+    } finally {
+      setTogglingNewsStatusId(null);
     }
   };
 
@@ -717,7 +863,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (editingNewsId === target.id) {
         resetNewsForm();
       }
-      await onRefreshCms();
+      await onRefreshCms(false, true);
       onNotify(`"${target.title}" haberi silindi.`);
     } catch (err) {
       setNewsError(err instanceof Error ? err.message : 'Haber silinemedi.');
@@ -736,14 +882,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-7 sm:p-8 shadow-2xl">
           <div className="flex flex-col items-center text-center">
             <img
-              src="/assets/cegaajans-logo.webp"
+              src="/assets/cegaajans-logo-2026.webp"
               alt="CegaAjans Photography"
               width={512}
               height={172}
               loading="eager"
               fetchPriority="high"
               decoding="async"
-              className="h-14 w-auto object-contain mb-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)] dark:drop-shadow-none"
+              className="h-14 w-auto object-contain mb-4"
             />
             <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
               <Lock className="w-5 h-5" />
@@ -868,7 +1014,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => void onRefreshCms()}
+            onClick={() => void onRefreshCms(false, true)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121216] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -908,6 +1054,51 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </div>
 
+      {/* Supabase Draft Schema SQL Helper Banner (only shown if status column is missing in DB) */}
+      {schemaSqlNotice && (
+        <div className="mt-6 rounded-2xl border border-amber-500/45 bg-amber-500/10 p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
+                  Supabase Taslak Sütunu Gerekli (Tek Seferlik 5 Saniyelik Kurulum)
+                </h3>
+                <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
+                  Taslak kayıtlarını veritabanında saklayabilmek için Supabase Dashboard &rarr; SQL Editor ekranında aşağıdaki 2 satırı bir kez çalıştırın:
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSchemaSqlNotice(false)}
+              className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+              aria-label="Kapat"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <pre className="p-3 rounded-xl bg-zinc-950 text-amber-300 font-mono text-[11px] overflow-x-auto select-all border border-zinc-800">
+            {DRAFT_STATUS_MIGRATION_SQL}
+          </pre>
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(DRAFT_STATUS_MIGRATION_SQL);
+                setCopiedSql(true);
+                onNotify('SQL kodu panoya kopyalandı.');
+                setTimeout(() => setCopiedSql(false), 2000);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-bold hover:bg-amber-400 transition-colors cursor-pointer"
+            >
+              {copiedSql ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedSql ? 'Kopyalandı' : 'SQL Kodunu Kopyala'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 2 Primary Tabs */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <div className="inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
@@ -922,6 +1113,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           >
             <Camera className="w-4 h-4" />
             <span>Maç Albümü Yükle &amp; Yönet ({albums.length})</span>
+            {albumCounts.draft > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
+                  activeTab === 'albums'
+                    ? 'bg-black/20 text-accent-fg'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {albumCounts.draft} Taslak
+              </span>
+            )}
           </button>
 
           <button
@@ -935,6 +1137,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           >
             <Newspaper className="w-4 h-4" />
             <span>Haber Ekle &amp; Yönet ({news.length})</span>
+            {newsCounts.draft > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
+                  activeTab === 'news'
+                    ? 'bg-black/20 text-accent-fg'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {newsCounts.draft} Taslak
+              </span>
+            )}
           </button>
         </div>
 
@@ -1299,6 +1512,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             )}
 
+            {/* Publication Status Toggle for Album */}
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0A0A0D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                  Yayın Durumu
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                  Taslak olarak kaydettiğiniz albümler yalnızca Yönetim Paneli’nde görünür; ziyaretçilere gizlenir.
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-white dark:bg-[#141418] border border-zinc-200 dark:border-zinc-800 shrink-0">
+                <button
+                  type="button"
+                  disabled={uploadProgress.active}
+                  onClick={() => setAlbumStatus('published')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    albumStatus === 'published'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Yayında</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={uploadProgress.active}
+                  onClick={() => setAlbumStatus('draft')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    albumStatus === 'draft'
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Taslak (Gizli)</span>
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               {editingAlbumId && (
                 <button
@@ -1314,7 +1567,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <button
                 type="submit"
                 disabled={uploadProgress.active || savingAlbumMeta}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer ${
+                  albumStatus === 'draft'
+                    ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
+                    : 'bg-accent text-accent-fg hover:bg-accent-hover'
+                }`}
               >
                 {uploadProgress.active || savingAlbumMeta ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1328,11 +1585,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ? `${uploadProgress.uploaded} / ${uploadProgress.total} Yükleniyor...`
                     : editingAlbumId
                       ? selectedFiles.length > 0
-                        ? `Albümü Güncelle & ${selectedFiles.length} Fotoğraf Ekle`
-                        : 'Albüm Bilgilerini Güncelle'
+                        ? albumStatus === 'draft'
+                          ? `Taslak Olarak Güncelle & ${selectedFiles.length} Fotoğraf Ekle`
+                          : `Albümü Güncelle & ${selectedFiles.length} Fotoğraf Ekle`
+                        : albumStatus === 'draft'
+                          ? 'Taslak Olarak Kaydet'
+                          : 'Albüm Bilgilerini Güncelle'
                       : selectedFiles.length > 0
-                        ? `Albümü Oluştur & ${selectedFiles.length} Fotoğrafı R2'ye Yükle`
-                        : 'Albümü Oluştur & Yükle'}
+                        ? albumStatus === 'draft'
+                          ? `Taslak Oluştur & ${selectedFiles.length} Fotoğrafı Yükle`
+                          : `Albümü Oluştur & ${selectedFiles.length} Fotoğrafı R2'ye Yükle`
+                        : albumStatus === 'draft'
+                          ? 'Taslak Olarak Kaydet'
+                          : 'Albümü Oluştur & Yükle'}
                 </span>
               </button>
             </div>
@@ -1340,126 +1605,209 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
           {/* Existing Albums Management List */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
-                Yayındaki Maç Albümleri ({albums.length})
+                Maç Albümleri ({filteredAlbums.length})
               </h2>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAlbumStatusFilter('all')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    albumStatusFilter === 'all'
+                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  Tümü ({albumCounts.all})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAlbumStatusFilter('published')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    albumStatusFilter === 'published'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  Yayında ({albumCounts.published})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAlbumStatusFilter('draft')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    albumStatusFilter === 'draft'
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  Taslaklar ({albumCounts.draft})
+                </button>
+              </div>
             </div>
 
-            {albums.length === 0 ? (
+            {filteredAlbums.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-10 text-center">
                 <FolderOpen className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
                 <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  Supabase &apos;albums&apos; tablosunda henüz albüm yok
+                  {albumStatusFilter === 'draft'
+                    ? 'Henüz taslak albüm yok'
+                    : albumStatusFilter === 'published'
+                      ? 'Henüz yayında albüm yok'
+                      : "Supabase 'albums' tablosunda henüz albüm yok"}
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  Yukarıdaki formdan KTFF maçı seçip fotoğraflarınızı sürükleyerek ilk maç albümünüzü yayınlayabilirsiniz.
+                  {albumStatusFilter === 'all'
+                    ? 'Yukarıdaki formdan KTFF maçı seçip fotoğraflarınızı sürükleyerek ilk maç albümünüzü yayınlayabilir veya taslak kaydedebilirsiniz.'
+                    : 'Diğer filtre sekmesine geçebilir veya yukarıdaki formdan yeni albüm ekleyebilirsiniz.'}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {albums.map((alb) => (
-                  <article
-                    key={alb.id}
-                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] overflow-hidden flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="relative aspect-[16/10] bg-zinc-200 dark:bg-zinc-950 overflow-hidden">
-                        {alb.coverUrl ? (
-                          <img
-                            src={alb.coverUrl}
-                            alt={alb.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                            <Camera className="w-8 h-8" />
+                {filteredAlbums.map((alb) => {
+                  const isDraft = alb.status === 'draft';
+                  const isToggling = togglingAlbumStatusId === alb.id;
+                  return (
+                    <article
+                      key={alb.id}
+                      className={`rounded-2xl border bg-white dark:bg-[#111114] overflow-hidden flex flex-col justify-between ${
+                        isDraft
+                          ? 'border-amber-500/50 dark:border-amber-500/40'
+                          : 'border-zinc-200 dark:border-zinc-800'
+                      }`}
+                    >
+                      <div>
+                        <div className="relative aspect-[16/10] bg-zinc-200 dark:bg-zinc-950 overflow-hidden">
+                          {alb.coverUrl ? (
+                            <img
+                              src={alb.coverUrl}
+                              alt={alb.title}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                              <Camera className="w-8 h-8" />
+                            </div>
+                          )}
+
+                          <div
+                            className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg backdrop-blur-sm border text-[10px] font-extrabold tracking-wider uppercase ${
+                              isDraft
+                                ? 'bg-amber-500 text-zinc-950 border-amber-300/60'
+                                : 'bg-emerald-600/90 text-white border-emerald-400/40'
+                            }`}
+                          >
+                            {isDraft ? 'Taslak' : 'Yayında'}
                           </div>
-                        )}
-                        <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-sm border border-white/15 font-mono text-[11px] font-bold text-white tabular-nums">
-                          {alb.photoCount ?? 0} Fotoğraf
+
+                          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-sm border border-white/15 font-mono text-[11px] font-bold text-white tabular-nums">
+                            {alb.photoCount ?? 0} Fotoğraf
+                          </div>
+                        </div>
+
+                        <div className="p-4 space-y-2.5">
+                          {(alb.homeTeam || alb.awayTeam) && (
+                            <div className="flex items-center justify-center gap-3 py-1.5 px-2 rounded-xl bg-zinc-100 dark:bg-[#09090C] border border-zinc-200 dark:border-zinc-800">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
+                                <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                                  {alb.homeTeam}
+                                </span>
+                                <TeamLogo
+                                  src={alb.homeLogo || findKtffTeamLogo(alb.homeTeam)}
+                                  alt={alb.homeTeam || 'Ev Sahibi'}
+                                  imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                                  shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                                />
+                              </div>
+                              <span className="px-2.5 py-0.5 rounded-md bg-accent/15 border border-accent/40 font-mono text-xs font-extrabold text-accent tabular-nums shrink-0">
+                                {alb.homeScore ?? '-'} - {alb.awayScore ?? '-'}
+                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <TeamLogo
+                                  src={alb.awayLogo || findKtffTeamLogo(alb.awayTeam)}
+                                  alt={alb.awayTeam || 'Deplasman'}
+                                  imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
+                                  shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                  shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                                />
+                                <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                                  {alb.awayTeam}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
+                          <div>
+                            <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                              {alb.title}
+                            </h3>
+                            <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                              <span className="text-accent font-semibold">{alb.category}</span>
+                              {alb.shootDate ? ` · ${formatAlbumDateTr(alb.shootDate)}` : ''}
+                            </p>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="p-4 space-y-2.5">
-                        {(alb.homeTeam || alb.awayTeam) && (
-                          <div className="flex items-center justify-center gap-3 py-1.5 px-2 rounded-xl bg-zinc-100 dark:bg-[#09090C] border border-zinc-200 dark:border-zinc-800">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
-                              <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                                {alb.homeTeam}
-                              </span>
-                              <TeamLogo
-                                src={alb.homeLogo || findKtffTeamLogo(alb.homeTeam)}
-                                alt={alb.homeTeam || 'Ev Sahibi'}
-                                imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
-                                shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
-                                shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
-                              />
-                            </div>
-                            <span className="px-2.5 py-0.5 rounded-md bg-accent/15 border border-accent/40 font-mono text-xs font-extrabold text-accent tabular-nums shrink-0">
-                              {alb.homeScore ?? '-'} - {alb.awayScore ?? '-'}
-                            </span>
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <TeamLogo
-                                src={alb.awayLogo || findKtffTeamLogo(alb.awayTeam)}
-                                alt={alb.awayTeam || 'Deplasman'}
-                                imgClassName="w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
-                                shieldWrapperClassName="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
-                                shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
-                              />
-                              <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                                {alb.awayTeam}
-                              </span>
-                            </div>
-                          </div>
-                        )}
+                      <div className="px-4 pb-4 pt-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenAlbum(alb)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{isDraft ? 'Önizle' : 'Gör'}</span>
+                          </button>
 
-                        <div>
-                          <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-                            {alb.title}
-                          </h3>
-                          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                            <span className="text-accent font-semibold">{alb.category}</span>
-                            {alb.shootDate ? ` · ${formatAlbumDateTr(alb.shootDate)}` : ''}
-                          </p>
+                          <button
+                            type="button"
+                            disabled={isToggling}
+                            onClick={() => void handleToggleAlbumStatus(alb)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer ${
+                              isDraft
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                                : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                            }`}
+                          >
+                            {isToggling ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : isDraft ? (
+                              <Send className="w-3.5 h-3.5" />
+                            ) : (
+                              <FileText className="w-3.5 h-3.5" />
+                            )}
+                            <span>{isDraft ? 'Yayınla' : 'Taslağa Al'}</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditAlbum(alb)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Düzenle</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingAlbumId === alb.id}
+                            onClick={() => setConfirmDeleteAlbum(alb)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Sil</span>
+                          </button>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="px-4 pb-4 pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAlbum(alb)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Gör</span>
-                      </button>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleStartEditAlbum(alb)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Düzenle</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingAlbumId === alb.id}
-                          onClick={() => setConfirmDeleteAlbum(alb)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Sil</span>
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1612,6 +1960,44 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               )}
             </div>
 
+            {/* Publication Status Toggle for News */}
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0A0A0D] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                  Yayın Durumu
+                </span>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {newsStatus === 'draft' ? 'Yalnızca yönetici görür' : 'Sitede herkese açık'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNewsStatus('published')}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    newsStatus === 'published'
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-white dark:bg-[#141418] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Yayında</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewsStatus('draft')}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    newsStatus === 'draft'
+                      ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                      : 'bg-white dark:bg-[#141418] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Taslak (Gizli)</span>
+                </button>
+              </div>
+            </div>
+
             {newsError && (
               <div className="flex items-start gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs text-rose-600 dark:text-rose-300">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1629,11 +2015,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <button
               type="submit"
               disabled={savingNews || uploadingNewsCover}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+              className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer ${
+                newsStatus === 'draft'
+                  ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
+                  : 'bg-accent text-accent-fg hover:bg-accent-hover'
+              }`}
             >
               {savingNews ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : editingNewsId ? (
+              ) : editingNewsId || newsStatus === 'draft' ? (
                 <Save className="w-4 h-4" />
               ) : (
                 <Plus className="w-4 h-4" />
@@ -1642,90 +2032,186 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {savingNews
                   ? 'Kaydediliyor...'
                   : editingNewsId
-                    ? 'Haber Değişikliklerini Kaydet'
-                    : 'Haberi Yayınla'}
+                    ? newsStatus === 'draft'
+                      ? 'Taslak Değişikliklerini Kaydet'
+                      : 'Haber Değişikliklerini Kaydet'
+                    : newsStatus === 'draft'
+                      ? 'Taslak Olarak Kaydet'
+                      : 'Haberi Yayınla'}
               </span>
             </button>
           </form>
 
           {/* Existing News List */}
           <div className="lg:col-span-7 space-y-4">
-            <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
-              Yayındaki Haberler ({news.length})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
+                Haberler ({filteredNews.length})
+              </h2>
 
-            {news.length === 0 ? (
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setNewsStatusFilter('all')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    newsStatusFilter === 'all'
+                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  Tümü ({newsCounts.all})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewsStatusFilter('published')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    newsStatusFilter === 'published'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  Yayında ({newsCounts.published})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewsStatusFilter('draft')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    newsStatusFilter === 'draft'
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  Taslaklar ({newsCounts.draft})
+                </button>
+              </div>
+            </div>
+
+            {filteredNews.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-10 text-center">
                 <Newspaper className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
                 <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  Henüz yayınlanmış haber yok
+                  {newsStatusFilter === 'draft'
+                    ? 'Henüz taslak haber yok'
+                    : newsStatusFilter === 'published'
+                      ? 'Henüz yayında haber yok'
+                      : 'Henüz yayınlanmış haber yok'}
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  Sol taraftaki formdan yeni bir spor haberi ekleyerek hem ana sayfada hem Haberler sayfasında anında yayınlayabilirsiniz.
+                  Sol taraftaki formdan yeni bir spor haberi ekleyebilir, dilerseniz taslak olarak kaydedip kontrol ettikten sonra yayınlayabilirsiniz.
                 </p>
               </div>
             ) : (
               <div className="space-y-3.5">
-                {news.map((article) => (
-                  <article
-                    key={article.id}
-                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-4 flex flex-col sm:flex-row gap-4"
-                  >
-                    <div className="w-full sm:w-36 aspect-[16/10] sm:aspect-auto sm:h-24 rounded-xl overflow-hidden bg-zinc-200 dark:bg-zinc-950 shrink-0">
-                      {article.coverUrl ? (
-                        <img
-                          src={article.coverUrl}
-                          alt={article.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                          <Newspaper className="w-6 h-6" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                          <span className="font-bold text-accent">{article.category}</span>
-                          <span>·</span>
-                          <span>{formatAlbumDateTr(article.publishedAt)}</span>
-                        </div>
-                        <h3 className="mt-1 font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white line-clamp-2">
-                          {article.title}
-                        </h3>
-                        {article.summary && (
-                          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">
-                            {article.summary}
-                          </p>
+                {filteredNews.map((article) => {
+                  const isDraft = article.status === 'draft';
+                  const isToggling = togglingNewsStatusId === article.id;
+                  return (
+                    <article
+                      key={article.id}
+                      className={`rounded-2xl border bg-white dark:bg-[#111114] p-4 flex flex-col sm:flex-row gap-4 ${
+                        isDraft
+                          ? 'border-amber-500/50 dark:border-amber-500/40'
+                          : 'border-zinc-200 dark:border-zinc-800'
+                      }`}
+                    >
+                      <div className="relative w-full sm:w-36 aspect-[16/10] sm:aspect-auto sm:h-24 rounded-xl overflow-hidden bg-zinc-200 dark:bg-zinc-950 shrink-0">
+                        {article.coverUrl ? (
+                          <img
+                            src={article.coverUrl}
+                            alt={article.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                            <Newspaper className="w-6 h-6" />
+                          </div>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-800/80">
-                        <button
-                          type="button"
-                          onClick={() => handleStartEditNews(article)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Düzenle</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingNewsId === article.id}
-                          onClick={() => setConfirmDeleteNews(article)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Sil</span>
-                        </button>
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
+                                isDraft
+                                  ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                              }`}
+                            >
+                              {isDraft ? 'Taslak' : 'Yayında'}
+                            </span>
+                            <span className="font-bold text-accent">{article.category}</span>
+                            <span>·</span>
+                            <span>{formatAlbumDateTr(article.publishedAt)}</span>
+                          </div>
+                          <h3 className="mt-1 font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white line-clamp-2">
+                            {article.title}
+                          </h3>
+                          {article.summary && (
+                            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">
+                              {article.summary}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-800/80">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onOpenNews(article)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{isDraft ? 'Önizle' : 'Gör'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isToggling}
+                              onClick={() => void handleToggleNewsStatus(article)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer ${
+                                isDraft
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                                  : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                              }`}
+                            >
+                              {isToggling ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : isDraft ? (
+                                <Send className="w-3.5 h-3.5" />
+                              ) : (
+                                <FileText className="w-3.5 h-3.5" />
+                              )}
+                              <span>{isDraft ? 'Yayınla' : 'Taslağa Al'}</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditNews(article)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Düzenle</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingNewsId === article.id}
+                              onClick={() => setConfirmDeleteNews(article)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Sil</span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>

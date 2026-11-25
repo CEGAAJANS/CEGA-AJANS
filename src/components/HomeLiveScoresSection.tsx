@@ -9,6 +9,7 @@ import {
   ListOrdered,
   RefreshCw,
   Search,
+  Star,
   Trophy,
   X,
 } from 'lucide-react';
@@ -28,6 +29,11 @@ import {
   isMatchWithinMinutesOfStarting,
   isReminderDisabledLeague,
 } from '../utils/matchReminders';
+import {
+  isFavoriteTeamMatchName,
+  type FavoriteTeamOption,
+} from '../utils/favoriteTeam';
+import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { useLanguage } from '../lib/i18n';
@@ -39,6 +45,9 @@ interface HomeLiveScoresSectionProps {
   loading: boolean;
   error?: string;
   reminderIds: Set<string>;
+  favoriteTeam?: string | null;
+  availableFavoriteTeams?: FavoriteTeamOption[];
+  onSelectFavoriteTeam?: (teamName: string | null) => void;
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onRefresh: () => void;
   onSelectMatch: (match: KtffMatchItem) => void;
@@ -109,6 +118,9 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   loading,
   error,
   reminderIds,
+  favoriteTeam = null,
+  availableFavoriteTeams = [],
+  onSelectFavoriteTeam,
   onToggleReminder,
   onRefresh,
   onSelectMatch,
@@ -121,8 +133,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [standingsLeagueSlug, setStandingsLeagueSlug] = useState<string>('aksa-super-lig-163');
   const [onlyReminders, setOnlyReminders] = useState(false);
+  const [onlyFavoriteTeam, setOnlyFavoriteTeam] = useState(false);
+  const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
   const [expandedLeagues, setExpandedLeagues] = useState<Record<string, boolean>>({});
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!favoriteTeam && onlyFavoriteTeam) {
+      setOnlyFavoriteTeam(false);
+    }
+  }, [favoriteTeam, onlyFavoriteTeam]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
@@ -332,10 +352,48 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('tr-TR');
 
+  const selectedFavoriteOption = useMemo(
+    () =>
+      favoriteTeam
+        ? availableFavoriteTeams.find((item) => isFavoriteTeamMatchName(item.name, favoriteTeam))
+        : undefined,
+    [availableFavoriteTeams, favoriteTeam]
+  );
+
+  const favoriteHighlightMatch = useMemo(() => {
+    if (!favoriteTeam) return null;
+    const isFavMatch = (m: KtffMatchItem) =>
+      isFavoriteTeamMatchName(m.homeTeam, favoriteTeam) ||
+      isFavoriteTeamMatchName(m.awayTeam, favoriteTeam);
+
+    const favLive = liveMatches.find(isFavMatch);
+    if (favLive) return { kind: 'live' as const, match: favLive };
+
+    const favUpcoming = [...upcomingMatches]
+      .sort((a, b) => getMatchSortTimestamp(a) - getMatchSortTimestamp(b))
+      .find(isFavMatch);
+    if (favUpcoming) return { kind: 'upcoming' as const, match: favUpcoming };
+
+    const favRecent = [...(liveData?.recentResults || [])]
+      .sort((a, b) => getMatchSortTimestamp(b) - getMatchSortTimestamp(a))
+      .find(isFavMatch);
+    if (favRecent) return { kind: 'finished' as const, match: favRecent };
+
+    return null;
+  }, [favoriteTeam, liveMatches, upcomingMatches, liveData?.recentResults]);
+
   const applyCommonFilters = (items: KtffMatchItem[]) =>
     items.filter((m) => {
       if (leagueFilter !== 'all' && m.leagueSlug !== leagueFilter) return false;
       if (onlyReminders && !reminderIds.has(m.id)) return false;
+      if (
+        onlyFavoriteTeam &&
+        favoriteTeam &&
+        !isFavoriteTeamMatchName(m.homeTeam, favoriteTeam) &&
+        !isFavoriteTeamMatchName(m.awayTeam, favoriteTeam)
+      ) {
+        return false;
+      }
       if (normalizedSearch) {
         const hay = `${m.homeTeam} ${m.awayTeam} ${m.leagueName || ''}`.toLocaleLowerCase('tr-TR');
         if (!hay.includes(normalizedSearch)) return false;
@@ -400,7 +458,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   }, [activePoolMatches, allLeagueOptions]);
 
   const isLeagueExpanded = (slug: string, index: number): boolean => {
-    if (normalizedSearch) return true;
+    if (normalizedSearch || (onlyFavoriteTeam && favoriteTeam)) return true;
     if (slug in expandedLeagues) return expandedLeagues[slug];
     if (leagueFilter !== 'all' || onlyReminders || effectiveTimeFilter === 'today') {
       return true;
@@ -425,6 +483,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
 
   const resetAllFilters = () => {
     setOnlyReminders(false);
+    setOnlyFavoriteTeam(false);
     setLeagueFilter('all');
     setSearchQuery('');
     setUserTimeFilter(upcomingMatches.length > 0 ? 'upcoming' : 'finished');
@@ -524,6 +583,34 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
               </button>
             )}
 
+            {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setFavoritePickerOpen(true)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[190px] ${
+                  favoriteTeam
+                    ? 'border-amber-500/60 bg-amber-500/12 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
+                    : 'border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#14161E] text-zinc-700 dark:text-zinc-200 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-300'
+                }`}
+              >
+                {favoriteTeam && selectedFavoriteOption?.logoUrl ? (
+                  <TeamLogo
+                    src={selectedFavoriteOption.logoUrl}
+                    alt={favoriteTeam}
+                    imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                    shieldClassName="w-3.5 h-3.5 text-amber-500 shrink-0"
+                  />
+                ) : (
+                  <Star
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      favoriteTeam ? 'text-amber-500 fill-amber-400' : 'text-amber-500'
+                    }`}
+                  />
+                )}
+                <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onRefresh}
@@ -551,6 +638,112 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
             </button>
           </div>
         </div>
+
+        {/* FAVORİ TAKIMIM SPOTLIGHT BAR */}
+        {favoriteTeam && onSelectFavoriteTeam && (
+          <div className="mb-4 rounded-2xl border border-amber-500/45 bg-gradient-to-r from-amber-500/10 via-white to-white dark:from-amber-500/12 dark:via-[#14161E] dark:to-[#14161E] px-3.5 sm:px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <TeamLogo
+                src={selectedFavoriteOption?.logoUrl}
+                alt={favoriteTeam}
+                imgClassName="w-9 h-9 rounded-full object-contain bg-white border border-amber-500/40 p-0.5 shrink-0"
+                shieldClassName="w-6 h-6 text-amber-500 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                    <span>{t('favoriteTeam')}</span>
+                  </span>
+                  {selectedFavoriteOption?.leagueName && (
+                    <span className="text-[10.5px] text-zinc-500 dark:text-zinc-400 truncate">
+                      · {selectedFavoriteOption.leagueName}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm font-bold text-zinc-950 dark:text-white truncate">
+                  {favoriteTeam}
+                </p>
+              </div>
+            </div>
+
+            {favoriteHighlightMatch && (
+              <button
+                type="button"
+                onClick={() => onSelectMatch(favoriteHighlightMatch.match)}
+                className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border border-zinc-200/90 dark:border-white/[0.08] bg-white/90 dark:bg-white/[0.04] hover:border-amber-500/60 transition-colors cursor-pointer text-left min-w-0"
+              >
+                <div className="flex items-center gap-2 min-w-0 text-xs">
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold shrink-0 ${
+                      favoriteHighlightMatch.kind === 'live'
+                        ? 'bg-red-600 text-white'
+                        : 'bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200'
+                    }`}
+                  >
+                    {favoriteHighlightMatch.kind === 'live'
+                      ? favoriteHighlightMatch.match.isHalfTime
+                        ? t('halfTimeShort')
+                        : favoriteHighlightMatch.match.minute || t('liveBadge')
+                      : favoriteHighlightMatch.kind === 'upcoming'
+                        ? favoriteHighlightMatch.match.shortDate || favoriteHighlightMatch.match.time
+                        : t('fullTimeShort')}
+                  </span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {favoriteHighlightMatch.match.homeTeam}
+                    {' '}
+                    <span className="font-mono font-extrabold text-zinc-950 dark:text-amber-300">
+                      {favoriteHighlightMatch.match.isLive || favoriteHighlightMatch.match.isPlayed
+                        ? `${favoriteHighlightMatch.match.homeScore}-${favoriteHighlightMatch.match.awayScore}`
+                        : favoriteHighlightMatch.match.time}
+                    </span>
+                    {' '}
+                    {favoriteHighlightMatch.match.awayTeam}
+                  </span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              </button>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {activeTab === 'leagues' && (
+                <button
+                  type="button"
+                  aria-pressed={onlyFavoriteTeam}
+                  onClick={() => setOnlyFavoriteTeam((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                    onlyFavoriteTeam
+                      ? 'border-amber-500 bg-amber-500 text-zinc-950'
+                      : 'border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-200 hover:border-amber-500/60'
+                  }`}
+                >
+                  <Star
+                    className={`w-3 h-3 ${
+                      onlyFavoriteTeam ? 'fill-zinc-950 text-zinc-950' : 'text-amber-500'
+                    }`}
+                  />
+                  <span>{t('onlyFavoriteTeamMatches')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFavoritePickerOpen(true)}
+                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.04] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:border-amber-500/60 cursor-pointer"
+              >
+                {t('changeFavoriteTeam')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectFavoriteTeam(null)}
+                aria-label={t('clearFavoriteTeam')}
+                title={t('clearFavoriteTeam')}
+                className="p-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.04] text-zinc-500 hover:text-red-500 hover:border-red-500/50 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* STANDINGS VIEW */}
         {activeTab === 'standings' ? (
@@ -662,10 +855,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px] sm:text-sm">
-                      {activeStandingsResult.rows.map((row) => (
+                      {activeStandingsResult.rows.map((row) => {
+                        const isFavRow = isFavoriteTeamMatchName(row.team, favoriteTeam);
+                        return (
                         <tr
                           key={row.team}
-                          className="hover:bg-zinc-50/80 dark:hover:bg-white/[0.025] transition-colors"
+                          className={`transition-colors ${
+                            isFavRow
+                              ? 'bg-amber-500/12 dark:bg-amber-400/12 hover:bg-amber-500/18'
+                              : 'hover:bg-zinc-50/80 dark:hover:bg-white/[0.025]'
+                          }`}
                         >
                           <td className="py-2 sm:py-2.5 pl-2 pr-0.5 sm:px-5 font-mono font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
                             <span
@@ -691,9 +890,18 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                                 imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
                                 shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                               />
-                              <span className="font-medium text-zinc-950 dark:text-white truncate sm:max-w-none">
+                              <span
+                                className={`truncate sm:max-w-none ${
+                                  isFavRow
+                                    ? 'font-bold text-amber-800 dark:text-amber-300'
+                                    : 'font-medium text-zinc-950 dark:text-white'
+                                }`}
+                              >
                                 {row.team}
                               </span>
+                              {isFavRow && (
+                                <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+                              )}
                             </div>
                           </td>
                           <td className="py-2 sm:py-2.5 px-0.5 sm:px-2 text-center font-mono text-zinc-700 dark:text-zinc-200 tabular-nums">
@@ -721,7 +929,8 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                             {row.points}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -746,6 +955,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                       key={`live-a1-${m.id}`}
                       match={m}
                       hasReminder={reminderIds.has(m.id)}
+                      favoriteTeam={favoriteTeam}
                       isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
                       onToggleReminder={onToggleReminder}
                       onSelectMatch={onSelectMatch}
@@ -1056,6 +1266,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
                               key={`${group.slug}-${m.id}`}
                               match={m}
                               hasReminder={reminderIds.has(m.id)}
+                              favoriteTeam={favoriteTeam}
                               isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
                               onToggleReminder={onToggleReminder}
                               onSelectMatch={onSelectMatch}
@@ -1071,6 +1282,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
           </div>
         )}
       </div>
+
+      {onSelectFavoriteTeam && (
+        <FavoriteTeamPickerModal
+          open={favoritePickerOpen}
+          favoriteTeam={favoriteTeam}
+          teams={availableFavoriteTeams}
+          onSelectTeam={onSelectFavoriteTeam}
+          onClose={() => setFavoritePickerOpen(false)}
+        />
+      )}
     </section>
   );
 };
@@ -1081,12 +1302,23 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
 const LiveEditorialCard: React.FC<{
   match: KtffMatchItem;
   hasReminder: boolean;
+  favoriteTeam?: string | null;
   isStartingSoon?: boolean;
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onSelectMatch: (match: KtffMatchItem) => void;
-}> = ({ match, hasReminder, isStartingSoon = false, onToggleReminder, onSelectMatch }) => {
+}> = ({
+  match,
+  hasReminder,
+  favoriteTeam = null,
+  isStartingSoon = false,
+  onToggleReminder,
+  onSelectMatch,
+}) => {
   const { t } = useLanguage();
   const isHalfTime = Boolean(match.isHalfTime);
+  const isHomeFavorite = isFavoriteTeamMatchName(match.homeTeam, favoriteTeam);
+  const isAwayFavorite = isFavoriteTeamMatchName(match.awayTeam, favoriteTeam);
+  const isFavoriteMatch = isHomeFavorite || isAwayFavorite;
   const allEvents = (match.events || []).filter((e) => e.type !== 'status');
   const goals = allEvents.filter((e) => e.type === 'goal');
   const reds = allEvents.filter(
@@ -1107,7 +1339,9 @@ const LiveEditorialCard: React.FC<{
       className={`rounded-2xl border p-4 transition-all cursor-pointer ${
         isHalfTime
           ? 'border-amber-500/45 bg-amber-50/75 dark:bg-[#19150E] dark:shadow-[0_0_26px_-10px_rgba(245,158,11,0.4)] hover:border-amber-500'
-          : 'border-red-500/45 bg-white dark:bg-[#171217] dark:shadow-[0_0_28px_-10px_rgba(220,38,38,0.45)] hover:border-red-500'
+          : isFavoriteMatch
+            ? 'border-amber-500/65 bg-white dark:bg-[#171217] dark:shadow-[0_0_28px_-10px_rgba(245,158,11,0.45)] hover:border-amber-500'
+            : 'border-red-500/45 bg-white dark:bg-[#171217] dark:shadow-[0_0_28px_-10px_rgba(220,38,38,0.45)] hover:border-red-500'
       }`}
     >
       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1235,14 +1469,25 @@ const LiveEditorialCard: React.FC<{
 const EditorialTicketCard: React.FC<{
   match: KtffMatchItem;
   hasReminder: boolean;
+  favoriteTeam?: string | null;
   isStartingSoon?: boolean;
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onSelectMatch: (match: KtffMatchItem) => void;
-}> = ({ match, hasReminder, isStartingSoon = false, onToggleReminder, onSelectMatch }) => {
+}> = ({
+  match,
+  hasReminder,
+  favoriteTeam = null,
+  isStartingSoon = false,
+  onToggleReminder,
+  onSelectMatch,
+}) => {
   const { t } = useLanguage();
   const shortDate =
     match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
   const isFinished = match.isPlayed && !match.isLive && !match.isHalfTime;
+  const isHomeFavorite = isFavoriteTeamMatchName(match.homeTeam, favoriteTeam);
+  const isAwayFavorite = isFavoriteTeamMatchName(match.awayTeam, favoriteTeam);
+  const isFavoriteMatch = isHomeFavorite || isAwayFavorite;
   const allEvents = (match.events || []).filter((e) => e.type !== 'status');
   const goals = allEvents.filter((e) => e.type === 'goal');
   const reds = allEvents.filter(
@@ -1261,12 +1506,19 @@ const EditorialTicketCard: React.FC<{
           onSelectMatch(match);
         }
       }}
-      className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] hover:border-red-500/45 dark:hover:border-red-500/45 p-3.5 sm:p-4 transition-all cursor-pointer group flex flex-col justify-between gap-2.5 shadow-xs dark:shadow-[0_10px_24px_-16px_rgba(0,0,0,0.85)]"
+      className={`rounded-2xl border p-3.5 sm:p-4 transition-all cursor-pointer group flex flex-col justify-between gap-2.5 shadow-xs dark:shadow-[0_10px_24px_-16px_rgba(0,0,0,0.85)] ${
+        isFavoriteMatch
+          ? 'border-amber-500/65 bg-amber-50/40 dark:bg-[#191712] hover:border-amber-500'
+          : 'border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] hover:border-red-500/45 dark:hover:border-red-500/45'
+      }`}
     >
       {/* Top quiet meta + delicate top-right Hatırlat pill */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums">
-          {isFinished ? `${t('fullTimeShort')} · ${shortDate}` : shortDate || '—'}
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums">
+          {isFavoriteMatch && (
+            <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+          )}
+          <span>{isFinished ? `${t('fullTimeShort')} · ${shortDate}` : shortDate || '—'}</span>
         </span>
 
         {!match.isPlayed && !isReminderDisabledLeague(match.leagueSlug, match.leagueName) ? (

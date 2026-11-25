@@ -260,6 +260,17 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
         </button>
       </div>
 
+      {album.status === 'draft' && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs sm:text-sm font-semibold text-amber-800 dark:text-amber-300">
+          <span>
+            TASLAK ÖNİZLEME — Bu albüm şu an taslak modunda, normal ziyaretçilere görünmez.
+          </span>
+          <span className="text-[11px] font-medium opacity-80">
+            Yayına almak için Yönetim Paneli &rarr; Yayınla butonunu kullanın.
+          </span>
+        </div>
+      )}
+
       {/* Album header */}
       <div className="mt-5 pb-6 border-b border-zinc-200 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div className="max-w-2xl min-w-0">

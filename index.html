@@ -10,22 +10,76 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CegaAjans" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/jpeg" sizes="512x512" href="/assets/aistudio/web_cega_logo_0a85af8a.jpg" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192x192.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512x512.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <title>CEGA AJANS</title>
+    <link rel="icon" type="image/jpeg" sizes="512x512" href="/assets/aistudio/web-cega-logo-v3.jpg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/aistudio/app-icon-192-v3.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/aistudio/app-icon-512-v3.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/aistudio/apple-touch-icon-v3.png" />
+    <title>CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları</title>
+    <meta
+      name="description"
+      content="KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri."
+    />
+    <link rel="canonical" href="https://cegaajansphoto.com/" />
     <meta name="author" content="Cemil Garip, Tandoğan Garip" />
     <meta name="copyright" content="© Cemil Garip & Tandoğan Garip" />
     <meta name="robots" content="noai, noimageai" />
-    <meta property="og:title" content="CEGA AJANS" />
+    <meta property="og:site_name" content="CEGA AJANS" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:url" content="https://cegaajansphoto.com/" />
+    <meta property="og:title" content="CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları" />
+    <meta
+      property="og:description"
+      content="KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri."
+    />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://cegaajansphoto.com/assets/aistudio/web-cega-logo-v3.jpg" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="CegaAjans Photography" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları" />
+    <meta
+      name="twitter:description"
+      content="KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri."
+    />
+    <meta name="twitter:image" content="https://cegaajansphoto.com/assets/aistudio/web-cega-logo-v3.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "NewsMediaOrganization",
+            "name": "CegaAjans Photography",
+            "alternateName": "CEGA AJANS",
+            "url": "https://cegaajansphoto.com/",
+            "logo": "https://cegaajansphoto.com/assets/aistudio/web-cega-logo-v3.jpg",
+            "telephone": "+905338407788",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "Atatürk Bulvarı No.55 Balıkesir",
+              "addressLocality": "Lefkoşa",
+              "addressCountry": "CY"
+            },
+            "sameAs": [
+              "https://www.instagram.com/cegaajans/",
+              "https://www.facebook.com/cegaajans/?locale=tr_TR"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "name": "CEGA AJANS",
+            "url": "https://cegaajansphoto.com/",
+            "inLanguage": "tr-TR",
+            "description": "KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri."
+          }
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://vgnwzczkskytuozuducz.supabase.co" crossorigin />
     <link
       rel="preload"
       as="image"
-      href="/assets/cegaajans-logo.webp"
+      href="/assets/cegaajans-logo-2026.webp"
       fetchpriority="high"
     />
     <link
@@ -64,8 +118,33 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ('serviceWorker' in navigator) {
+        var hadController = Boolean(navigator.serviceWorker.controller);
+        var reloadingForSw = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (!hadController || reloadingForSw) return;
+          reloadingForSw = true;
+          window.location.reload();
+        });
+
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/service-worker.js').catch(function () {});
+          navigator.serviceWorker
+            .register('/service-worker.js', { updateViaCache: 'none' })
+            .then(function (reg) {
+              if (reg && typeof reg.update === 'function') {
+                reg.update().catch(function () {});
+              }
+              document.addEventListener('visibilitychange', function () {
+                if (document.visibilityState === 'visible' && reg && typeof reg.update === 'function') {
+                  reg.update().catch(function () {});
+                }
+              });
+              window.addEventListener('focus', function () {
+                if (reg && typeof reg.update === 'function') {
+                  reg.update().catch(function () {});
+                }
+              });
+            })
+            .catch(function () {});
         });
       }
     </script>

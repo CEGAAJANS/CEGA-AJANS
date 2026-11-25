@@ -455,17 +455,127 @@ export async function unsubscribeFromAllMatchesPush(matchIds: string[]): Promise
   }
 }
 
+export async function subscribeToFavoriteTeamPush(
+  matchIds: string[],
+  teamName: string
+): Promise<{
+  ok: boolean;
+  permissionGranted: boolean;
+  permission: NotificationPermission | 'unsupported';
+  oneSignalTagged: boolean;
+}> {
+  if (typeof window === 'undefined') {
+    return {
+      ok: false,
+      permissionGranted: false,
+      permission: 'unsupported',
+      oneSignalTagged: false,
+    };
+  }
+
+  const permResult = await requestNotificationPermissionNow();
+  let oneSignalTagged = false;
+
+  try {
+    const ready = await initOneSignal();
+    const sdk = getActiveOneSignalSdk();
+
+    if (ready && sdk?.User && permResult.granted) {
+      if (sdk.User.PushSubscription && !sdk.User.PushSubscription.optedIn) {
+        await withTimeout(
+          Promise.resolve(sdk.User.PushSubscription.optIn?.()),
+          3000,
+          undefined
+        );
+      }
+
+      const uniqueIds = Array.from(new Set(matchIds.filter(Boolean))).slice(0, 60);
+      const tagMap: Record<string, string> = {
+        favorite_team: teamName,
+      };
+      for (const id of uniqueIds) {
+        tagMap[`match_${id}`] = 'true';
+      }
+
+      if (sdk.User.addTags) {
+        await withTimeout(Promise.resolve(sdk.User.addTags(tagMap)), 3500, undefined);
+        oneSignalTagged = true;
+      } else if (sdk.User.addTag) {
+        const addTagFn = sdk.User.addTag;
+        await withTimeout(
+          Promise.allSettled(
+            Object.entries(tagMap).map(([k, v]) => Promise.resolve(addTagFn(k, v)))
+          ),
+          3500,
+          undefined
+        );
+        oneSignalTagged = true;
+      }
+    }
+  } catch (err) {
+    console.warn('[OneSignal] Favori takım etiketleri eklenemedi:', err);
+  }
+
+  return {
+    ok: permResult.granted || oneSignalTagged,
+    permissionGranted: permResult.granted,
+    permission: permResult.permission,
+    oneSignalTagged,
+  };
+}
+
+export async function unsubscribeFromFavoriteTeamPush(
+  removedMatchIds: string[],
+  clearFavoriteTag = true
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+
+  try {
+    const ready = await initOneSignal();
+    const sdk = getActiveOneSignalSdk();
+    if (!ready || !sdk?.User) return;
+
+    const uniqueIds = Array.from(new Set(removedMatchIds.filter(Boolean)));
+    const keys = [
+      ...(clearFavoriteTag ? ['favorite_team'] : []),
+      ...uniqueIds.map((id) => `match_${id}`),
+    ];
+    if (keys.length === 0) return;
+
+    if (sdk.User.removeTags) {
+      await withTimeout(Promise.resolve(sdk.User.removeTags(keys)), 3500, undefined);
+    } else if (sdk.User.removeTag) {
+      const removeTagFn = sdk.User.removeTag;
+      await withTimeout(
+        Promise.allSettled(keys.map((k) => Promise.resolve(removeTagFn(k)))),
+        3500,
+        undefined
+      );
+    } else if (sdk.User.addTag) {
+      const addTagFn = sdk.User.addTag;
+      await withTimeout(
+        Promise.allSettled(keys.map((k) => Promise.resolve(addTagFn(k, '')))),
+        3500,
+        undefined
+      );
+    }
+  } catch (err) {
+    console.warn('[OneSignal] Favori takım etiketleri kaldırılamadı:', err);
+  }
+}
+
 /**
  * Quietly ensures existing granted subscribers stay opted-in to the unified
  * service worker and have their match tags synced on OneSignal after app updates.
  */
 export async function syncOneSignalTagsIfSubscribed(
   allMatchesEnabled: boolean,
-  matchIds: string[]
+  matchIds: string[],
+  favoriteTeam?: string | null
 ): Promise<void> {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
   if (Notification.permission !== 'granted') return;
-  if (!allMatchesEnabled && matchIds.length === 0) return;
+  if (!allMatchesEnabled && matchIds.length === 0 && !favoriteTeam) return;
 
   try {
     const ready = await initOneSignal();
@@ -480,6 +590,9 @@ export async function syncOneSignalTagsIfSubscribed(
     const tagMap: Record<string, string> = {};
     if (allMatchesEnabled) {
       tagMap.all_matches = 'true';
+    }
+    if (favoriteTeam) {
+      tagMap.favorite_team = favoriteTeam;
     }
     for (const id of uniqueIds) {
       tagMap[`match_${id}`] = 'true';
@@ -502,5 +615,6 @@ export async function syncOneSignalTagsIfSubscribed(
     // Non-blocking background sync
   }
 }
+
 
 

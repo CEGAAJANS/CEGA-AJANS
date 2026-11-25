@@ -9,6 +9,7 @@ interface NewsPageProps {
   albums: Album[];
   loading?: boolean;
   selectedSlug: string | null;
+  previewArticle?: NewsArticle | null;
   onSelectArticle: (article: NewsArticle | null) => void;
   onShareArticle: (article: NewsArticle) => void;
   onOpenAlbum: (album: Album) => void;
@@ -32,6 +33,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
   albums,
   loading = false,
   selectedSlug,
+  previewArticle = null,
   onSelectArticle,
   onShareArticle,
   onOpenAlbum,
@@ -49,10 +51,15 @@ export const NewsPage: React.FC<NewsPageProps> = ({
     return Array.from(set);
   }, [news]);
 
-  const activeArticle = useMemo(
-    () => (selectedSlug ? news.find((n) => n.slug === selectedSlug) || null : null),
-    [news, selectedSlug]
-  );
+  const activeArticle = useMemo(() => {
+    if (!selectedSlug) return null;
+    const pubMatch = news.find((n) => n.slug === selectedSlug);
+    if (pubMatch) return pubMatch;
+    if (previewArticle && previewArticle.slug === selectedSlug) {
+      return previewArticle;
+    }
+    return null;
+  }, [news, selectedSlug, previewArticle]);
 
   const filteredNews = useMemo(() => {
     return news.filter((item) => {
@@ -85,15 +92,28 @@ export const NewsPage: React.FC<NewsPageProps> = ({
             <span>{t('allNews')}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onShareArticle(activeArticle)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>{t('share')}</span>
-          </button>
+          {activeArticle.status !== 'draft' && (
+            <button
+              type="button"
+              onClick={() => onShareArticle(activeArticle)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('share')}</span>
+            </button>
+          )}
         </div>
+
+        {activeArticle.status === 'draft' && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs sm:text-sm font-semibold text-amber-800 dark:text-amber-300">
+            <span>
+              TASLAK ÖNİZLEME — Bu haber şu an taslak modunda, ziyaretçilere görünmez.
+            </span>
+            <span className="text-[11px] font-medium opacity-80">
+              Yayına almak için Yönetim Paneli &rarr; Yayınla butonunu kullanın.
+            </span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-300">
           <span className="text-accent font-semibold">{activeArticle.category}</span>

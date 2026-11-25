@@ -9,6 +9,7 @@ import {
   ChevronRight,
   RefreshCw,
   Search,
+  Star,
   Trophy,
   X,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   computeStandingsFromMatches,
   getMatchSortTimestamp,
 } from '../data/supabaseMatches';
+import { isFavoriteTeamMatchName } from '../utils/favoriteTeam';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { useLanguage } from '../lib/i18n';
@@ -35,6 +37,7 @@ interface KtffCenterPageProps {
   supabaseLeagues?: KtffLeagueOption[];
   supabaseStandings?: Record<string, KtffStandingRow[]>;
   supabaseTopScorers?: Record<string, KtffTopScorerRow[]>;
+  favoriteTeam?: string | null;
   loading?: boolean;
   error?: string;
   onRefreshLive: () => void;
@@ -51,6 +54,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   supabaseLeagues = [],
   supabaseStandings = {},
   supabaseTopScorers = {},
+  favoriteTeam = null,
   loading = false,
   error = '',
   onRefreshLive,
@@ -414,10 +418,16 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px] sm:text-[13px]">
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const isFavRow = isFavoriteTeamMatchName(row.team, favoriteTeam);
+            return (
             <tr
               key={row.team}
-              className="hover:bg-zinc-50/80 dark:hover:bg-white/[0.025] transition-colors"
+              className={`transition-colors ${
+                isFavRow
+                  ? 'bg-amber-500/12 dark:bg-amber-400/12 hover:bg-amber-500/18'
+                  : 'hover:bg-zinc-50/80 dark:hover:bg-white/[0.025]'
+              }`}
             >
               <td className="py-2 sm:py-2.5 pl-2 pr-0.5 sm:px-4 font-mono font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
                 <span
@@ -443,9 +453,16 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                     imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
                     shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                   />
-                  <span className="font-medium text-zinc-950 dark:text-white truncate sm:max-w-[200px]">
+                  <span
+                    className={`truncate sm:max-w-[200px] ${
+                      isFavRow
+                        ? 'font-bold text-amber-800 dark:text-amber-300'
+                        : 'font-medium text-zinc-950 dark:text-white'
+                    }`}
+                  >
                     {row.team}
                   </span>
+                  {isFavRow && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
                 </div>
               </td>
               <td className="py-2 sm:py-2.5 px-0.5 sm:px-2 text-center font-mono text-zinc-700 dark:text-zinc-200 tabular-nums">
@@ -477,7 +494,8 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 {row.points}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

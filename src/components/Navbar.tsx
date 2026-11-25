@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ContactSettings } from '../types';
+import type { FavoriteTeamOption } from '../utils/favoriteTeam';
 import {
   applyAndSaveAccentColor,
   applyAndSaveThemeMode,
@@ -24,7 +25,7 @@ import {
 import { useLanguage } from '../lib/i18n';
 import { ThemeSettingsModal } from './ThemeSettingsModal';
 
-export type ActiveSection = 'storefront' | 'albums' | 'ktff' | 'news' | 'studio';
+export type ActiveSection = 'storefront' | 'albums' | 'ktff' | 'news' | 'kunye' | 'studio';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -46,6 +47,9 @@ interface NavbarProps {
   allMatchNotificationsEnabled?: boolean;
   activeReminderCount?: number;
   totalTrackableMatchesCount?: number;
+  favoriteTeam?: string | null;
+  availableFavoriteTeams?: FavoriteTeamOption[];
+  onSelectFavoriteTeam?: (teamName: string | null) => void;
   onToggleAllMatchNotifications?: () => void;
 }
 
@@ -75,6 +79,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   allMatchNotificationsEnabled = false,
   activeReminderCount = 0,
   totalTrackableMatchesCount = 0,
+  favoriteTeam = null,
+  availableFavoriteTeams = [],
+  onSelectFavoriteTeam,
   onToggleAllMatchNotifications,
 }) => {
   const { lang, t } = useLanguage();
@@ -197,14 +204,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <img
-            src="/assets/cegaajans-logo.webp"
+            src="/assets/cegaajans-logo-2026.webp"
             alt="CegaAjans Photography"
             width={512}
             height={172}
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="h-9 sm:h-12 md:h-14 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] dark:drop-shadow-none"
+            className="h-9 sm:h-12 md:h-14 w-auto object-contain"
           />
         </a>
 
@@ -394,6 +401,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         allMatchNotificationsEnabled={allMatchNotificationsEnabled}
         activeReminderCount={activeReminderCount}
         totalTrackableMatchesCount={totalTrackableMatchesCount}
+        favoriteTeam={favoriteTeam}
+        availableFavoriteTeams={availableFavoriteTeams}
+        onSelectFavoriteTeam={onSelectFavoriteTeam}
         onSelectColor={handleSelectAccentColor}
         onChangeThemeMode={handleChangeThemeMode}
         onToggleAllMatchNotifications={onToggleAllMatchNotifications}
@@ -412,7 +422,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
-                  src="/icon-192x192.png"
+                  src="/assets/aistudio/app-icon-192-v3.png"
                   alt="CegaAjans"
                   className="w-10 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 shrink-0"
                 />
@@ -560,7 +570,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="md:hidden border-b border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-50/95 dark:bg-[#14161D]/95 px-3.5 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <img
-              src="/icon-192x192.png"
+              src="/assets/aistudio/app-icon-192-v3.png"
               alt="CegaAjans"
               className="w-6 h-6 rounded-md object-cover border border-zinc-300 dark:border-zinc-700 shrink-0"
             />

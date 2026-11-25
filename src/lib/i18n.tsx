@@ -118,6 +118,24 @@ const translations = {
     matchesAndResultsSection: 'Maçlar & Sonuçlar',
     noMatchesSubtext: 'Veritabanına yeni karşılaşma eklendiğinde burada anlık olarak görünecektir.',
 
+    // Favorite Team
+    favoriteTeam: 'Favori Takımım',
+    favoriteTeamShort: 'Favorim',
+    selectFavoriteTeam: 'Favori Takım Seç',
+    changeFavoriteTeam: 'Takımı Değiştir',
+    clearFavoriteTeam: 'Favoriyi Kaldır',
+    onlyFavoriteTeamMatches: 'Sadece Favorim',
+    favoriteTeamPickerTitle: 'Favori Takımını Seç',
+    favoriteTeamPickerDesc: 'Üyelik veya giriş gerekmez; seçim bu cihazda saklanır, takımının yaklaşan tüm maçları otomatik takip edilir ve skor tablosunda öne çıkarılır.',
+    favoriteTeamSearchPlaceholder: 'Takım adı yazarak ara...',
+    favoriteTeamNoResults: 'Aramanızla eşleşen takım bulunamadı.',
+    favoriteTeamActiveHint: 'Maçları otomatik hatırlatılır & tabloda vurgulanır',
+    favoriteTeamNextMatch: 'Sıradaki Maç',
+    favoriteTeamLastMatch: 'Son Maç',
+    toastFavoriteTeamSelected: 'favori takım seçildi — maçları otomatik hatırlatılacak ✓',
+    toastFavoriteTeamVisualOnly: 'favori takım seçildi (bildirim izni kapalı olduğu için görsel takip aktif).',
+    toastFavoriteTeamCleared: 'Favori takım seçimi kaldırıldı.',
+
     // Match Status & Match Detail Modal
     fullTime: 'Maç Sonucu',
     fullTimeShort: 'MS',
@@ -359,6 +377,24 @@ const translations = {
     liveMatchesSection: 'Live Matches',
     matchesAndResultsSection: 'Fixtures & Results',
     noMatchesSubtext: 'New fixtures will appear here in real time once added.',
+
+    // Favorite Team
+    favoriteTeam: 'Favorite Team',
+    favoriteTeamShort: 'Favorite',
+    selectFavoriteTeam: 'Choose Favorite Team',
+    changeFavoriteTeam: 'Change Team',
+    clearFavoriteTeam: 'Clear Favorite',
+    onlyFavoriteTeamMatches: 'My Team Only',
+    favoriteTeamPickerTitle: 'Select Your Favorite Team',
+    favoriteTeamPickerDesc: 'No account needed; saved on this device to auto-follow upcoming matches and highlight your club in standings.',
+    favoriteTeamSearchPlaceholder: 'Search team name...',
+    favoriteTeamNoResults: 'No matching teams found.',
+    favoriteTeamActiveHint: 'Upcoming matches auto-reminded & highlighted',
+    favoriteTeamNextMatch: 'Next Match',
+    favoriteTeamLastMatch: 'Latest Match',
+    toastFavoriteTeamSelected: 'set as favorite — matches auto-followed ✓',
+    toastFavoriteTeamVisualOnly: 'set as favorite (visual highlight active; notification permission is off).',
+    toastFavoriteTeamCleared: 'Favorite team cleared.',
 
     // Match Status & Match Detail Modal
     fullTime: 'Full Time',

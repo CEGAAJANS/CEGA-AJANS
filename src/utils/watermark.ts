@@ -1,7 +1,7 @@
 import type { WatermarkConfig } from '../types';
 import { computeResponsiveTargetWidths, pickBestSourceForWidth } from './responsiveImage';
 
-export const OFFICIAL_LOGO_URL = '/assets/aistudio/watermark_logo_opt.webp';
+export const OFFICIAL_LOGO_URL = '/assets/aistudio/watermark_logo_2026.webp';
 
 export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   text: 'CEGAAJANS',

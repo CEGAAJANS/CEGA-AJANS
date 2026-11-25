@@ -8,6 +8,7 @@ import {
   Moon,
   RotateCcw,
   Settings,
+  Star,
   Sun,
   Volume2,
   VolumeX,
@@ -28,7 +29,13 @@ import {
   type MatchSoundPackId,
 } from '../utils/matchReminders';
 import { useLanguage } from '../lib/i18n';
+import {
+  isFavoriteTeamMatchName,
+  type FavoriteTeamOption,
+} from '../utils/favoriteTeam';
+import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
 import { SoccerBallIcon } from './SoccerBallIcon';
+import { TeamLogo } from './TeamLogo';
 
 interface ThemeSettingsModalProps {
   open: boolean;
@@ -37,6 +44,9 @@ interface ThemeSettingsModalProps {
   allMatchNotificationsEnabled?: boolean;
   activeReminderCount?: number;
   totalTrackableMatchesCount?: number;
+  favoriteTeam?: string | null;
+  availableFavoriteTeams?: FavoriteTeamOption[];
+  onSelectFavoriteTeam?: (teamName: string | null) => void;
   onSelectColor: (hex: string) => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onToggleAllMatchNotifications?: () => void;
@@ -50,6 +60,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   allMatchNotificationsEnabled = false,
   activeReminderCount = 0,
   totalTrackableMatchesCount = 0,
+  favoriteTeam = null,
+  availableFavoriteTeams = [],
+  onSelectFavoriteTeam,
   onSelectColor,
   onChangeThemeMode,
   onToggleAllMatchNotifications,
@@ -57,6 +70,11 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
 }) => {
   const { lang, setLang, t } = useLanguage();
   const [soundPack, setSoundPack] = useState<MatchSoundPackId>(() => loadMatchSoundPack());
+  const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
+
+  const selectedFavoriteOption = favoriteTeam
+    ? availableFavoriteTeams.find((item) => isFavoriteTeamMatchName(item.name, favoriteTeam))
+    : undefined;
 
   const handleSelectSoundPack = (nextPack: MatchSoundPackId) => {
     setSoundPack(nextPack);
@@ -274,6 +292,67 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             </div>
           </div>
 
+          {/* 2b. Favorite Team (Login-Free) */}
+          {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/75 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100 truncate">
+                    {t('favoriteTeam')}
+                  </span>
+                </div>
+                {favoriteTeam && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectFavoriteTeam(null)}
+                    className="text-[11px] font-semibold text-red-500 hover:underline cursor-pointer shrink-0"
+                  >
+                    {t('clearFavoriteTeam')}
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFavoritePickerOpen(true)}
+                className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  favoriteTeam
+                    ? 'border-amber-500/60 bg-amber-500/10 dark:bg-amber-500/15'
+                    : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] hover:border-amber-500/50'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {favoriteTeam ? (
+                    <TeamLogo
+                      src={selectedFavoriteOption?.logoUrl}
+                      alt={favoriteTeam}
+                      imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                      shieldClassName="w-5 h-5 text-amber-500 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-7 h-7 rounded-full bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-500 shrink-0">
+                      <Star className="w-3.5 h-3.5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                      {favoriteTeam || t('selectFavoriteTeam')}
+                    </p>
+                    <p className="text-[10.5px] text-zinc-500 dark:text-zinc-300 truncate">
+                      {favoriteTeam
+                        ? t('favoriteTeamActiveHint')
+                        : t('favoriteTeamPickerDesc')}
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14161D] border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-800 dark:text-zinc-100 shrink-0">
+                  {favoriteTeam ? t('changeFavoriteTeam') : t('selectFavoriteTeam')}
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* 3. All Match Notifications Toggle */}
           {onToggleAllMatchNotifications && (
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/75 space-y-2.5">
@@ -448,6 +527,16 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
           </button>
         </div>
       </div>
+
+      {onSelectFavoriteTeam && (
+        <FavoriteTeamPickerModal
+          open={favoritePickerOpen}
+          favoriteTeam={favoriteTeam}
+          teams={availableFavoriteTeams}
+          onSelectTeam={onSelectFavoriteTeam}
+          onClose={() => setFavoritePickerOpen(false)}
+        />
+      )}
     </div>
   );
 

@@ -1,22 +1,22 @@
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE_NAME = 'cegaajans-pwa-v28';
+const CACHE_NAME = 'cegaajans-pwa-v33';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
 const CORE_ASSETS = [
   '/manifest.json',
   '/alaykoy-logo.jpg',
-  '/assets/cegaajans-logo.webp',
-  '/assets/cegaajans-news-signature.webp',
+  '/assets/cegaajans-logo-2026.webp',
+  '/assets/cegaajans-news-signature-2026.webp',
   '/assets/aistudio/China_Bazaar_Reklam_opt.webp',
   '/assets/aistudio/EMEL_REKLAM_INCE_OPT.webp',
-  '/assets/aistudio/watermark_logo_opt.webp',
-  '/assets/aistudio/web_cega_logo_0a85af8a.jpg',
-  '/icon-192x192.png',
-  '/icon-512x512.png',
-  '/icon-maskable-512x512.png',
-  '/apple-touch-icon.png',
+  '/assets/aistudio/watermark_logo_2026.webp',
+  '/assets/aistudio/web-cega-logo-v3.jpg',
+  '/assets/aistudio/app-icon-192-v3.png',
+  '/assets/aistudio/app-icon-512-v3.png',
+  '/assets/aistudio/app-icon-maskable-512-v3.png',
+  '/assets/aistudio/apple-touch-icon-v3.png',
   '/favicon.ico',
 ];
 
@@ -133,8 +133,8 @@ async function runSwBackgroundNotificationSync() {
             if (self.registration && self.registration.showNotification) {
               await self.registration.showNotification(title, {
                 body,
-                icon: '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png',
-                badge: '/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png',
+                icon: '/assets/aistudio/app-icon-192-v3.png',
+                badge: '/assets/aistudio/app-icon-192-v3.png',
                 tag,
               });
             }
@@ -380,10 +380,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with offline index.html fallback for navigation requests
+  // Network-first (bypassing HTTP cache) with offline index.html fallback for navigation requests
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
@@ -442,21 +442,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static images & icons
+  // Network-first with offline cache fallback for local static assets so logo updates never stick
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
 

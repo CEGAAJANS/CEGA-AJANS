@@ -202,7 +202,9 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     for (const photo of [...remoteMatchedPhotos, ...photos]) {
       if (seen.has(photo.id)) continue;
       const album = albumById.get(photo.albumId);
-      if (!album || !matchesCategory(album) || album.visibility === 'pin') continue;
+      if (!album || album.status === 'draft' || !matchesCategory(album) || album.visibility === 'pin') {
+        continue;
+      }
 
       const rawCode = (photo.code || photo.photoNumber || '').replace(/^#+/, '');
       const codeLower = rawCode.toLowerCase();
