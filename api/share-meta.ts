@@ -87,6 +87,23 @@ function sanitizeAbsoluteImageUrl(raw: string | null | undefined): string {
   }
 }
 
+function formatAlbumDateTr(rawDate: string | null | undefined): string {
+  if (!rawDate) return '';
+  const trimmed = rawDate.trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const dt = new Date(trimmed.length === 10 ? `${trimmed}T12:00:00Z` : trimmed);
+    if (!Number.isNaN(dt.getTime())) {
+      return new Intl.DateTimeFormat('tr-TR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(dt);
+    }
+  }
+  return trimmed;
+}
+
 function matchBySlug<T extends { id: string; title: string }>(rows: T[], slug: string): T | null {
   const cleanSlug = slug.trim().toLowerCase();
   if (!cleanSlug) return null;
@@ -107,7 +124,7 @@ function matchBySlug<T extends { id: string; title: string }>(rows: T[], slug: s
 }
 
 async function fetchPublishedNewsBySlug(slug: string): Promise<NewsRow | null> {
-  const url = `${SUPABASE_URL}/rest/v1/news?select=id,title,category,summary,content,cover_url,status&status=neq.draft&order=published_at.desc&limit=500`;
+  const url = `${SUPABASE_URL}/rest/v1/news?select=id,title,category,summary,cover_url,status&status=neq.draft&order=published_at.desc&limit=1000`;
   const res = await fetch(url, {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -117,11 +134,35 @@ async function fetchPublishedNewsBySlug(slug: string): Promise<NewsRow | null> {
   if (!res.ok) return null;
   const rows = (await res.json()) as NewsRow[];
   const published = Array.isArray(rows) ? rows.filter((r) => r.status !== 'draft') : [];
-  return matchBySlug(published, slug);
+  const matched = matchBySlug(published, slug);
+  if (!matched) return null;
+
+  if (!matched.summary?.trim()) {
+    try {
+      const detailRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/news?select=content&id=eq.${encodeURIComponent(matched.id)}&limit=1`,
+        {
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          },
+        }
+      );
+      if (detailRes.ok) {
+        const details = (await detailRes.json()) as Array<{ content?: string | null }>;
+        if (Array.isArray(details) && details[0]?.content) {
+          matched.content = details[0].content;
+        }
+      }
+    } catch {
+      // Ignore optional content excerpt fallback error
+    }
+  }
+  return matched;
 }
 
 async function fetchPublishedAlbumBySlug(slug: string): Promise<AlbumRow | null> {
-  const url = `${SUPABASE_URL}/rest/v1/albums?select=id,title,league,match_date,home_team,away_team,home_score,away_score,cover_url,status&status=neq.draft&order=created_at.desc&limit=500`;
+  const url = `${SUPABASE_URL}/rest/v1/albums?select=id,title,league,match_date,home_team,away_team,home_score,away_score,cover_url,status&status=neq.draft&order=created_at.desc&limit=1000`;
   const res = await fetch(url, {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -274,10 +315,10 @@ export default async function handler(req: Request): Promise<Response> {
     if (haberSlug) {
       const article = await fetchPublishedNewsBySlug(haberSlug);
       if (article) {
-        const summary = (article.summary || article.content || DEFAULT_DESC)
+        const summary = (article.summary || article.content || `${article.title} — CEGA AJANS`)
           .replace(/\s+/g, ' ')
           .trim()
-          .slice(0, 180);
+          .slice(0, 190);
         meta = {
           docTitle: `${article.title} — CEGA AJANS`,
           ogTitle: article.title,
@@ -303,7 +344,8 @@ export default async function handler(req: Request): Promise<Response> {
           parts.push(`${album.home_team} ${album.home_score}-${album.away_score} ${album.away_team}`);
         }
         parts.push(album.league || 'KTFF');
-        if (album.match_date) parts.push(album.match_date);
+        const formattedDate = formatAlbumDateTr(album.match_date);
+        if (formattedDate) parts.push(formattedDate);
         meta = {
           docTitle: `${album.title} — CEGA AJANS`,
           ogTitle: album.title,
