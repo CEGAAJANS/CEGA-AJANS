@@ -13,7 +13,9 @@
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    background-color: #f4f4f5;
+    background-color: #eef2f6;
+    background-image: radial-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px);
+    background-size: 22px 22px;
     color: #09090b;
     scroll-behavior: smooth;
     overflow-anchor: none;
@@ -35,6 +37,7 @@
   html.dark,
   html.dark body {
     background-color: #050505;
+    background-image: none;
     color: #f4f4f5;
   }
 

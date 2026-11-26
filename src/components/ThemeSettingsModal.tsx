@@ -4,10 +4,12 @@ import {
   Bell,
   BellRing,
   Check,
+  Download,
   Globe,
   Moon,
   RotateCcw,
   Settings,
+  Smartphone,
   Star,
   Sun,
   Volume2,
@@ -50,6 +52,8 @@ interface ThemeSettingsModalProps {
   onSelectColor: (hex: string) => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onToggleAllMatchNotifications?: () => void;
+  showInstallSection?: boolean;
+  onInstallApp?: () => void;
   onClose: () => void;
 }
 
@@ -66,6 +70,8 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   onSelectColor,
   onChangeThemeMode,
   onToggleAllMatchNotifications,
+  showInstallSection = false,
+  onInstallApp,
   onClose,
 }) => {
   const { lang, setLang, t } = useLanguage();
@@ -142,6 +148,42 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-5 space-y-5 overflow-y-auto overscroll-contain">
+          {/* 0. Install Mobile/Web App (Top of Settings) */}
+          {showInstallSection && onInstallApp && (
+            <div className="pb-4 border-b border-zinc-200 dark:border-zinc-700/75 space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                <Smartphone className="w-3.5 h-3.5 text-accent shrink-0" />
+                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">
+                  {lang === 'en' ? 'CegaAjans App' : 'CegaAjans Uygulaması'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onInstallApp();
+                }}
+                className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-accent/45 bg-accent/10 hover:bg-accent/18 transition-colors text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-zinc-950 dark:text-white">
+                    {t('navInstallApp')}
+                  </p>
+                  <p className="text-[10.5px] text-zinc-600 dark:text-zinc-300 leading-snug">
+                    {lang === 'en'
+                      ? 'Add to your home screen for quick one-tap access'
+                      : 'Ana ekranınızdan tek dokunuşla hızlı erişim için yükleyin'}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-[11px] font-bold shrink-0">
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{lang === 'en' ? 'Install' : 'Yükle'}</span>
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* 1. Appearance & Theme (Dark / Light Toggle + Accent Color Swatches) */}
           <div className="space-y-3.5">
             <div className="flex items-center justify-between gap-2">

@@ -18,6 +18,7 @@ const HERO_BOTTOM_AD_FIT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_fit_v2
 const HERO_BOTTOM_AD_SLIM_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_slim_v3';
 const HERO_BOTTOM_AD_LINK_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_link_v4';
 const HERO_BOTTOM_AD_OPT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_opt_v5';
+const AD_RESTORE_ORIGINAL_ORDER_MIGRATION_KEY = 'cegaajans_seed_ad_restore_original_v7';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
@@ -485,6 +486,40 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
           });
           localStorage.setItem(HERO_BOTTOM_AD_OPT_MIGRATION_KEY, '1');
         }
+      }
+
+      const alreadyRestoredOriginalAds =
+        localStorage.getItem(AD_RESTORE_ORIGINAL_ORDER_MIGRATION_KEY) === '1';
+      if (!alreadyRestoredOriginalAds) {
+        const defaultHeroTopAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-top');
+        const defaultHeroBottomAdOrig = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-hero-bottom');
+
+        if (adSlots.some((slot) => slot.id === 'ad-ticker-bottom')) {
+          adSlots = adSlots.filter((slot) => slot.id !== 'ad-ticker-bottom');
+          migratedHeroAd = true;
+        }
+
+        adSlots = adSlots.map((slot) => {
+          if (
+            slot.id === 'ad-hero-top' &&
+            defaultHeroTopAd &&
+            (!slot.imageUrl || slot.imageUrl.includes('EMEL_REKLAM'))
+          ) {
+            migratedHeroAd = true;
+            return { ...slot, ...defaultHeroTopAd };
+          }
+          if (
+            slot.id === 'ad-hero-bottom' &&
+            defaultHeroBottomAdOrig &&
+            !slot.imageUrl
+          ) {
+            migratedHeroAd = true;
+            return { ...slot, ...defaultHeroBottomAdOrig };
+          }
+          return slot;
+        });
+
+        localStorage.setItem(AD_RESTORE_ORIGINAL_ORDER_MIGRATION_KEY, '1');
       }
     } catch {
       // Ignore storage access errors

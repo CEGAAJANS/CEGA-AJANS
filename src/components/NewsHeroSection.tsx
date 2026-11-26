@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -40,6 +40,8 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didSwipeRef = useRef(false);
 
   const safeIndex = slides.length > 0 ? activeIndex % slides.length : 0;
   const activeArticle = slides[safeIndex] || null;
@@ -69,7 +71,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
       <section
         id="haber-vitrini"
         aria-label="Haber vitrini yükleniyor"
-        className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]"
+        className="relative overflow-hidden border-b border-slate-200/90 dark:border-zinc-800/80 bg-white/95 dark:bg-[#050505]"
       >
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10 lg:pt-10 lg:pb-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch animate-pulse">
@@ -110,6 +112,27 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
     setActiveIndex((prev) => (prev + 1) % slides.length);
   };
 
+  const startSwipe = (x: number, y: number) => {
+    swipeStartRef.current = { x, y };
+    didSwipeRef.current = false;
+  };
+
+  const finishSwipe = (x: number, y: number) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || slides.length <= 1) return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      didSwipeRef.current = true;
+      if (dx < 0) {
+        setActiveIndex((prev) => (prev + 1) % slides.length);
+      } else {
+        setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
+      }
+    }
+  };
+
   const thumbGridCols =
     slides.length === 2
       ? 'grid-cols-2'
@@ -124,7 +147,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
   return (
     <section
       id="haber-vitrini"
-      className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]"
+      className="relative overflow-hidden border-b border-slate-200/90 dark:border-zinc-800/80 bg-white/95 dark:bg-[#050505]"
     >
       <div
         aria-hidden="true"
@@ -175,9 +198,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
                   onClick={onOpenAllNews}
                   className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white/80 dark:bg-[#191B23] text-zinc-900 dark:text-zinc-100 text-sm font-semibold hover:border-accent/70 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  <span>
-                    {t('allNews')} ({news.length})
-                  </span>
+                  <span>{t('allNews')}</span>
                 </button>
               </div>
             </div>
@@ -215,10 +236,36 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
             onBlur={() => setIsPaused(false)}
           >
             <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
-              <div className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
+              <div
+                className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden touch-pan-y select-none"
+                onTouchStart={(e) => {
+                  const pt = e.touches[0];
+                  if (pt) startSwipe(pt.clientX, pt.clientY);
+                }}
+                onTouchEnd={(e) => {
+                  const pt = e.changedTouches[0];
+                  if (pt) finishSwipe(pt.clientX, pt.clientY);
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button === 0) {
+                    startSwipe(e.clientX, e.clientY);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (e.pointerType === 'mouse') {
+                    finishSwipe(e.clientX, e.clientY);
+                  }
+                }}
+              >
                 <button
                   type="button"
-                  onClick={() => onReadArticle(activeArticle)}
+                  onClick={() => {
+                    if (didSwipeRef.current) {
+                      didSwipeRef.current = false;
+                      return;
+                    }
+                    onReadArticle(activeArticle);
+                  }}
                   aria-label={`${activeArticle.title} haberini oku`}
                   className="absolute inset-0 w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
                 >

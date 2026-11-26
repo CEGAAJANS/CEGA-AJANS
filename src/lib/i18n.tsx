@@ -39,6 +39,10 @@ const translations = {
     navBackHome: 'Ana Sayfaya Dön',
     navOpenMenu: 'Menüyü aç',
     navCloseMenu: 'Menüyü kapat',
+    quickAccessLabel: 'Hızlı Erişim Menüsü',
+    quickAlbumsSubtitle: 'Maç fotoğraf albümlerini incele',
+    quickNewsSubtitle: 'Güncel KKTC spor haberleri',
+    quickKtffSubtitle: 'Canlı skor, fikstür & tablolar',
 
     // Settings Modal
     settingsTitle: 'Ayarlar',
@@ -299,6 +303,10 @@ const translations = {
     navBackHome: 'Back to Home',
     navOpenMenu: 'Open menu',
     navCloseMenu: 'Close menu',
+    quickAccessLabel: 'Quick Navigation',
+    quickAlbumsSubtitle: 'Browse match photo galleries',
+    quickNewsSubtitle: 'Latest local sports headlines',
+    quickKtffSubtitle: 'Live scores, fixtures & tables',
 
     // Settings Modal
     settingsTitle: 'Settings',

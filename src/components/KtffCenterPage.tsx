@@ -105,24 +105,15 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     initialLeagueSlug || 'aksa-super-lig-163'
   );
   const [hubTab, setHubTab] = useState<CenterHubTab>('overview');
-  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const [selectedWeek, setSelectedWeek] = useState<number | 'all' | 'auto'>('auto');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   useEffect(() => {
     if (initialLeagueSlug) {
       setSelectedSlug(initialLeagueSlug);
-      setSelectedWeek(null);
+      setSelectedWeek('auto');
     }
   }, [initialLeagueSlug]);
-
-  const matchCountByLeague = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of supabaseMatches) {
-      if (!m.leagueSlug) continue;
-      counts.set(m.leagueSlug, (counts.get(m.leagueSlug) || 0) + 1);
-    }
-    return counts;
-  }, [supabaseMatches]);
 
   const isAllLeagues = selectedSlug === 'all';
 
@@ -268,30 +259,31 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     ).sort((a, b) => a - b);
   }, [leagueSupabaseMatches]);
 
-  // Smart default active week for Overview: earliest week with an upcoming/live match, or latest played week
+  // Default active week: latest played/live week ("son oynanan hafta"), or earliest available week if season hasn't started
   const defaultActiveWeek = useMemo<number | null>(() => {
     if (availableWeeks.length === 0) return null;
-    const upcomingWithWeek = leagueSupabaseMatches.find(
-      (m) => typeof m.week === 'number' && !m.isPlayed
+    const playedWeeks = availableWeeks.filter((wk) =>
+      leagueSupabaseMatches.some((m) => m.week === wk && (m.isPlayed || m.isLive))
     );
-    if (upcomingWithWeek?.week !== undefined && availableWeeks.includes(upcomingWithWeek.week)) {
-      return upcomingWithWeek.week;
+    if (playedWeeks.length > 0) {
+      return playedWeeks[playedWeeks.length - 1];
     }
-    return availableWeeks[availableWeeks.length - 1];
+    return availableWeeks[0];
   }, [availableWeeks, leagueSupabaseMatches]);
 
-  // In Overview tab, focus on a single active week for B4 cleanliness unless user searches
+  // Focus on selected week (or default last played week) in both overview & fixtures tabs unless user searches or selects "all"
   const activeWeekForView = useMemo<number | null>(() => {
-    if (normalizedSearch) return null;
-    if (selectedWeek !== null && availableWeeks.includes(selectedWeek)) return selectedWeek;
-    if (hubTab === 'overview' && !isAllLeagues) return defaultActiveWeek;
+    if (normalizedSearch || isAllLeagues) return null;
+    if (selectedWeek === 'all') return null;
+    if (selectedWeek !== 'auto' && availableWeeks.includes(selectedWeek)) return selectedWeek;
+    if (hubTab === 'overview' || hubTab === 'fixtures') return defaultActiveWeek;
     return null;
   }, [
     normalizedSearch,
+    isAllLeagues,
     selectedWeek,
     availableWeeks,
     hubTab,
-    isAllLeagues,
     defaultActiveWeek,
   ]);
 
@@ -362,8 +354,8 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     if (availableWeeks.length === 0) return;
     if (activeWeekIdx > 0) {
       setSelectedWeek(availableWeeks[activeWeekIdx - 1]);
-    } else if (selectedWeek === null && availableWeeks.length > 1) {
-      setSelectedWeek(availableWeeks[availableWeeks.length - 2]);
+    } else if (selectedWeek === 'all' && defaultActiveWeek !== null) {
+      setSelectedWeek(defaultActiveWeek);
     }
   };
 
@@ -592,7 +584,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             value={activeWeekForView !== null ? String(activeWeekForView) : 'all'}
             onChange={(e) => {
               const val = e.target.value;
-              setSelectedWeek(val === 'all' ? null : Number(val));
+              setSelectedWeek(val === 'all' ? 'all' : Number(val));
             }}
             className="appearance-none pl-3 pr-7 py-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#191C26] text-xs font-bold text-zinc-950 dark:text-white cursor-pointer focus:outline-none focus:border-red-500"
           >
@@ -601,7 +593,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 value="all"
                 className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
               >
-                {t('allWeeks')} ({leagueSupabaseMatches.length})
+                {t('allWeeks')}
               </option>
             )}
             {[...availableWeeks].reverse().map((wk) => (
@@ -666,27 +658,24 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               value={selectedSlug}
               onChange={(e) => {
                 setSelectedSlug(e.target.value);
-                setSelectedWeek(null);
+                setSelectedWeek('auto');
               }}
               className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs sm:text-sm font-bold text-zinc-950 dark:text-white shadow-xs cursor-pointer focus:outline-none focus:border-red-500"
             >
-              {leagues.map((lg) => {
-                const count = matchCountByLeague.get(lg.slug) || 0;
-                return (
-                  <option
-                    key={lg.slug}
-                    value={lg.slug}
-                    className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
-                  >
-                    {lg.name} {count > 0 ? `(${count})` : ''}
-                  </option>
-                );
-              })}
+              {leagues.map((lg) => (
+                <option
+                  key={lg.slug}
+                  value={lg.slug}
+                  className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
+                >
+                  {lg.name}
+                </option>
+              ))}
               <option
                 value="all"
                 className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
               >
-                {t('allLeagues')} ({supabaseMatches.length})
+                {t('allLeagues')}
               </option>
             </select>
             <ChevronDown className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
@@ -1054,9 +1043,6 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   ? `${activeWeekForView}. Hafta`
                   : t('fixturesAndResults')}
               </h2>
-              <span className="text-xs text-zinc-400 dark:text-zinc-500">
-                ({activeFixtures.length} Maç)
-              </span>
             </div>
             {!isAllLeagues && renderWeekControls(true)}
           </div>

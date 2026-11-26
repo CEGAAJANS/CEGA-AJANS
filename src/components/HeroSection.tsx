@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -95,6 +95,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didSwipeRef = useRef(false);
 
   const safeIndex = slides.length > 0 ? activeIndex % slides.length : 0;
   const activeSlide = slides[safeIndex] || null;
@@ -128,6 +130,27 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     setActiveIndex((prev) => (prev + 1) % slides.length);
   };
 
+  const startSwipe = (x: number, y: number) => {
+    swipeStartRef.current = { x, y };
+    didSwipeRef.current = false;
+  };
+
+  const finishSwipe = (x: number, y: number) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || slides.length <= 1) return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      didSwipeRef.current = true;
+      if (dx < 0) {
+        setActiveIndex((prev) => (prev + 1) % slides.length);
+      } else {
+        setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
+      }
+    }
+  };
+
   const thumbGridCols =
     slides.length === 2
       ? 'grid-cols-2'
@@ -140,19 +163,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section
       id="top"
-      className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505]"
+      className="relative overflow-hidden border-b border-slate-200/90 dark:border-zinc-800/80 bg-transparent dark:bg-[#050505]"
     >
       {/* Subtle unified ambient wash tied to the user's selected accent color */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.11] dark:opacity-[0.15]"
+        className="pointer-events-none absolute inset-0 opacity-[0.22] dark:opacity-[0.15]"
         style={{
           background:
             'radial-gradient(ellipse 68% 58% at 72% 40%, var(--color-accent), transparent 72%)',
         }}
       />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10 lg:pt-10 lg:pb-12">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-8 sm:pt-7 sm:pb-10 lg:pt-8 lg:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch">
           {/* Left editorial column */}
           <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
@@ -238,13 +261,39 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             onFocus={() => setIsPaused(true)}
             onBlur={() => setIsPaused(false)}
           >
-            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
+            <div className="flex-1 flex flex-col rounded-2xl border border-slate-200/95 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-[0_14px_38px_rgba(15,23,42,0.08)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
               {/* Primary Spotlight Frame */}
-              <div className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden">
+              <div
+                className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden touch-pan-y select-none"
+                onTouchStart={(e) => {
+                  const pt = e.touches[0];
+                  if (pt) startSwipe(pt.clientX, pt.clientY);
+                }}
+                onTouchEnd={(e) => {
+                  const pt = e.changedTouches[0];
+                  if (pt) finishSwipe(pt.clientX, pt.clientY);
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button === 0) {
+                    startSwipe(e.clientX, e.clientY);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (e.pointerType === 'mouse') {
+                    finishSwipe(e.clientX, e.clientY);
+                  }
+                }}
+              >
                 {activeSlide ? (
                   <button
                     type="button"
-                    onClick={() => onSelectAlbum(activeSlide.album)}
+                    onClick={() => {
+                      if (didSwipeRef.current) {
+                        didSwipeRef.current = false;
+                        return;
+                      }
+                      onSelectAlbum(activeSlide.album);
+                    }}
                     aria-label={`${activeSlide.album.title} albümünü aç`}
                     className="absolute inset-0 w-full h-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-accent"
                   >
@@ -370,33 +419,33 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
 
         {/* Responsive 2-column architectural stat cards (mobile + desktop) */}
-        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-zinc-200 dark:border-zinc-800/90 grid grid-cols-2 gap-2.5 sm:gap-4">
-          <div className="rounded-xl sm:rounded-2xl border border-zinc-200/90 dark:border-zinc-700/85 bg-white dark:bg-gradient-to-b dark:from-[#21242E] dark:to-[#161820] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
-            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-zinc-100 dark:bg-zinc-700/75 text-zinc-700 dark:text-zinc-200 flex items-center justify-center mb-2 sm:mb-2.5">
+        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-200/90 dark:border-zinc-800/90 grid grid-cols-2 gap-2.5 sm:gap-4">
+          <div className="rounded-xl sm:rounded-2xl border border-slate-200/95 dark:border-zinc-700/85 bg-white dark:bg-gradient-to-b dark:from-[#21242E] dark:to-[#161820] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-[0_6px_18px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-zinc-700/75 text-slate-700 dark:text-zinc-200 flex items-center justify-center mb-2 sm:mb-2.5">
               <Images className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
             </span>
-            <p className="font-mono text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white tabular-nums leading-none">
+            <p className="font-mono text-xl sm:text-2xl font-extrabold text-slate-950 dark:text-white tabular-nums leading-none">
               {albumCount}
             </p>
-            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-800 dark:text-white leading-tight">
+            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-slate-800 dark:text-white leading-tight">
               {t('publishedAlbums')}
             </p>
-            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-300 leading-tight">
+            <p className="mt-0.5 text-[10px] sm:text-xs text-slate-500 dark:text-zinc-300 leading-tight">
               {t('activeArchive')}
             </p>
           </div>
 
-          <div className="rounded-xl sm:rounded-2xl border border-accent/45 dark:border-accent/45 bg-white dark:bg-gradient-to-b dark:from-[#282315] dark:to-[#19160E] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-xs dark:shadow-[inset_0_1px_0_rgba(242,183,5,0.2)]">
-            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-accent/15 text-accent flex items-center justify-center mb-2 sm:mb-2.5">
+          <div className="rounded-xl sm:rounded-2xl border border-amber-300/80 dark:border-accent/45 bg-gradient-to-b from-amber-50/85 to-white dark:from-[#282315] dark:to-[#19160E] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-[0_6px_18px_rgba(242,183,5,0.12)] dark:shadow-[inset_0_1px_0_rgba(242,183,5,0.2)]">
+            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-500/15 dark:bg-accent/15 text-amber-700 dark:text-accent flex items-center justify-center mb-2 sm:mb-2.5">
               <Camera className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
             </span>
-            <p className="font-mono text-xl sm:text-2xl font-extrabold text-accent tabular-nums leading-none">
+            <p className="font-mono text-xl sm:text-2xl font-extrabold text-amber-700 dark:text-accent tabular-nums leading-none">
               {photoCount}
             </p>
-            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-zinc-900 dark:text-white leading-tight">
+            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-slate-900 dark:text-white leading-tight">
               {t('totalPhotos')}
             </p>
-            <p className="mt-0.5 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-300 leading-tight">
+            <p className="mt-0.5 text-[10px] sm:text-xs text-slate-500 dark:text-zinc-300 leading-tight">
               {t('highResolution')}
             </p>
           </div>

@@ -7,11 +7,11 @@ import {
   Moon,
   MoreVertical,
   Newspaper,
+  Plus,
   Settings,
   Share,
   ShoppingBag,
   Smartphone,
-  Star,
   Sun,
   Trophy,
   X,
@@ -79,6 +79,23 @@ export const FacebookLogo: React.FC<{ className?: string }> = ({ className = 'w-
   </svg>
 );
 
+const SoccerBallGlyph: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+  >
+    <circle cx="12" cy="12" r="9.5" />
+    <polygon points="12 7.5 15.8 10.3 14.3 14.8 9.7 14.8 8.2 10.3" fill="currentColor" stroke="none" />
+    <path d="M12 2.5v5M21.1 9l-5.3 1.3M17.6 19.7l-3.3-4.9M6.4 19.7l3.3-4.9M2.9 9l5.3 1.3" />
+  </svg>
+);
+
 export const Navbar: React.FC<NavbarProps> = ({
   activeView,
   onNavigateView,
@@ -92,7 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectFavoriteTeam,
   onToggleAllMatchNotifications,
 }) => {
-  const { lang, t } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
     typeof window !== 'undefined' ? window.__deferredPwaInstallPrompt ?? null : null
@@ -101,7 +118,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isIOS, setIsIOS] = useState(false);
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
-  const [mobileBarDismissed, setMobileBarDismissed] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
   const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccentColor());
@@ -177,10 +193,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     setThemeMode(applied);
   };
 
-  const handleToggleThemeMode = () => {
-    handleChangeThemeMode(isDark ? 'light' : 'dark');
-  };
-
   const handleInstallClick = async () => {
     setMobileOpen(false);
     const activePrompt = deferredPrompt || window.__deferredPwaInstallPrompt || null;
@@ -209,286 +221,274 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-zinc-800/90 bg-white/92 dark:bg-[#050505]/92 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-1.5 sm:gap-4 lg:gap-6">
-        {/* Zone 1: Official brand logo */}
-        <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            handleLink('storefront', 'top');
-          }}
-          aria-label={`CegaAjans Photography ${t('navHome')}`}
-          className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <img
-            src="/assets/cegaajans-logo-2026.webp"
-            alt="CegaAjans Photography"
-            width={512}
-            height={172}
-            loading="eager"
-            fetchPriority="high"
-            decoding="async"
-            className="h-8 sm:h-12 md:h-14 w-auto object-contain"
-          />
-        </a>
-
-        {/* Zone 2: Single-line navigation links */}
-        <nav
-          aria-label="Ana gezinme"
-          className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-zinc-700 dark:text-zinc-300"
-        >
-          <button
-            type="button"
-            onClick={() => handleLink('storefront', 'top')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
-              activeView === 'storefront'
-                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
-                : 'text-zinc-700 dark:text-zinc-300'
-            }`}
+      <header className="sticky top-0 z-40 px-2 sm:px-6 lg:px-5 pt-2 sm:pt-3 pb-1.5 pointer-events-none">
+        <div className="max-w-7xl lg:max-w-[1440px] mx-auto pointer-events-auto rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-white/92 dark:bg-[#11131B]/90 backdrop-blur-xl shadow-[0_10px_28px_-12px_rgba(15,23,42,0.14),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_36px_-14px_rgba(0,0,0,0.88)] px-2.5 sm:px-5 md:px-7 h-[54px] sm:h-[66px] md:h-[82px] lg:h-[88px] flex items-center justify-between gap-1.5 sm:gap-4 transition-colors">
+          {/* Zone 1: Official brand logo anchored strictly on the left */}
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              handleLink('storefront', 'top');
+            }}
+            aria-label={`CegaAjans Photography ${t('navHome')}`}
+            className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <Home className="w-4 h-4 text-accent" />
-            <span>{t('navHome')}</span>
-          </button>
+            <img
+              src="/assets/cegaajans-logo-2026.webp"
+              alt="CegaAjans Photography"
+              width={512}
+              height={172}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              className="h-7 sm:h-11 md:h-14 lg:h-[66px] w-auto object-contain"
+            />
+          </a>
 
-          <button
-            type="button"
-            onClick={() => handleLink('albums')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
-              activeView === 'albums'
-                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
-                : 'text-zinc-700 dark:text-zinc-300'
-            }`}
-          >
-            <Images className="w-4 h-4 text-accent" />
-            <span>{t('navAlbums')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleLink('news')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
-              activeView === 'news'
-                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
-                : 'text-zinc-700 dark:text-zinc-300'
-            }`}
-          >
-            <Newspaper className="w-4 h-4 text-accent" />
-            <span>{t('navNews')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleLink('ktff')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors hover:text-accent cursor-pointer ${
-              activeView === 'ktff'
-                ? 'text-zinc-950 dark:text-accent font-semibold underline decoration-accent decoration-2 underline-offset-4 dark:no-underline'
-                : 'text-zinc-700 dark:text-zinc-300'
-            }`}
-          >
-            <Trophy className="w-4 h-4 text-accent" />
-            <span>{t('navLeaguesStandings')}</span>
-          </button>
-        </nav>
-
-        {/* Zone 3: Single-Tap Theme Icon + Favorite Team + Settings + Install App + Cart */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleThemeMode}
-            aria-label={isDark ? t('settingsLightMode') : t('settingsDarkMode')}
-            title={isDark ? t('settingsLightMode') : t('settingsDarkMode')}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center active:scale-90 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
-              isDark
-                ? 'border-amber-400/50 bg-[#1A1C24] text-amber-300 hover:border-amber-400 hover:bg-amber-400/15 shadow-[0_0_12px_rgba(242,183,5,0.14)]'
-                : 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-accent hover:bg-zinc-200/80'
-            }`}
-          >
-            {isDark ? (
-              <Sun className="w-4 h-4 transition-transform duration-200" />
-            ) : (
-              <Moon className="w-4 h-4 transition-transform duration-200" />
-            )}
-          </button>
-
-          {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setFavoritePickerOpen(true)}
-              aria-label={
-                favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
-              }
-              title={
-                favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
-              }
-              className={`inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-2.5 md:px-2 lg:px-3 rounded-lg border text-xs font-bold active:scale-95 transition-all duration-100 touch-manipulation select-none shrink-0 cursor-pointer ${
-                favoriteTeam
-                  ? 'border-amber-500/60 bg-amber-500/12 dark:bg-amber-500/15 text-zinc-950 dark:text-white hover:border-amber-400'
-                  : 'border-amber-500/45 dark:border-amber-400/45 bg-amber-500/10 dark:bg-[#1A1C24] text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent'
-              }`}
-            >
-              {favoriteTeam ? (
-                <TeamLogo
-                  src={selectedFavoriteOption?.logoUrl}
-                  alt={favoriteTeam}
-                  imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                  shieldClassName="w-4 h-4 text-amber-500 shrink-0"
-                />
-              ) : (
-                <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
-              )}
-              <span className="hidden sm:inline md:hidden lg:inline max-w-[105px] xl:max-w-[135px] truncate">
-                {favoriteTeam || t('favoriteTeam')}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setSettingsModalOpen(true)}
-            aria-label={t('navSettings')}
-            title={t('navSettings')}
-            className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-2.5 md:px-2 lg:px-3 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none shrink-0 cursor-pointer"
-          >
-            <Settings className="w-4 h-4 text-accent shrink-0" />
-            <span className="hidden sm:inline md:hidden lg:inline">{t('navSettings')}</span>
-          </button>
-
-          {!isInstalled && (
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#1A1C24] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/50 hover:text-accent active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-accent shrink-0" />
-              <span>{t('navInstallApp')}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onOpenCart}
-            className="inline-flex items-center gap-1 sm:gap-2 h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-accent text-accent-fg text-[11px] sm:text-xs font-bold tracking-tight hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-            <span className="tabular-nums">
-              {t('navMyCart')} ({cartCount})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg border border-zinc-300 dark:border-zinc-700/90 text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-600 shrink-0 cursor-pointer"
-          >
-            {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile drawer */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#15171E] px-6 py-4 flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => handleLink('storefront', 'top')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-          >
-            <Home className="w-4 h-4 text-accent" />
-            <span>{t('navHome')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleLink('albums')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-          >
-            <Images className="w-4 h-4 text-accent" />
-            <span>{t('navAlbumsPage')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleLink('news')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-          >
-            <Newspaper className="w-4 h-4 text-accent" />
-            <span>{t('navNews')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleLink('ktff')}
-            className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-          >
-            <Trophy className="w-4 h-4 text-accent" />
-            <span>{t('navLeaguesStandingsFull')}</span>
-          </button>
-
-          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2 space-y-1">
+          {/* Zone 2 & 3: F4 Favorite Team between Logo & TR/EN + TR/EN + T1 Theme + Ana Sayfa on subpages + Settings + Cart */}
+          <div className="flex items-center gap-1 sm:gap-2 md:gap-2.5 shrink-0">
             {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  setFavoritePickerOpen(true);
-                }}
-                className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+                onClick={() => setFavoritePickerOpen(true)}
+                aria-label={
+                  favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
+                }
+                title={
+                  favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
+                }
+                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-11 sm:px-2.5 md:px-3.5 rounded-xl border text-xs md:text-sm font-bold active:scale-95 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
+                  favoriteTeam
+                    ? 'border-amber-400 bg-[#181C26] text-white hover:bg-[#202634] shadow-[0_0_14px_rgba(242,183,5,0.24)]'
+                    : 'border-slate-700/80 dark:border-white/15 bg-[#1D2230] text-white hover:border-amber-400/70 hover:bg-[#242A3B]'
+                }`}
               >
-                <span className="inline-flex items-center gap-2.5 min-w-0">
-                  {favoriteTeam ? (
+                {favoriteTeam ? (
+                  <span className="w-6 h-6 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded-full border-[1.5px] border-dashed border-amber-400 bg-white p-0.5 flex items-center justify-center shrink-0">
                     <TeamLogo
                       src={selectedFavoriteOption?.logoUrl}
                       alt={favoriteTeam}
-                      imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                      shieldClassName="w-4 h-4 text-amber-500 shrink-0"
+                      imgClassName="w-full h-full rounded-full object-contain shrink-0"
+                      shieldClassName="w-3.5 h-3.5 text-amber-500 shrink-0"
                     />
-                  ) : (
-                    <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
-                  )}
-                  <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
+                  </span>
+                ) : (
+                  <span className="relative w-6 h-6 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded-full border-[1.5px] border-dashed border-amber-400 bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
+                    <SoccerBallGlyph className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                    <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-amber-400 text-[#141720] flex items-center justify-center shadow-xs">
+                      <Plus className="w-2 h-2" strokeWidth={3} />
+                    </span>
+                  </span>
+                )}
+                <span className="hidden sm:inline md:hidden lg:inline max-w-[110px] lg:max-w-[160px] xl:max-w-[190px] truncate">
+                  {favoriteTeam || (lang === 'en' ? 'Pick Team' : 'Takım Seç')}
                 </span>
-                <span className="text-[11px] font-semibold text-amber-500 shrink-0">
-                  {favoriteTeam ? t('changeFavoriteTeam') : t('selectFavoriteTeam')}
-                </span>
+              </button>
+            )}
+
+            <div
+              role="group"
+              aria-label={t('settingsLanguageTitle')}
+              className="inline-flex items-center p-0.5 sm:p-1 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-100/90 dark:bg-[#171A24] h-8 sm:h-9 md:h-11 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setLang('tr')}
+                aria-label="Türkçe"
+                title="Türkçe"
+                aria-pressed={lang === 'tr'}
+                className={`px-1.5 sm:px-2 md:px-2.5 h-full rounded-[9px] text-[10.5px] sm:text-[11px] md:text-xs font-extrabold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                  lang === 'tr'
+                    ? 'bg-white dark:bg-[#252938] text-slate-950 dark:text-amber-300 shadow-xs border border-amber-200/80 dark:border-amber-400/35'
+                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
+                }`}
+              >
+                TR
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                aria-label="English"
+                title="English"
+                aria-pressed={lang === 'en'}
+                className={`px-1.5 sm:px-2 md:px-2.5 h-full rounded-[9px] text-[10.5px] sm:text-[11px] md:text-xs font-extrabold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-white dark:bg-[#252938] text-slate-950 dark:text-amber-300 shadow-xs border border-amber-200/80 dark:border-amber-400/35'
+                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+            <div
+              role="group"
+              aria-label={lang === 'en' ? 'Theme mode' : 'Tema modu'}
+              className="inline-flex items-center p-0.5 sm:p-1 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-100/90 dark:bg-[#171A24] h-8 sm:h-9 md:h-11 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => handleChangeThemeMode('light')}
+                aria-label={t('settingsLightMode')}
+                title={t('settingsLightMode')}
+                aria-pressed={!isDark}
+                className={`w-6 sm:w-8 md:w-9 h-full rounded-[9px] flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                  !isDark
+                    ? 'bg-white text-amber-500 shadow-xs border border-amber-200/80'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-[18px] md:h-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeThemeMode('dark')}
+                aria-label={t('settingsDarkMode')}
+                title={t('settingsDarkMode')}
+                aria-pressed={isDark}
+                className={`w-6 sm:w-8 md:w-9 h-full rounded-[9px] flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                  isDark
+                    ? 'bg-[#252938] text-amber-300 shadow-xs border border-amber-400/35'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-[18px] md:h-[18px]" />
+              </button>
+            </div>
+
+            {activeView !== 'storefront' && (
+              <button
+                type="button"
+                onClick={() => handleLink('storefront', 'top')}
+                className="hidden md:inline-flex items-center gap-2 h-11 px-3.5 lg:px-4 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-50/90 dark:bg-[#1A1D28] text-sm font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap shrink-0 transition-colors hover:border-accent hover:text-accent cursor-pointer"
+              >
+                <Home className="w-4 h-4 text-accent shrink-0" />
+                <span>{t('navHome')}</span>
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                setSettingsModalOpen(true);
-              }}
-              className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              onClick={() => setSettingsModalOpen(true)}
+              aria-label={t('navSettings')}
+              title={t('navSettings')}
+              className="hidden sm:flex w-9 h-9 md:w-11 md:h-11 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-[#1A1D28] items-center justify-center text-slate-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent active:scale-90 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2.5">
-                <Settings className="w-4 h-4 text-accent" />
-                <span>{t('navSettings')}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 font-mono text-[10px] font-bold uppercase">
-                  {lang}
-                </span>
-                <span
-                  className="w-3 h-3 rounded-full border border-black/20 dark:border-white/25"
-                  style={{ backgroundColor: accentColor }}
-                />
-              </span>
+              <Settings className="w-4 h-4 md:w-5 md:h-5 shrink-0" />
             </button>
-          </div>
 
-          {!isInstalled && (
             <button
               type="button"
-              onClick={handleInstallClick}
-              className="mt-1 py-2.5 px-3 rounded-xl border border-accent/40 bg-accent/10 inline-flex items-center gap-2.5 text-sm font-bold text-accent text-left active:scale-95 transition-transform touch-manipulation cursor-pointer"
+              onClick={onOpenCart}
+              className="inline-flex items-center gap-1 sm:gap-1.5 md:gap-2 h-8 sm:h-9 md:h-11 px-2 sm:px-4 md:px-5 rounded-xl bg-accent text-accent-fg text-[11px] sm:text-xs md:text-sm font-bold tracking-tight hover:bg-accent-hover shadow-xs active:scale-95 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <Download className="w-4 h-4 text-accent shrink-0" />
-              <span>{t('navInstallAppFull')}</span>
+              <ShoppingBag className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" strokeWidth={2.2} />
+              <span className="tabular-nums">
+                <span className="max-[389px]:hidden">{t('navMyCart')} </span>({cartCount})
+              </span>
             </button>
-          )}
+
+            <button
+              type="button"
+              aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
+              onClick={() => setMobileOpen((prev) => !prev)}
+              className="md:hidden w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-50 dark:bg-[#1A1D28] text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-zinc-600 shrink-0 cursor-pointer"
+            >
+              {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
+            </button>
+          </div>
         </div>
-      )}
-    </header>
+
+        {/* Floating mobile drawer matching N5 island */}
+        {mobileOpen && (
+          <div className="md:hidden max-w-7xl mx-auto mt-2 pointer-events-auto rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-white/96 dark:bg-[#141720]/96 backdrop-blur-xl shadow-xl px-5 py-4 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => handleLink('storefront', 'top')}
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+            >
+              <Home className="w-4 h-4 text-accent" />
+              <span>{t('navHome')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLink('albums')}
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+            >
+              <Images className="w-4 h-4 text-accent" />
+              <span>{t('navAlbumsPage')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLink('news')}
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+            >
+              <Newspaper className="w-4 h-4 text-accent" />
+              <span>{t('navNews')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLink('ktff')}
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+            >
+              <Trophy className="w-4 h-4 text-accent" />
+              <span>{t('navLeaguesStandingsFull')}</span>
+            </button>
+
+            <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2 space-y-1">
+              {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setFavoritePickerOpen(true);
+                  }}
+                  className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    {favoriteTeam ? (
+                      <TeamLogo
+                        src={selectedFavoriteOption?.logoUrl}
+                        alt={favoriteTeam}
+                        imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-amber-400 p-0.5 shrink-0"
+                        shieldClassName="w-4 h-4 text-amber-500 shrink-0"
+                      />
+                    ) : (
+                      <SoccerBallGlyph className="w-4 h-4 text-amber-500 shrink-0" />
+                    )}
+                    <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-amber-500 shrink-0">
+                    {favoriteTeam ? t('changeFavoriteTeam') : t('selectFavoriteTeam')}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setSettingsModalOpen(true);
+                }}
+                className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Settings className="w-4 h-4 text-accent" />
+                  <span>{t('navSettings')}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 font-mono text-[10px] font-bold uppercase">
+                    {lang}
+                  </span>
+                  <span
+                    className="w-3 h-3 rounded-full border border-black/20 dark:border-white/25"
+                    style={{ backgroundColor: accentColor }}
+                  />
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
 
       <ThemeSettingsModal
         open={settingsModalOpen}
@@ -503,6 +503,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         onSelectColor={handleSelectAccentColor}
         onChangeThemeMode={handleChangeThemeMode}
         onToggleAllMatchNotifications={onToggleAllMatchNotifications}
+        showInstallSection={!isInstalled}
+        onInstallApp={handleInstallClick}
         onClose={() => setSettingsModalOpen(false)}
       />
 
@@ -671,40 +673,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       )}
 
-      {/* Mobile dedicated install strip (non-sticky: scrolls away naturally so only the main navbar stays fixed) */}
-      {!isInstalled && !mobileBarDismissed && (
-        <div className="md:hidden border-b border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-50/95 dark:bg-[#14161D]/95 px-3.5 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <img
-              src="/assets/aistudio/app-icon-192-v3.png"
-              alt="CegaAjans"
-              className="w-6 h-6 rounded-md object-cover border border-zinc-300 dark:border-zinc-700 shrink-0"
-            />
-            <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 truncate">
-              {lang === 'en' ? 'CegaAjans Mobile App' : 'CegaAjans Mobil Uygulama'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-[11px] font-bold tracking-tight hover:bg-accent-hover active:scale-95 transition-all duration-100 touch-manipulation select-none whitespace-nowrap cursor-pointer shadow-xs"
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('navInstallApp')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileBarDismissed(true)}
-              aria-label={t('close')}
-              className="p-1 rounded-md text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 };

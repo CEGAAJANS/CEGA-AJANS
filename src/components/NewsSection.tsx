@@ -41,6 +41,7 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
 }) => {
   const { t } = useLanguage();
   const carouselRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef<{ startX: number; scrollLeft: number; dragged: boolean } | null>(null);
 
   const recentNews = useMemo(() => {
     const nowMs = Date.now();
@@ -54,7 +55,7 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
   return (
     <section
       id="haberler"
-      className="border-t border-zinc-200 dark:border-zinc-800/80 bg-[#F4F4F5] dark:bg-[#050505] py-12 sm:py-16 lg:py-20"
+      className="border-t border-slate-200/90 dark:border-zinc-800/80 bg-transparent dark:bg-[#050505] py-12 sm:py-16 lg:py-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800/80">
@@ -99,9 +100,7 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
               onClick={onOpenAllNews}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white dark:bg-[#181A22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>
-                {t('allNews')} ({news.length})
-              </span>
+              <span>{t('allNews')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -152,7 +151,37 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
         ) : (
           <div
             ref={carouselRef}
-            className="mt-8 flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar"
+            onPointerDown={(e) => {
+              if (e.pointerType !== 'mouse' || e.button !== 0 || !carouselRef.current) return;
+              dragStateRef.current = {
+                startX: e.clientX,
+                scrollLeft: carouselRef.current.scrollLeft,
+                dragged: false,
+              };
+            }}
+            onPointerMove={(e) => {
+              const st = dragStateRef.current;
+              if (!st || e.pointerType !== 'mouse' || !carouselRef.current) return;
+              const dx = e.clientX - st.startX;
+              if (Math.abs(dx) > 6) st.dragged = true;
+              carouselRef.current.scrollLeft = st.scrollLeft - dx;
+            }}
+            onPointerUp={() => {
+              window.setTimeout(() => {
+                dragStateRef.current = null;
+              }, 0);
+            }}
+            onPointerCancel={() => {
+              dragStateRef.current = null;
+            }}
+            onClickCapture={(e) => {
+              if (dragStateRef.current?.dragged) {
+                e.preventDefault();
+                e.stopPropagation();
+                dragStateRef.current.dragged = false;
+              }
+            }}
+            className="mt-8 flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar select-none"
           >
             {recentNews.map((article) => (
               <article
