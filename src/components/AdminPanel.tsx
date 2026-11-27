@@ -19,7 +19,6 @@ import {
   Loader2,
   Lock,
   LogOut,
-  Mail,
   Minus,
   Newspaper,
   Plus,
@@ -41,11 +40,9 @@ import type { Album, ContentStatus, KtffMatchItem, NewsArticle } from '../types'
 import {
   changeAdminPassword,
   clearAdminSession,
-  completePasswordRecovery,
   getAdminSession,
   loginAdmin,
   restoreAdminSession,
-  sendAdminPasswordReset,
   subscribeAdminSession,
   type AdminSession,
 } from '../lib/adminAuth';
@@ -178,20 +175,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 }) => {
   const [session, setSession] = useState<AdminSession | null>(() => getAdminSession());
   const [checkingSession, setCheckingSession] = useState<boolean>(() => !getAdminSession());
-  const [recoveryMode, setRecoveryMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.location.hash.includes('type=recovery');
-  });
 
   // Login Form State
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [loginSuccess, setLoginSuccess] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
-  const [forgotMode, setForgotMode] = useState(false);
-  const [sendingReset, setSendingReset] = useState(false);
   const [authSchemaNotice, setAuthSchemaNotice] = useState(false);
 
   // Password Change / Recovery Modal State
@@ -507,7 +497,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
-    setLoginSuccess('');
     setAuthSchemaNotice(false);
     setLoggingIn(true);
     try {
@@ -526,48 +515,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       onNotify('Yönetim paneli oturumu doğrulandı.');
     } finally {
       setLoggingIn(false);
-    }
-  };
-
-  const handlePasswordResetRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError('');
-    setLoginSuccess('');
-    setSendingReset(true);
-    try {
-      const res = await sendAdminPasswordReset(usernameInput);
-      if (!res.ok) {
-        setLoginError(res.error || 'Şifre sıfırlama bağlantısı gönderilemedi.');
-        return;
-      }
-      setLoginSuccess('Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu kontrol edin.');
-    } finally {
-      setSendingReset(false);
-    }
-  };
-
-  const handleCompleteRecoverySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPwError('');
-    setPwSuccess('');
-    setSavingPw(true);
-    try {
-      const res = await completePasswordRecovery(newPw, confirmPw);
-      if (!res.ok) {
-        setPwError(res.error || 'Yeni şifre kaydedilemedi.');
-        return;
-      }
-      setPwSuccess('Yeni yönetici şifreniz kaydedildi.');
-      setNewPw('');
-      setConfirmPw('');
-      setRecoveryMode(false);
-      if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
-        window.history.replaceState(null, '', '/admin');
-      }
-      void onRefreshCms(false, true);
-      onNotify('Şifreniz güncellendi ve oturumunuz açıldı.');
-    } finally {
-      setSavingPw(false);
     }
   };
 
@@ -1183,79 +1130,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
-  if (recoveryMode) {
-    return (
-      <section className="max-w-md mx-auto px-4 sm:px-6 py-16 sm:py-24">
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-7 sm:p-8 shadow-2xl">
-          <div className="flex flex-col items-center text-center">
-            <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
-              <KeyRound className="w-5 h-5" />
-            </div>
-            <h1 className="mt-4 font-display text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
-              Yeni Yönetici Şifresi Belirle
-            </h1>
-            <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-              E-posta sıfırlama bağlantınız doğrulandı. Lütfen en az 8 karakterli yeni şifrenizi belirleyin.
-            </p>
-          </div>
-
-          <form onSubmit={handleCompleteRecoverySubmit} className="mt-6 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Yeni Şifre (en az 8 karakter)
-              </label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={newPw}
-                onChange={(e) => setNewPw(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Yeni Şifre (Tekrar)
-              </label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPw}
-                onChange={(e) => setConfirmPw(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
-              />
-            </div>
-
-            {pwError && (
-              <div className="flex items-center gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs font-medium text-rose-600 dark:text-rose-400">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{pwError}</span>
-              </div>
-            )}
-            {pwSuccess && (
-              <div className="flex items-center gap-2 p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{pwSuccess}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={savingPw}
-              className="w-full py-3 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              {savingPw ? 'Kaydediliyor...' : 'Yeni Şifreyi Kaydet'}
-            </button>
-          </form>
-        </div>
-      </section>
-    );
-  }
-
   if (!session) {
     return (
       <section className="max-w-md mx-auto px-4 sm:px-6 py-16 sm:py-24">
@@ -1276,119 +1150,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <span>Sunucu Doğrulamalı Güvenli Giriş</span>
             </div>
             <h1 className="mt-3.5 font-display text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
-              {forgotMode ? 'Şifre Sıfırlama' : 'Yönetim Paneli Girişi'}
+              Yönetim Paneli Girişi
             </h1>
             <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-              {forgotMode
-                ? 'Yetkili yönetici e-posta adresinizi girin, şifre sıfırlama bağlantısı gönderelim.'
-                : 'Yetkili yönetici e-posta adresiniz ve şifreniz ile güvenli oturum açın.'}
+              Yetkili yönetici e-posta adresiniz ve şifreniz ile güvenli oturum açın.
             </p>
           </div>
 
-          {forgotMode ? (
-            <form onSubmit={handlePasswordResetRequest} className="mt-6 space-y-4">
-              <div>
-                <label
-                  htmlFor="admin-reset-email"
-                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
-                >
-                  Yönetici E-posta Adresi
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="admin-reset-email"
-                    type="email"
-                    autoComplete="email"
-                    autoFocus
-                    required
-                    value={usernameInput}
-                    onChange={(e) => setUsernameInput(e.target.value)}
-                    placeholder="ornek@cegaajansphoto.com"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-
-              {loginError && (
-                <div className="flex items-center gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs font-medium text-rose-600 dark:text-rose-400">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{loginError}</span>
-                </div>
-              )}
-              {loginSuccess && (
-                <div className="flex items-center gap-2 p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{loginSuccess}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={sendingReset}
-                className="w-full py-3 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+          <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="admin-username"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
               >
-                {sendingReset ? 'Gönderiliyor...' : 'Sıfırlama Bağlantısı Gönder'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotMode(false);
-                  setLoginError('');
-                  setLoginSuccess('');
-                }}
-                className="w-full py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
-              >
-                Giriş Ekranına Dön
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
-              <div>
-                <label
-                  htmlFor="admin-username"
-                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
-                >
-                  Yönetici E-posta Adresi
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="admin-username"
-                    type="email"
-                    autoComplete="email"
-                    autoFocus
-                    required
-                    value={usernameInput}
-                    onChange={(e) => setUsernameInput(e.target.value)}
-                    placeholder="ornek@cegaajansphoto.com"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
-                  />
-                </div>
+                Yönetici E-posta Adresi
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-username"
+                  type="email"
+                  autoComplete="email"
+                  autoFocus
+                  required
+                  value={usernameInput}
+                  onChange={(e) => setUsernameInput(e.target.value)}
+                  placeholder="ornek@cegaajansphoto.com"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
               </div>
+            </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label
-                    htmlFor="admin-password"
-                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                  >
-                    Şifre
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotMode(true);
-                      setLoginError('');
-                      setLoginSuccess('');
-                    }}
-                    className="text-[11px] font-semibold text-accent hover:underline cursor-pointer"
-                  >
-                    Şifremi Unuttum
-                  </button>
-                </div>
-                <div className="relative">
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
+              >
+                Şifre
+              </label>
+              <div className="relative">
                   <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="admin-password"
@@ -1440,7 +1240,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 Ana Sayfaya Dön
               </button>
             </form>
-          )}
         </div>
       </section>
     );

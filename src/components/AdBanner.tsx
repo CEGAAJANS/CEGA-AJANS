@@ -33,7 +33,7 @@ function getDisplayHost(safeUrl: string): string {
   }
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({
+export const AdBanner: React.FC<AdBannerProps> = React.memo(({
   slot,
   contactSettings,
   desktopWide = false,
@@ -84,7 +84,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
     <img
       src={slot.imageUrl}
       alt={slot.sponsorTitle || slot.name}
-      loading="eager"
+      loading={priority ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : 'low'}
       decoding="async"
       referrerPolicy="no-referrer"
@@ -264,4 +264,5 @@ export const AdBanner: React.FC<AdBannerProps> = ({
       )}
     </div>
   );
-};
+});
+

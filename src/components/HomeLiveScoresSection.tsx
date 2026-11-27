@@ -5,6 +5,7 @@ import {
   BellRing,
   ChevronDown,
   ChevronRight,
+  Clock,
   LayoutGrid,
   ListOrdered,
   RefreshCw,
@@ -110,7 +111,9 @@ function getGoalTag(detail?: string): string {
   return '';
 }
 
-export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
+const INITIAL_VISIBLE_MATCHES = 24;
+
+export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React.memo(({
   liveData,
   supabaseLeagues = [],
   supabaseStandings = {},
@@ -134,6 +137,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   const [onlyReminders, setOnlyReminders] = useState(false);
   const [onlyFavoriteTeam, setOnlyFavoriteTeam] = useState(false);
   const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_MATCHES);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
@@ -146,6 +150,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    setVisibleLimit(INITIAL_VISIBLE_MATCHES);
+  }, [userTimeFilter, userLeagueFilter, onlyReminders, onlyFavoriteTeam, activeTab]);
 
   const liveMatches = useMemo(
     () => dedupeMatches(liveData?.liveMatches || []),
@@ -1066,22 +1074,51 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
           ) : (
             /* D2 — 3-COLUMN BROADCAST MATCHDAY CARD GRID */
             <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-                {displayMatches.map((m) => (
-                  <BroadcastMatchCard
-                    key={`d2-${m.id}`}
-                    match={m}
-                    leagueShortName={
-                      leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'KTFF'
-                    }
-                    hasReminder={reminderIds.has(m.id)}
-                    favoriteTeam={favoriteTeam}
-                    isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
-                    onToggleReminder={onToggleReminder}
-                    onSelectMatch={onSelectMatch}
-                  />
-                ))}
-              </div>
+              {(() => {
+                const showAllNow = Boolean(normalizedSearch) || displayMatches.length <= visibleLimit;
+                const renderedMatches = showAllNow
+                  ? displayMatches
+                  : displayMatches.slice(0, visibleLimit);
+                const remainingCount = displayMatches.length - renderedMatches.length;
+
+                return (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                      {renderedMatches.map((m) => (
+                        <BroadcastMatchCard
+                          key={`d2-${m.id}`}
+                          match={m}
+                          leagueShortName={
+                            leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'KTFF'
+                          }
+                          hasReminder={reminderIds.has(m.id)}
+                          favoriteTeam={favoriteTeam}
+                          isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
+                          onToggleReminder={onToggleReminder}
+                          onSelectMatch={onSelectMatch}
+                        />
+                      ))}
+                    </div>
+
+                    {remainingCount > 0 && (
+                      <div className="pt-2 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleLimit((prev) => prev + 24)}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141824] text-xs font-bold text-zinc-900 dark:text-zinc-100 hover:border-amber-400/70 hover:text-amber-600 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                        >
+                          <span>
+                            {lang === 'en'
+                              ? `Show More Matches (+${remainingCount})`
+                              : `Daha Fazla Maç Göster (+${remainingCount})`}
+                          </span>
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {effectiveTimeFilter === 'finished' &&
                 totalSeasonFinishedCount > finishedLastWeekMatches.length && (
@@ -1123,12 +1160,12 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
       )}
     </section>
   );
-};
+});
 
 /* ============================================================================
  * D2 Broadcast Matchday Card
  * ==========================================================================*/
-const BroadcastMatchCard: React.FC<{
+const BroadcastMatchCard = React.memo<{
   match: KtffMatchItem;
   leagueShortName: string;
   hasReminder: boolean;
@@ -1136,7 +1173,7 @@ const BroadcastMatchCard: React.FC<{
   isStartingSoon?: boolean;
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onSelectMatch: (match: KtffMatchItem) => void;
-}> = ({
+}>(({
   match,
   leagueShortName,
   hasReminder,
@@ -1145,7 +1182,7 @@ const BroadcastMatchCard: React.FC<{
   onToggleReminder,
   onSelectMatch,
 }) => {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const shortDate =
     match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
   const isLive = Boolean(match.isLive);
@@ -1160,12 +1197,15 @@ const BroadcastMatchCard: React.FC<{
   const reds = allEvents.filter(
     (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
   );
+  const hasScoreline = isLive || isHalfTime || isFinished || match.isPlayed;
+  const hasGoalsInScore =
+    (Number(match.homeScore) || 0) + (Number(match.awayScore) || 0) > 0;
 
   const canRemind =
     !match.isPlayed && !isReminderDisabledLeague(match.leagueSlug, match.leagueName);
 
   const centerText =
-    isLive || isHalfTime || isFinished || match.isPlayed
+    hasScoreline
       ? `${match.homeScore} : ${match.awayScore}`
       : isUnknownMatchTime(match.time)
         ? 'VS'
@@ -1182,7 +1222,7 @@ const BroadcastMatchCard: React.FC<{
           onSelectMatch(match);
         }
       }}
-      className={`rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer group flex flex-col justify-between gap-3.5 ${
+      className={`rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer group flex flex-col gap-3.5 ${
         isFavoriteMatch
           ? 'border-amber-400/85 bg-amber-50/45 dark:bg-[#161924] shadow-[0_0_22px_-6px_rgba(242,183,5,0.28)] hover:border-amber-400'
           : isLive || isHalfTime
@@ -1311,8 +1351,8 @@ const BroadcastMatchCard: React.FC<{
         </div>
       </div>
 
-      {/* B1 Event Summary Footer (Left: Home · Right: Away, split column divider) */}
-      {(goals.length > 0 || reds.length > 0) &&
+      {/* B1 Event Summary Footer / K1 Minimalist Empty-State Footer */}
+      {goals.length > 0 || reds.length > 0 ? (
         (() => {
           const homeGoals = goals.filter((g) => g.side !== 'away');
           const awayGoals = goals.filter((g) => g.side === 'away');
@@ -1371,7 +1411,7 @@ const BroadcastMatchCard: React.FC<{
           );
 
           return (
-            <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] grid grid-cols-2 gap-3 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+            <div className="mt-auto pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] grid grid-cols-2 gap-3 text-[10.5px] text-zinc-500 dark:text-zinc-400">
               <div className="min-w-0 pr-2 border-r border-slate-200/70 dark:border-white/[0.07]">
                 {renderEventList(homeGoals, homeReds, false)}
               </div>
@@ -1380,7 +1420,47 @@ const BroadcastMatchCard: React.FC<{
               </div>
             </div>
           );
-        })()}
+        })()
+      ) : hasScoreline ? (
+        <div className="mt-auto pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+          {hasGoalsInScore && (
+            <Clock className="w-3 h-3 text-zinc-400 dark:text-zinc-500 shrink-0" />
+          )}
+          <span className="truncate">
+            {hasGoalsInScore
+              ? lang === 'en'
+                ? 'Goal details not yet updated'
+                : 'Gol detayları henüz güncellenmedi'
+              : isLive || isHalfTime
+                ? lang === 'en'
+                  ? 'Goalless so far'
+                  : 'Henüz gol yok'
+                : lang === 'en'
+                  ? 'Goalless draw'
+                  : 'Golsüz beraberlik'}
+          </span>
+          <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600 shrink-0">
+            ·
+          </span>
+          <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-700 dark:text-zinc-200 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors shrink-0">
+            <span>
+              {hasGoalsInScore
+                ? lang === 'en'
+                  ? 'Details'
+                  : 'Detay'
+                : isLive || isHalfTime
+                  ? lang === 'en'
+                    ? 'Live'
+                    : 'Canlı akış'
+                  : lang === 'en'
+                    ? 'Stats'
+                    : 'İstatistikler'}
+            </span>
+            <ChevronRight className="w-3 h-3" />
+          </span>
+        </div>
+      ) : null}
     </div>
   );
-};
+});
+

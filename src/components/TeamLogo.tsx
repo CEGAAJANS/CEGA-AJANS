@@ -111,7 +111,7 @@ function pickInitialsTextClass(sizeTokens: string): string {
  * attempts the mapped TEAM_LOGOS crest once and otherwise renders a crisp
  * circular club-initials badge instead of a broken image icon.
  */
-export const TeamLogo: React.FC<TeamLogoProps> = ({
+export const TeamLogo: React.FC<TeamLogoProps> = React.memo(({
   src,
   alt,
   imgClassName = 'w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0',
@@ -165,4 +165,5 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
       {initials}
     </span>
   );
-};
+});
+

@@ -37,7 +37,7 @@ interface LiveScoreBarProps {
   onOpenKtffPage: (leagueSlug?: string) => void;
 }
 
-export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
+export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
   liveData,
   loading,
   reminders,
@@ -64,6 +64,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   });
   const desktopMenuRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const desktopTickerViewportRef = useRef<HTMLDivElement>(null);
+  const [desktopTickerPaused, setDesktopTickerPaused] = useState(false);
   const mobileViewportRef = useRef<HTMLDivElement>(null);
   const mobileTrackRef = useRef<HTMLDivElement>(null);
   const mobileFirstSetRef = useRef<HTMLDivElement>(null);
@@ -341,8 +343,16 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
     const autoSpeedPxPerSec = 58;
+    const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)') : null;
+    let isMobileViewport = mq ? mq.matches : true;
+    let isBarVisible = true;
 
     const step = (now: number) => {
+      rafId = 0;
+      if (!isMobileViewport || !isBarVisible || document.visibilityState === 'hidden') {
+        return;
+      }
+
       const dtMs = Math.min(48, Math.max(0, now - lastTime));
       lastTime = now;
 
@@ -372,15 +382,79 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       rafId = requestAnimationFrame(step);
     };
 
-    rafId = requestAnimationFrame(step);
+    const syncLoopState = () => {
+      const shouldRun =
+        isMobileViewport && isBarVisible && document.visibilityState !== 'hidden';
+      if (shouldRun && rafId === 0) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(step);
+      } else if (!shouldRun && rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isBarVisible = entries.some((entry) => entry.isIntersecting);
+              syncLoopState();
+            },
+            { rootMargin: '60px 0px' }
+          )
+        : null;
+    io?.observe(viewport);
+
+    const onMediaChange = (ev: MediaQueryListEvent) => {
+      isMobileViewport = ev.matches;
+      if (isMobileViewport) measureWidth();
+      syncLoopState();
+    };
+    mq?.addEventListener?.('change', onMediaChange);
+    document.addEventListener('visibilitychange', syncLoopState);
+
+    syncLoopState();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      io?.disconnect();
+      mq?.removeEventListener?.('change', onMediaChange);
+      document.removeEventListener('visibilitychange', syncLoopState);
       ro?.disconnect();
       viewport.removeEventListener('touchstart', onTouchStart);
       viewport.removeEventListener('touchmove', onTouchMove);
       viewport.removeEventListener('touchend', onTouchEnd);
       viewport.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [baseItems.length]);
+
+  // Pause desktop CSS ticker automatically when scrolled offscreen or tab hidden
+  useEffect(() => {
+    const el = desktopTickerViewportRef.current;
+    if (!el || baseItems.length <= 2) {
+      setDesktopTickerPaused(false);
+      return;
+    }
+    let inView = true;
+    const syncPaused = () => {
+      setDesktopTickerPaused(!inView || document.visibilityState === 'hidden');
+    };
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              inView = entries.some((entry) => entry.isIntersecting);
+              syncPaused();
+            },
+            { rootMargin: '60px 0px' }
+          )
+        : null;
+    io?.observe(el);
+    document.addEventListener('visibilitychange', syncPaused);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', syncPaused);
     };
   }, [baseItems.length]);
 
@@ -603,7 +677,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       {/* PHONE-ONLY COMPACT LIVE SCORE STRIP (< 640px) */}
       <div className="sm:hidden bg-[#F5EFE4] dark:bg-[#12141B] border-b border-stone-200/90 dark:border-zinc-700/80 pt-[env(safe-area-inset-top)]">
         {/* Compact Top Mobile Control Row */}
-        <div className="px-3 pt-1.5 pb-1.5 flex items-center justify-between gap-2">
+        <div className="px-3 pt-2 pb-1.5 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onOpenKtffPage()}
@@ -963,7 +1037,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
 
           {/* T1: Centered static layout when <=2 matches; flowing marquee ticker when 3+ */}
           <div
+            ref={desktopTickerViewportRef}
             className={`ticker-viewport flex-1 min-w-0 overflow-hidden relative ${
+              desktopTickerPaused ? 'ticker-paused ' : ''
+            }${
               baseItems.length <= 2
                 ? ''
                 : '[mask-image:linear-gradient(to_right,transparent,black_28px,black_calc(100%-28px),transparent)]'
@@ -1208,4 +1285,5 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
       </div>
     </>
   );
-};
+});
+

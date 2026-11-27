@@ -108,16 +108,13 @@ function translateAuthError(message: string): string {
   return message;
 }
 
-export function initAdminAuthListener(onRecoveryDetected?: () => void): () => void {
+export function initAdminAuthListener(): () => void {
   if (authListenerInitialized) {
     return () => {};
   }
   authListenerInitialized = true;
 
   const { data } = supabase.auth.onAuthStateChange((event, sbSession) => {
-    if (event === 'PASSWORD_RECOVERY') {
-      onRecoveryDetected?.();
-    }
     if (event === 'SIGNED_OUT' || !sbSession) {
       notifySessionListeners(null);
       return;
@@ -286,44 +283,5 @@ export async function changeAdminPassword(
     return { ok: false, error: translateAuthError(updateErr.message) };
   }
 
-  return { ok: true };
-}
-
-export async function sendAdminPasswordReset(
-  emailInput: string
-): Promise<{ ok: boolean; error?: string }> {
-  const email = emailInput.trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { ok: false, error: 'Şifre sıfırlama bağlantısı için geçerli e-posta adresini girin.' };
-  }
-
-  const redirectTo =
-    typeof window !== 'undefined' ? `${window.location.origin}/admin` : undefined;
-
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-  if (error) {
-    return { ok: false, error: translateAuthError(error.message) };
-  }
-
-  return { ok: true };
-}
-
-export async function completePasswordRecovery(
-  newPasswordInput: string,
-  confirmPasswordInput: string
-): Promise<{ ok: boolean; error?: string }> {
-  if (newPasswordInput.length < 8) {
-    return { ok: false, error: 'Yeni şifre en az 8 karakter olmalıdır.' };
-  }
-  if (newPasswordInput !== confirmPasswordInput) {
-    return { ok: false, error: 'Yeni şifre ve tekrar alanı eşleşmiyor.' };
-  }
-
-  const { error } = await supabase.auth.updateUser({ password: newPasswordInput });
-  if (error) {
-    return { ok: false, error: translateAuthError(error.message) };
-  }
-
-  await restoreAdminSession();
   return { ok: true };
 }

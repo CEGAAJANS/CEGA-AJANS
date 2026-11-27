@@ -12,7 +12,7 @@ interface QuickPortalBarProps {
   onOpenKtff: () => void;
 }
 
-export const QuickPortalBar: React.FC<QuickPortalBarProps> = ({
+export const QuickPortalBar: React.FC<QuickPortalBarProps> = React.memo(({
   albumCount,
   photoCount,
   newsCount,
@@ -106,4 +106,5 @@ export const QuickPortalBar: React.FC<QuickPortalBarProps> = ({
       </div>
     </section>
   );
-};
+});
+

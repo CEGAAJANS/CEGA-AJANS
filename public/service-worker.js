@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v61';
+const CACHE_NAME = 'cegaajans-pwa-v62';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';

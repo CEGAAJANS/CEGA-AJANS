@@ -57,7 +57,7 @@ function isAlbumWithinLastMonth(album: Album, nowMs = Date.now()): boolean {
   return false;
 }
 
-export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
+export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
   albums,
   photos,
   loading = false,
@@ -500,11 +500,12 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         maxEdge={600}
                         sizes="(max-width: 440px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         loading="lazy"
+                        decoding="async"
                         numeratorLabel={numLabel}
                         className="w-full h-full"
                         imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
                       />
-                      <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md bg-black/85 backdrop-blur-sm border border-accent/50 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none shadow-sm">
+                      <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md bg-black/88 border border-accent/50 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none shadow-sm">
                         {numLabel}
                       </div>
                     </div>
@@ -713,6 +714,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                         maxEdge={700}
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         loading="lazy"
+                        decoding="async"
                         className="w-full h-full"
                         imgClassName="transition-transform duration-300 group-hover:scale-[1.04]"
                       />
@@ -839,4 +841,5 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       )}
     </section>
   );
-};
+});
+

@@ -16,6 +16,7 @@ interface ProtectedPhotoProps {
   maxEdge?: number;
   sizes?: string;
   loading?: 'lazy' | 'eager';
+  decoding?: 'async' | 'sync' | 'auto';
   numeratorLabel?: string;
   priority?: boolean;
   className?: string;
@@ -64,6 +65,7 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
   maxEdge = 640,
   sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw',
   loading,
+  decoding = 'async',
   numeratorLabel,
   priority = false,
   className = '',
@@ -195,7 +197,7 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
             alt=""
             aria-hidden="true"
             loading={effectiveLoading}
-            decoding="async"
+            decoding={decoding}
             fetchPriority={priority ? 'high' : 'auto'}
             draggable={false}
             onLoad={() => setIsLoaded(true)}

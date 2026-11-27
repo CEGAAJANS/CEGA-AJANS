@@ -97,7 +97,7 @@ const SoccerBallGlyph: React.FC<{ className?: string }> = ({ className = 'w-4 h-
   </svg>
 );
 
-export const Navbar: React.FC<NavbarProps> = ({
+export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeView,
   onNavigateView,
   cartCount,
@@ -222,8 +222,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 px-2 sm:px-6 lg:px-5 pt-2 sm:pt-3 pb-1.5 pointer-events-none">
-        <div className="max-w-7xl lg:max-w-[1440px] mx-auto pointer-events-auto rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-white/92 dark:bg-[#11131B]/90 backdrop-blur-xl shadow-[0_10px_28px_-12px_rgba(15,23,42,0.14),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_36px_-14px_rgba(0,0,0,0.88)] px-2.5 sm:px-5 md:px-7 h-[54px] sm:h-[66px] md:h-[82px] lg:h-[88px] flex items-center justify-between gap-1.5 sm:gap-4 transition-colors">
+      <header className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 px-2 sm:px-6 lg:px-5 pt-2 sm:pt-3 pb-1.5 pointer-events-none">
+        <div className="max-w-7xl lg:max-w-[1440px] mx-auto pointer-events-auto rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-white/95 dark:bg-[#11131B]/95 backdrop-blur-md shadow-[0_10px_28px_-12px_rgba(15,23,42,0.14),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_36px_-14px_rgba(0,0,0,0.88)] px-2.5 sm:px-5 md:px-7 h-[54px] sm:h-[66px] md:h-[82px] lg:h-[88px] flex items-center justify-between gap-1.5 sm:gap-4 transition-colors">
           {/* Zone 1: Official brand logo anchored strictly on the left */}
           <a
             href="#top"
@@ -258,10 +258,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={
                   favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
                 }
-                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-11 sm:px-2.5 md:px-3.5 rounded-xl border backdrop-blur-md text-xs md:text-sm font-semibold active:scale-95 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
+                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-11 sm:px-2.5 md:px-3.5 rounded-xl border text-xs md:text-sm font-semibold active:scale-95 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
                   favoriteTeam
-                    ? 'border-amber-400/75 dark:border-amber-400/60 bg-amber-50/90 dark:bg-amber-400/[0.1] text-slate-950 dark:text-white hover:bg-amber-100/80 dark:hover:bg-amber-400/[0.16] shadow-[0_0_16px_rgba(242,183,5,0.16)]'
-                    : 'border-slate-200/95 dark:border-white/[0.14] bg-white/80 dark:bg-white/[0.06] text-slate-900 dark:text-zinc-100 shadow-[0_4px_14px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-amber-400/75 dark:hover:border-amber-400/60 hover:bg-white dark:hover:bg-white/[0.1]'
+                    ? 'border-amber-400/75 dark:border-amber-400/60 bg-amber-50/95 dark:bg-amber-400/[0.12] text-slate-950 dark:text-white hover:bg-amber-100/90 dark:hover:bg-amber-400/[0.18] shadow-[0_0_16px_rgba(242,183,5,0.16)]'
+                    : 'border-slate-200/95 dark:border-white/[0.14] bg-white/95 dark:bg-white/[0.07] text-slate-900 dark:text-zinc-100 shadow-[0_4px_14px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-amber-400/75 dark:hover:border-amber-400/60 hover:bg-white dark:hover:bg-white/[0.1]'
                 }`}
               >
                 {favoriteTeam ? (
@@ -678,4 +678,5 @@ export const Navbar: React.FC<NavbarProps> = ({
 
     </>
   );
-};
+});
+

@@ -520,13 +520,50 @@ const BROWSER_PHASE_PREFIX: Record<string, string> = {
 const FIRED_ALERTS_STORAGE_KEY = 'cegaajans_fired_match_alerts_v1';
 const FIRED_ALERT_TTL_MS = 36 * 60 * 60 * 1000;
 
+let firedAlertMapCache: Record<string, number> | null = null;
+let firedAlertsPersistTimer: number | null = null;
+let firedAlertsUnloadAttached = false;
+
+function flushFiredAlertMap(): void {
+  if (typeof window === 'undefined' || !firedAlertMapCache) return;
+  if (firedAlertsPersistTimer !== null) {
+    window.clearTimeout(firedAlertsPersistTimer);
+    firedAlertsPersistTimer = null;
+  }
+  try {
+    window.localStorage.setItem(FIRED_ALERTS_STORAGE_KEY, JSON.stringify(firedAlertMapCache));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function scheduleFiredAlertPersist(): void {
+  if (typeof window === 'undefined') return;
+  if (!firedAlertsUnloadAttached) {
+    firedAlertsUnloadAttached = true;
+    window.addEventListener('pagehide', flushFiredAlertMap);
+  }
+  if (firedAlertsPersistTimer !== null) return;
+  firedAlertsPersistTimer = window.setTimeout(() => {
+    firedAlertsPersistTimer = null;
+    flushFiredAlertMap();
+  }, 150);
+}
+
 function readFiredAlertMap(): Record<string, number> {
+  if (firedAlertMapCache) return firedAlertMapCache;
   if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(FIRED_ALERTS_STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) {
+      firedAlertMapCache = {};
+      return firedAlertMapCache;
+    }
     const parsed = JSON.parse(raw) as Record<string, number>;
-    if (!parsed || typeof parsed !== 'object') return {};
+    if (!parsed || typeof parsed !== 'object') {
+      firedAlertMapCache = {};
+      return firedAlertMapCache;
+    }
     const now = Date.now();
     const cleaned: Record<string, number> = {};
     for (const [k, ts] of Object.entries(parsed)) {
@@ -534,27 +571,41 @@ function readFiredAlertMap(): Record<string, number> {
         cleaned[k] = ts;
       }
     }
-    return cleaned;
+    firedAlertMapCache = cleaned;
+    return firedAlertMapCache;
   } catch {
-    return {};
+    firedAlertMapCache = {};
+    return firedAlertMapCache;
   }
 }
 
 export function hasFiredMatchAlertKey(eventKey: string): boolean {
   if (!eventKey) return false;
   const map = readFiredAlertMap();
-  return Boolean(map[eventKey]);
+  const ts = map[eventKey];
+  return typeof ts === 'number' && Date.now() - ts < FIRED_ALERT_TTL_MS;
+}
+
+export function markMatchAlertKeysFired(eventKeys: string[]): void {
+  if (!eventKeys.length || typeof window === 'undefined') return;
+  const map = readFiredAlertMap();
+  const now = Date.now();
+  let changed = false;
+  for (const key of eventKeys) {
+    if (!key) continue;
+    if (map[key] === undefined) changed = true;
+    map[key] = now;
+  }
+  if (changed) {
+    scheduleFiredAlertPersist();
+  }
 }
 
 export function markMatchAlertKeyFired(eventKey: string): void {
   if (!eventKey || typeof window === 'undefined') return;
-  try {
-    const map = readFiredAlertMap();
-    map[eventKey] = Date.now();
-    window.localStorage.setItem(FIRED_ALERTS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
-  }
+  const map = readFiredAlertMap();
+  map[eventKey] = Date.now();
+  scheduleFiredAlertPersist();
 }
 
 export function sendBrowserMatchNotification(

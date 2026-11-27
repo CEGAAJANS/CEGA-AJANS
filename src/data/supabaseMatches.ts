@@ -2071,6 +2071,60 @@ export function applyRealtimeMatchChange(
   return [mapped, ...current];
 }
 
+export function applyRealtimeMatchBatch(
+  current: KtffMatchItem[],
+  payloads: Array<RealtimePostgresChangesPayload<RawRow>>
+): KtffMatchItem[] {
+  if (payloads.length === 0) return current;
+  if (payloads.length === 1) return applyRealtimeMatchChange(current, payloads[0]);
+
+  const indexById = new Map<string, number>();
+  const next = [...current];
+  for (let i = 0; i < next.length; i += 1) {
+    indexById.set(next[i].id, i);
+  }
+
+  let mutated = false;
+  const removedIds = new Set<string>();
+
+  for (const payload of payloads) {
+    if (payload.eventType === 'DELETE') {
+      const oldRow = payload.old as RawRow | null;
+      const removedId = oldRow
+        ? readString(oldRow, ['id', 'match_id', 'matchId', 'match_no'])
+        : undefined;
+      if (removedId) {
+        removedIds.add(removedId);
+        mutated = true;
+      }
+      continue;
+    }
+
+    const nextRow = payload.new as RawRow | null;
+    if (!nextRow) continue;
+    const mapped = mapSupabaseRowToMatch(nextRow);
+    if (!mapped) continue;
+
+    removedIds.delete(mapped.id);
+    const existingIdx = indexById.get(mapped.id);
+    if (existingIdx !== undefined) {
+      next[existingIdx] = mapped;
+      mutated = true;
+    } else {
+      indexById.set(mapped.id, next.length);
+      next.unshift(mapped);
+      // Rebuild index positions after unshift if further inserts occur
+      for (let i = 0; i < next.length; i += 1) {
+        indexById.set(next[i].id, i);
+      }
+      mutated = true;
+    }
+  }
+
+  if (!mutated) return current;
+  return removedIds.size > 0 ? next.filter((m) => !removedIds.has(m.id)) : next;
+}
+
 export function subscribeToMatchesRealtime(
   onChange: (payload: RealtimePostgresChangesPayload<RawRow>) => void
 ): () => void {

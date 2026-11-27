@@ -59,7 +59,7 @@ import {
   recordNewsViewInSupabase,
 } from './data/supabaseCms';
 import {
-  applyRealtimeMatchChange,
+  applyRealtimeMatchBatch,
   buildKtffLivePayloadFromMatches,
   fetchLeaguesFromSupabase,
   fetchMatchesFromSupabase,
@@ -112,6 +112,7 @@ import {
   isReminderDisabledLeague,
   loadMatchReminders,
   markMatchAlertKeyFired,
+  markMatchAlertKeysFired,
   parseTurkishMatchDateTime,
   playMatchAlertSound,
   saveMatchReminders,
@@ -120,7 +121,6 @@ import {
   type MatchAlertSoundKind,
 } from './utils/matchReminders';
 import { pickBestSourceForWidth } from './utils/responsiveImage';
-import { ensureWatermarkLogoLoaded } from './utils/watermark';
 import {
   isFavoriteTeamMatchName,
   loadFavoriteTeam,
@@ -173,15 +173,27 @@ export default function App() {
   const { t, lang } = useLanguage();
   const [state, setState] = useState<StudioState>(() => loadStudioState());
 
-  // Instant Stale-While-Revalidate hydration from localStorage
-  const [cmsAlbums, setCmsAlbums] = useState<Album[]>(() => readCachedAlbums() ?? []);
-  const [cmsNews, setCmsNews] = useState<NewsArticle[]>(() => readCachedNews() ?? []);
-  const [cmsLoading, setCmsLoading] = useState<boolean>(() => {
-    const cachedAlbums = readCachedAlbums();
-    const cachedNews = readCachedNews();
-    return (cachedAlbums === null || cachedAlbums.length === 0) &&
-      (cachedNews === null || cachedNews.length === 0);
-  });
+  // Instant Stale-While-Revalidate hydration from localStorage (single read per key)
+  const initialCachedAlbumsRef = useRef<Album[] | null | undefined>(undefined);
+  if (initialCachedAlbumsRef.current === undefined) {
+    initialCachedAlbumsRef.current = readCachedAlbums();
+  }
+  const initialCachedNewsRef = useRef<NewsArticle[] | null | undefined>(undefined);
+  if (initialCachedNewsRef.current === undefined) {
+    initialCachedNewsRef.current = readCachedNews();
+  }
+  const initialCachedMatchesRef = useRef<KtffMatchItem[] | null | undefined>(undefined);
+  if (initialCachedMatchesRef.current === undefined) {
+    initialCachedMatchesRef.current = readCachedMatches();
+  }
+
+  const [cmsAlbums, setCmsAlbums] = useState<Album[]>(() => initialCachedAlbumsRef.current ?? []);
+  const [cmsNews, setCmsNews] = useState<NewsArticle[]>(() => initialCachedNewsRef.current ?? []);
+  const [cmsLoading, setCmsLoading] = useState<boolean>(
+    () =>
+      (!initialCachedAlbumsRef.current || initialCachedAlbumsRef.current.length === 0) &&
+      (!initialCachedNewsRef.current || initialCachedNewsRef.current.length === 0)
+  );
   const [photosByAlbum, setPhotosByAlbum] = useState<Record<string, PhotoItem[]>>({});
   const [loadingAlbumPhotos, setLoadingAlbumPhotos] = useState<boolean>(false);
 
@@ -203,7 +215,7 @@ export default function App() {
 
   // Real-time Supabase matches, leagues, standings & top scorers (SWR hydrated)
   const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>(
-    () => readCachedMatches() ?? []
+    () => initialCachedMatchesRef.current ?? []
   );
   const [supabaseLeagues, setSupabaseLeagues] = useState<KtffLeagueOption[]>(
     () => readCachedLeagues() ?? []
@@ -215,10 +227,10 @@ export default function App() {
     () => readCachedTopScorers() ?? {}
   );
   const [supabaseMatchesLoaded, setSupabaseMatchesLoaded] = useState<boolean>(
-    () => (readCachedMatches()?.length ?? 0) > 0
+    () => (initialCachedMatchesRef.current?.length ?? 0) > 0
   );
   const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(
-    () => (readCachedMatches()?.length ?? 0) === 0
+    () => (initialCachedMatchesRef.current?.length ?? 0) === 0
   );
   const [ktffLiveError, setKtffLiveError] = useState<string>('');
 
@@ -259,11 +271,7 @@ export default function App() {
     if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
-    const stopAuth = initAdminAuthListener(() => {
-      setSelectedAlbumId(null);
-      setSelectedNewsSlug(null);
-      setActiveView('studio');
-    });
+    const stopAuth = initAdminAuthListener();
     const unsubscribe = subscribeAdminSession((next) => {
       setAdminSession(next);
     });
@@ -285,12 +293,22 @@ export default function App() {
   }, [activeView, selectedNewsSlug, selectedAlbumId]);
 
   useEffect(() => {
-    const onScroll = () => {
-      setShowMobileScrollTop(window.scrollY > 320);
+    let rafId = 0;
+    const updateScrollBtn = () => {
+      rafId = 0;
+      const next = window.scrollY > 320;
+      setShowMobileScrollTop((prev) => (prev === next ? prev : next));
     };
-    onScroll();
+    const onScroll = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateScrollBtn);
+    };
+    updateScrollBtn();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   useEffect(() => {
@@ -1326,16 +1344,16 @@ export default function App() {
     }
   }, [activeView, adminSession, refreshSupabaseCms]);
 
-  // Quietly warm up watermark logo & top hero/news covers after first paint so carousel switches and scrolls feel instant
+  // Quietly warm up top hero/news covers after first paint so carousel switches and scrolls feel instant
+  // (Watermark 6250x6250 logo is loaded lazily on demand only for non-prewatermarked seed assets)
   useEffect(() => {
     const urlsToWarm = [
-      ...publishedAlbums.slice(0, 5).map((a) => pickBestSourceForWidth(a.coverUrl, 1100)),
-      ...publishedNews.slice(0, 5).map((n) => pickBestSourceForWidth(n.coverUrl, 1200)),
+      ...publishedAlbums.slice(0, 4).map((a) => pickBestSourceForWidth(a.coverUrl, 1100)),
+      ...publishedNews.slice(0, 4).map((n) => pickBestSourceForWidth(n.coverUrl, 1200)),
     ].filter((u): u is string => Boolean(u && !u.startsWith('data:')));
 
     const warmAssets = () => {
-      void ensureWatermarkLogoLoaded();
-      for (const src of urlsToWarm.slice(0, 8)) {
+      for (const src of urlsToWarm.slice(0, 6)) {
         const img = new Image();
         img.decoding = 'async';
         img.fetchPriority = 'low';
@@ -1348,10 +1366,10 @@ export default function App() {
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof win.requestIdleCallback === 'function') {
-      const idleId = win.requestIdleCallback(warmAssets, { timeout: 1200 });
+      const idleId = win.requestIdleCallback(warmAssets, { timeout: 1400 });
       return () => win.cancelIdleCallback?.(idleId);
     }
-    const timer = window.setTimeout(warmAssets, 250);
+    const timer = window.setTimeout(warmAssets, 450);
     return () => window.clearTimeout(timer);
   }, [publishedAlbums, publishedNews]);
 
@@ -1417,8 +1435,9 @@ export default function App() {
       string,
       { reminder?: boolean; kickoff?: boolean; halftime?: boolean; fulltime?: boolean }
     >();
+    const firedBatchKeys: string[] = [];
     for (const log of logs) {
-      markMatchAlertKeyFired(log.eventKey);
+      if (log.eventKey) firedBatchKeys.push(log.eventKey);
       const entry = matchStatusUpdates.get(log.matchId) || {};
       if (log.eventType === 'reminder') entry.reminder = true;
       if (log.eventType === 'kickoff') entry.kickoff = true;
@@ -1426,6 +1445,7 @@ export default function App() {
       if (log.eventType === 'fulltime') entry.fulltime = true;
       matchStatusUpdates.set(log.matchId, entry);
     }
+    markMatchAlertKeysFired(firedBatchKeys);
 
     setMatchReminders((prev) => {
       let updated = false;
@@ -1510,15 +1530,31 @@ export default function App() {
   useEffect(() => {
     void fetchKtffLive();
 
-    const unsubscribeMatches = subscribeToMatchesRealtime((payload) => {
+    let realtimeQueue: Parameters<typeof applyRealtimeMatchBatch>[1] = [];
+    let realtimeFlushTimer: number | null = null;
+
+    const flushRealtimeQueue = () => {
+      realtimeFlushTimer = null;
+      if (realtimeQueue.length === 0) return;
+      const batch = realtimeQueue;
+      realtimeQueue = [];
       lastLivePollAtRef.current = Date.now();
       setSupabaseMatches((prev) => {
-        const next = applyRealtimeMatchChange(prev, payload);
-        writeCachedMatches(next);
+        const next = applyRealtimeMatchBatch(prev, batch);
+        if (next !== prev) {
+          writeCachedMatches(next);
+        }
         return next;
       });
       setSupabaseMatchesLoaded(true);
       setKtffLiveError('');
+    };
+
+    const unsubscribeMatches = subscribeToMatchesRealtime((payload) => {
+      realtimeQueue.push(payload);
+      if (realtimeFlushTimer === null) {
+        realtimeFlushTimer = window.setTimeout(flushRealtimeQueue, 320);
+      }
     });
 
     const unsubscribeExtras = subscribeToKtffExtraTablesRealtime(() => {
@@ -1535,9 +1571,7 @@ export default function App() {
       if (data.type === 'PUSH_STATE_SYNCED' && data.eventKey) {
         markMatchAlertKeyFired(data.eventKey);
       } else if (data.type === 'SW_MATCH_STATE_UPDATED' && Array.isArray(data.firedKeys)) {
-        for (const key of data.firedKeys) {
-          markMatchAlertKeyFired(key);
-        }
+        markMatchAlertKeysFired(data.firedKeys);
       }
     };
     if ('serviceWorker' in navigator) {
@@ -1545,6 +1579,9 @@ export default function App() {
     }
 
     return () => {
+      if (realtimeFlushTimer !== null) {
+        window.clearTimeout(realtimeFlushTimer);
+      }
       unsubscribeMatches();
       unsubscribeExtras();
       unsubscribeNotifLogs();
@@ -1601,7 +1638,7 @@ export default function App() {
     const newsSlug = params.get('haber');
     const page = params.get('sayfa');
 
-    if (path === '/admin' || params.get('admin') === '1' || window.location.hash.includes('type=recovery')) {
+    if (path === '/admin' || params.get('admin') === '1') {
       setSelectedAlbumId(null);
       setSelectedNewsSlug(null);
       setActiveView('studio');
@@ -1886,7 +1923,7 @@ export default function App() {
     scrollPageToTopInstant();
   };
 
-  const handleNavigateView = (view: ActiveSection, anchor?: string) => {
+  const handleNavigateView = useCallback((view: ActiveSection, anchor?: string) => {
     if (view === 'storefront' && anchor && anchor !== 'top') {
       skipNextAutoScrollTopRef.current = true;
     }
@@ -1932,18 +1969,18 @@ export default function App() {
     } else {
       scrollPageToTopInstant();
     }
-  };
+  }, []);
 
-  const handleOpenKtffPage = (leagueSlug?: string) => {
+  const handleOpenKtffPage = useCallback((leagueSlug?: string) => {
     if (leagueSlug) setKtffLeagueSlug(leagueSlug);
     setSelectedAlbumId(null);
     setSelectedNewsSlug(null);
     setActiveView('ktff');
     window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
     scrollPageToTopInstant();
-  };
+  }, []);
 
-  const handleOpenNewsArticle = (article: NewsArticle | null) => {
+  const handleOpenNewsArticle = useCallback((article: NewsArticle | null) => {
     setSelectedAlbumId(null);
     setActiveView('news');
     if (article) {
@@ -1954,9 +1991,9 @@ export default function App() {
       window.history.pushState({ view: 'news' }, '', '/?sayfa=haberler');
     }
     scrollPageToTopInstant();
-  };
+  }, []);
 
-  const handleSelectAlbum = (album: Album) => {
+  const handleSelectAlbum = useCallback((album: Album) => {
     setSelectedAlbumId(album.id);
     setSelectedNewsSlug(null);
     setActiveView('albums');
@@ -1966,14 +2003,14 @@ export default function App() {
       `/?album=${encodeURIComponent(album.slug)}`
     );
     scrollPageToTopInstant();
-  };
+  }, []);
 
-  const handleBackToAlbums = () => {
+  const handleBackToAlbums = useCallback(() => {
     setSelectedAlbumId(null);
     setActiveView('albums');
     window.history.pushState({ view: 'albums' }, '', '/?sayfa=albumler');
     scrollPageToTopInstant();
-  };
+  }, []);
 
   const formatCartPhotoTitle = (photo: PhotoItem): string => {
     if (photo.code) {
@@ -1985,102 +2022,125 @@ export default function App() {
     return 'Fotoğraf';
   };
 
-  const handleAddPhotoToCart = (photo: PhotoItem, licenseType: LicenseType) => {
-    const album = cmsAlbums.find((a) => a.id === photo.albumId);
-    const price = licenseType === 'commercial' ? photo.commercialPrice : photo.price;
-    const label =
-      licenseType === 'commercial' ? 'Ticari Baskı & Reklam Lisansı' : 'Web & Sosyal Medya Lisansı';
-    const displayTitle = formatCartPhotoTitle(photo);
+  const cmsAlbumsRef = useRef<Album[]>(cmsAlbums);
+  cmsAlbumsRef.current = cmsAlbums;
 
-    setCartItems((prev) => {
-      const filtered = prev.filter((i) => !(i.type === 'photo' && i.photoId === photo.id));
-      return [
-        ...filtered,
-        {
-          id: `cart-ph-${photo.id}`,
-          type: 'photo',
-          photoId: photo.id,
-          albumId: photo.albumId,
-          title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
-          subtitle: `${photo.filename || ''} · ${label}`,
-          thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
-          licenseType,
-          price,
-        },
-      ];
-    });
-    showToast(`"${displayTitle}" sepete eklendi.`);
-  };
+  const handleAddPhotoToCart = useCallback(
+    (photo: PhotoItem, licenseType: LicenseType) => {
+      const album = cmsAlbumsRef.current.find((a) => a.id === photo.albumId);
+      const price = licenseType === 'commercial' ? photo.commercialPrice : photo.price;
+      const label =
+        licenseType === 'commercial' ? 'Ticari Baskı & Reklam Lisansı' : 'Web & Sosyal Medya Lisansı';
+      const displayTitle = formatCartPhotoTitle(photo);
 
-  const handleAddManyPhotosToCart = (photos: PhotoItem[], licenseType: LicenseType) => {
-    setCartItems((prev) => {
-      const next = [...prev];
-      for (const photo of photos) {
-        const album = cmsAlbums.find((a) => a.id === photo.albumId);
-        const idx = next.findIndex((i) => i.type === 'photo' && i.photoId === photo.id);
-        const displayTitle = formatCartPhotoTitle(photo);
-        const item: CartItem = {
-          id: `cart-ph-${photo.id}`,
-          type: 'photo',
-          photoId: photo.id,
-          albumId: photo.albumId,
-          title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
-          subtitle: `${photo.filename || ''} · Web & Sosyal Medya Lisansı`,
-          thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
-          licenseType,
-          price: photo.price,
-        };
-        if (idx >= 0) {
-          next[idx] = item;
-        } else {
-          next.push(item);
+      setCartItems((prev) => {
+        const filtered = prev.filter((i) => !(i.type === 'photo' && i.photoId === photo.id));
+        return [
+          ...filtered,
+          {
+            id: `cart-ph-${photo.id}`,
+            type: 'photo',
+            photoId: photo.id,
+            albumId: photo.albumId,
+            title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
+            subtitle: `${photo.filename || ''} · ${label}`,
+            thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
+            licenseType,
+            price,
+          },
+        ];
+      });
+      showToast(`"${displayTitle}" sepete eklendi.`);
+    },
+    [showToast]
+  );
+
+  const handleAddManyPhotosToCart = useCallback(
+    (photos: PhotoItem[], licenseType: LicenseType) => {
+      setCartItems((prev) => {
+        const next = [...prev];
+        for (const photo of photos) {
+          const album = cmsAlbumsRef.current.find((a) => a.id === photo.albumId);
+          const idx = next.findIndex((i) => i.type === 'photo' && i.photoId === photo.id);
+          const displayTitle = formatCartPhotoTitle(photo);
+          const item: CartItem = {
+            id: `cart-ph-${photo.id}`,
+            type: 'photo',
+            photoId: photo.id,
+            albumId: photo.albumId,
+            title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
+            subtitle: `${photo.filename || ''} · Web & Sosyal Medya Lisansı`,
+            thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
+            licenseType,
+            price: photo.price,
+          };
+          if (idx >= 0) {
+            next[idx] = item;
+          } else {
+            next.push(item);
+          }
         }
-      }
-      return next;
-    });
-    showToast(`${photos.length} kare sepetinize eklendi.`);
-  };
+        return next;
+      });
+      showToast(`${photos.length} kare sepetinize eklendi.`);
+    },
+    [showToast]
+  );
 
-  const handleAddAlbumBundleToCart = (album: Album) => {
-    const albumPhotos = photosByAlbum[album.id] || [];
-    const totalCount = album.photoCount || albumPhotos.length;
-    const thumb = album.coverUrl || albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || '';
-    setCartItems((prev) => {
-      const filtered = prev.filter((i) => i.albumId !== album.id);
-      return [
-        ...filtered,
-        {
-          id: `cart-alb-${album.id}`,
-          type: 'album',
-          albumId: album.id,
-          title: `${album.title} (Tüm Albüm Paketi)`,
-          subtitle: `${totalCount} adet filigransız orijinal kare`,
-          thumbnailUrl: thumb,
-          licenseType: 'album_bundle',
-          price: album.bundlePrice,
-        },
-      ];
-    });
-    setCartOpen(true);
-  };
+  const handleAddAlbumBundleToCart = useCallback(
+    (album: Album) => {
+      const albumPhotos = photosByAlbum[album.id] || [];
+      const totalCount = album.photoCount || albumPhotos.length;
+      const thumb = album.coverUrl || albumPhotos[0]?.thumbnailUrl || albumPhotos[0]?.previewUrl || '';
+      setCartItems((prev) => {
+        const filtered = prev.filter((i) => i.albumId !== album.id);
+        return [
+          ...filtered,
+          {
+            id: `cart-alb-${album.id}`,
+            type: 'album',
+            albumId: album.id,
+            title: `${album.title} (Tüm Albüm Paketi)`,
+            subtitle: `${totalCount} adet filigransız orijinal kare`,
+            thumbnailUrl: thumb,
+            licenseType: 'album_bundle',
+            price: album.bundlePrice,
+          },
+        ];
+      });
+      setCartOpen(true);
+    },
+    [photosByAlbum]
+  );
 
-  const handleTrackAlbumShare = (albumId: string) => {
+  const handleTrackAlbumShare = useCallback((albumId: string) => {
     const shareCount = incrementAlbumShareLocal(albumId);
     setCmsAlbums((prev) => prev.map((a) => (a.id === albumId ? { ...a, shareCount } : a)));
     setState((prev) => ({
       ...prev,
       albums: prev.albums.map((a) => (a.id === albumId ? { ...a, shareCount } : a)),
     }));
-  };
+  }, []);
 
-  const handleTrackNewsShare = (articleId: string) => {
+  const handleTrackNewsShare = useCallback((articleId: string) => {
     const shareCount = incrementNewsShareLocal(articleId);
     setCmsNews((prev) => prev.map((n) => (n.id === articleId ? { ...n, shareCount } : n)));
     setState((prev) => ({
       ...prev,
       news: prev.news.map((n) => (n.id === articleId ? { ...n, shareCount } : n)),
     }));
-  };
+  }, []);
+
+  const handleSelectKtffMatch = useCallback((match: KtffMatchItem) => {
+    setSelectedKtffMatch(match);
+  }, []);
+  const handleOpenCart = useCallback(() => setCartOpen(true), []);
+  const handleOpenAlbumsView = useCallback(() => handleNavigateView('albums'), [handleNavigateView]);
+  const handleOpenNewsView = useCallback(() => handleNavigateView('news'), [handleNavigateView]);
+  const handleOpenHomeTop = useCallback(() => handleNavigateView('storefront', 'top'), [handleNavigateView]);
+  const handleOpenShareAlbum = useCallback((album: Album) => setShareAlbum(album), []);
+  const handleOpenShareNews = useCallback((article: NewsArticle) => setShareNewsArticle(article), []);
+  const handleInspectPhoto = useCallback((photo: PhotoItem) => setLightboxPhoto(photo), []);
 
   const lightboxAlbum = lightboxPhoto
     ? cmsAlbums.find((a) => a.id === lightboxPhoto.albumId)
@@ -2105,7 +2165,7 @@ export default function App() {
         onClearAllReminders={handleClearAllMatchReminders}
         onTestNotification={handleTestMatchNotification}
         onRefresh={fetchKtffLive}
-        onSelectMatch={(match) => setSelectedKtffMatch(match)}
+        onSelectMatch={handleSelectKtffMatch}
         onOpenKtffPage={handleOpenKtffPage}
       />
 
@@ -2113,7 +2173,7 @@ export default function App() {
         activeView={activeView}
         onNavigateView={handleNavigateView}
         cartCount={cartItems.length}
-        onOpenCart={() => setCartOpen(true)}
+        onOpenCart={handleOpenCart}
         contactSettings={state.contactSettings}
         allMatchNotificationsEnabled={allMatchNotificationsEnabled}
         activeReminderCount={matchReminders.length}
@@ -2132,8 +2192,8 @@ export default function App() {
             supabaseMatches={supabaseMatches}
             onRefreshCms={refreshSupabaseCms}
             onOpenAlbum={handleSelectAlbum}
-            onOpenNews={(article) => handleOpenNewsArticle(article)}
-            onBackHome={() => handleNavigateView('storefront', 'top')}
+            onOpenNews={handleOpenNewsArticle}
+            onBackHome={handleOpenHomeTop}
             onNotify={showToast}
           />
         ) : activeView === 'ktff' ? (
@@ -2148,8 +2208,8 @@ export default function App() {
             loading={ktffLiveLoading}
             error={ktffLiveError}
             onRefreshLive={fetchKtffLive}
-            onSelectMatch={(match) => setSelectedKtffMatch(match)}
-            onBackHome={() => handleNavigateView('storefront', 'top')}
+            onSelectMatch={handleSelectKtffMatch}
+            onBackHome={handleOpenHomeTop}
           />
         ) : activeView === 'news' ? (
           <NewsPage
@@ -2159,12 +2219,12 @@ export default function App() {
             selectedSlug={selectedNewsSlug}
             previewArticle={previewNewsArticle}
             onSelectArticle={handleOpenNewsArticle}
-            onShareArticle={(article) => setShareNewsArticle(article)}
+            onShareArticle={handleOpenShareNews}
             onOpenAlbum={handleSelectAlbum}
-            onBackHome={() => handleNavigateView('storefront', 'top')}
+            onBackHome={handleOpenHomeTop}
           />
         ) : activeView === 'kunye' ? (
-          <KunyePage onBackHome={() => handleNavigateView('storefront', 'top')} />
+          <KunyePage onBackHome={handleOpenHomeTop} />
         ) : selectedAlbum ? (
           <AlbumDetailView
             album={selectedAlbum}
@@ -2172,13 +2232,13 @@ export default function App() {
             loadingPhotos={loadingAlbumPhotos}
             allAlbums={publishedAlbums}
             onBack={handleBackToAlbums}
-            onGoHome={() => handleNavigateView('storefront', 'top')}
+            onGoHome={handleOpenHomeTop}
             onSelectOtherAlbum={handleSelectAlbum}
-            onInspectPhoto={(photo) => setLightboxPhoto(photo)}
+            onInspectPhoto={handleInspectPhoto}
             onAddPhotoToCart={handleAddPhotoToCart}
             onAddManyPhotosToCart={handleAddManyPhotosToCart}
             onAddAlbumBundleToCart={handleAddAlbumBundleToCart}
-            onShareAlbum={(album) => setShareAlbum(album)}
+            onShareAlbum={handleOpenShareAlbum}
           />
         ) : activeView === 'albums' ? (
           <AlbumShowcase
@@ -2186,10 +2246,10 @@ export default function App() {
             photos={allLoadedPhotos}
             loading={cmsLoading}
             isDedicatedPage
-            onGoHome={() => handleNavigateView('storefront', 'top')}
+            onGoHome={handleOpenHomeTop}
             onSelectAlbum={handleSelectAlbum}
-            onShareAlbum={(album) => setShareAlbum(album)}
-            onInspectPhoto={(photo) => setLightboxPhoto(photo)}
+            onShareAlbum={handleOpenShareAlbum}
+            onInspectPhoto={handleInspectPhoto}
             onAddPhotoToCart={handleAddPhotoToCart}
           />
         ) : (
@@ -2225,9 +2285,9 @@ export default function App() {
                   photoCount={totalSupabasePhotoCount}
                   newsCount={publishedNews.length}
                   liveMatchesCount={ktffLive?.liveMatches?.length || 0}
-                  onOpenAlbums={() => handleNavigateView('albums')}
-                  onOpenNews={() => handleNavigateView('news')}
-                  onOpenKtff={() => handleOpenKtffPage()}
+                  onOpenAlbums={handleOpenAlbumsView}
+                  onOpenNews={handleOpenNewsView}
+                  onOpenKtff={handleOpenKtffPage}
                 />
 
                 {/* Büyük Ekran Görselli Albüm Vitrini */}
@@ -2237,7 +2297,7 @@ export default function App() {
                   albumCount={publishedAlbums.length}
                   photoCount={totalSupabasePhotoCount}
                   watermarkConfig={state.globalWatermark}
-                  onExploreAlbums={() => handleNavigateView('albums')}
+                  onExploreAlbums={handleOpenAlbumsView}
                   onSelectAlbum={handleSelectAlbum}
                 />
 
@@ -2266,7 +2326,7 @@ export default function App() {
                   news={publishedNews}
                   loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
-                  onOpenAllNews={() => handleNavigateView('news')}
+                  onOpenAllNews={handleOpenNewsView}
                 />
 
                 {/* A3 Bölüm Geçişi: Canlı Skor Merkezi */}
@@ -2288,7 +2348,7 @@ export default function App() {
                   onSelectFavoriteTeam={handleSelectFavoriteTeam}
                   onToggleReminder={handleToggleMatchReminder}
                   onRefresh={fetchKtffLive}
-                  onSelectMatch={(match) => setSelectedKtffMatch(match)}
+                  onSelectMatch={handleSelectKtffMatch}
                   onOpenKtffPage={handleOpenKtffPage}
                 />
 
@@ -2307,10 +2367,10 @@ export default function App() {
                     albums={publishedAlbums}
                     photos={allLoadedPhotos}
                     loading={cmsLoading}
-                    onOpenAlbumsPage={() => handleNavigateView('albums')}
+                    onOpenAlbumsPage={handleOpenAlbumsView}
                     onSelectAlbum={handleSelectAlbum}
-                    onShareAlbum={(album) => setShareAlbum(album)}
-                    onInspectPhoto={(photo) => setLightboxPhoto(photo)}
+                    onShareAlbum={handleOpenShareAlbum}
+                    onInspectPhoto={handleInspectPhoto}
                     onAddPhotoToCart={handleAddPhotoToCart}
                   />
                 </div>
@@ -2323,8 +2383,8 @@ export default function App() {
                   news={publishedNews}
                   loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
-                  onShareArticle={(article) => setShareNewsArticle(article)}
-                  onOpenAllNews={() => handleNavigateView('news')}
+                  onShareArticle={handleOpenShareNews}
+                  onOpenAllNews={handleOpenNewsView}
                 />
 
                 {/* A3 Bölüm Geçişi: Sponsor Alanı */}
@@ -2333,7 +2393,7 @@ export default function App() {
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
                 <section
                   id="reklamlar"
-                  className="l4-surface-secondary dark:bg-[#0B0E16]"
+                  className="l4-surface-secondary dark:bg-[#0B0E16] perf-offscreen-section"
                 >
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8 sm:space-y-10">
                     {(midRect1Ad || midRect2Ad) && (
@@ -2355,7 +2415,7 @@ export default function App() {
 
                 {/* Reklam Alanı 5: Standart 728 × 90 Alt Leaderboard */}
                 {bottomLeaderboardAd && (
-                  <div className="l4-surface-secondary dark:bg-[#0B0E16]">
+                  <div className="l4-surface-secondary dark:bg-[#0B0E16] perf-offscreen-section">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
                       <AdBanner slot={bottomLeaderboardAd} contactSettings={state.contactSettings} />
                     </div>

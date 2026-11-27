@@ -17,7 +17,7 @@ interface NewsCoverPhotoProps {
   imgClassName?: string;
 }
 
-export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = ({
+export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = React.memo(({
   src,
   alt,
   maxEdge = 760,
@@ -77,7 +77,7 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = ({
       {showSignature && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute bottom-0 right-0 z-20 flex items-center bg-gradient-to-br from-white/38 via-white/26 to-white/18 backdrop-blur-sm border-t border-l border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),-2px_-2px_12px_rgba(0,0,0,0.16)] ${
+          className={`pointer-events-none select-none absolute bottom-0 right-0 z-20 flex items-center bg-gradient-to-br from-white/85 via-white/75 to-white/65 border-t border-l border-white/60 shadow-[-2px_-2px_10px_rgba(0,0,0,0.14)] ${
             variant === 'hero'
               ? 'gap-2 pl-2.5 pr-3 py-1.5 sm:pl-3 sm:pr-3.5 sm:py-1.5 rounded-tl-xl'
               : 'gap-1.5 pl-2 pr-2.5 py-1 rounded-tl-lg'
@@ -102,4 +102,5 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = ({
       )}
     </div>
   );
-};
+});
+

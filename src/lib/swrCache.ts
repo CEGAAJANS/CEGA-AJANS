@@ -17,13 +17,81 @@ export const SWR_CACHE_KEYS = {
   topScorers: 'cegaajans_swr_top_scorers_v1',
 } as const;
 
+const memorySwrCache = new Map<string, unknown>();
+const pendingWrites = new Map<string, () => string>();
+let flushTimer: number | null = null;
+let flushIdleId: number | null = null;
+let flushListenersAttached = false;
+
+function flushPendingSwrWrites(): void {
+  if (typeof window === 'undefined' || pendingWrites.size === 0) return;
+  if (flushTimer !== null) {
+    window.clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+  if (flushIdleId !== null && typeof win.cancelIdleCallback === 'function') {
+    win.cancelIdleCallback(flushIdleId);
+    flushIdleId = null;
+  }
+  const entries = Array.from(pendingWrites.entries());
+  pendingWrites.clear();
+  for (const [key, serialize] of entries) {
+    try {
+      window.localStorage.setItem(key, serialize());
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
+  }
+}
+
+function scheduleSwrWrite(key: string, value: unknown, serialize: () => string): void {
+  memorySwrCache.set(key, value);
+  if (typeof window === 'undefined') return;
+  pendingWrites.set(key, serialize);
+
+  if (!flushListenersAttached) {
+    flushListenersAttached = true;
+    window.addEventListener('pagehide', flushPendingSwrWrites);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingSwrWrites();
+      }
+    });
+  }
+
+  if (flushTimer !== null || flushIdleId !== null) return;
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    flushIdleId = win.requestIdleCallback(
+      () => {
+        flushIdleId = null;
+        flushPendingSwrWrites();
+      },
+      { timeout: 600 }
+    );
+  } else {
+    flushTimer = window.setTimeout(() => {
+      flushTimer = null;
+      flushPendingSwrWrites();
+    }, 180);
+  }
+}
+
 export function readSwrCache<T>(key: string): T[] | null {
+  if (memorySwrCache.has(key)) {
+    const cached = memorySwrCache.get(key);
+    return Array.isArray(cached) ? (cached as T[]) : null;
+  }
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
+    memorySwrCache.set(key, parsed);
     return parsed as T[];
   } catch {
     return null;
@@ -31,21 +99,23 @@ export function readSwrCache<T>(key: string): T[] | null {
 }
 
 export function writeSwrCache<T>(key: string, items: T[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(items));
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
+  scheduleSwrWrite(key, items, () => JSON.stringify(items));
 }
 
 export function readSwrRecordCache<T>(key: string): Record<string, T[]> | null {
+  if (memorySwrCache.has(key)) {
+    const cached = memorySwrCache.get(key);
+    return cached && typeof cached === 'object' && !Array.isArray(cached)
+      ? (cached as Record<string, T[]>)
+      : null;
+  }
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    memorySwrCache.set(key, parsed);
     return parsed as Record<string, T[]>;
   } catch {
     return null;
@@ -53,12 +123,7 @@ export function readSwrRecordCache<T>(key: string): Record<string, T[]> | null {
 }
 
 export function writeSwrRecordCache<T>(key: string, record: Record<string, T[]>): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(record));
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
+  scheduleSwrWrite(key, record, () => JSON.stringify(record));
 }
 
 export function readCachedMatches(): KtffMatchItem[] | null {
@@ -72,7 +137,12 @@ export function readCachedMatches(): KtffMatchItem[] | null {
 }
 
 export function writeCachedMatches(items: KtffMatchItem[]): void {
-  writeSwrCache(SWR_CACHE_KEYS.matches, items);
+  // Store lightweight match summaries in localStorage (omit bulky lineups/officials which detail modal fetches on demand)
+  scheduleSwrWrite(SWR_CACHE_KEYS.matches, items, () =>
+    JSON.stringify(
+      items.map(({ lineups: _lineups, officials: _officials, referees: _referees, ...slim }) => slim)
+    )
+  );
 }
 
 export function readCachedLeagues(): KtffLeagueOption[] | null {

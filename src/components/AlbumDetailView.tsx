@@ -552,7 +552,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                       imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
                     />
 
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/85 backdrop-blur-sm border border-white/15 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20 shadow-sm">
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/88 border border-white/15 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20 shadow-sm">
                       {numLabel}
                     </div>
 

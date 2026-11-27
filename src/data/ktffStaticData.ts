@@ -146,37 +146,66 @@ export function findCustomTeamLogo(teamName?: string): string | undefined {
   return undefined;
 }
 
+const LOGO_LOOKUP_CACHE = new Map<string, string | undefined>();
+
 export function findKtffTeamLogo(teamName?: string): string | undefined {
   if (!teamName) return undefined;
+  if (LOGO_LOOKUP_CACHE.has(teamName)) {
+    return LOGO_LOOKUP_CACHE.get(teamName);
+  }
+
+  let resolved: string | undefined;
 
   const customOverride = findCustomTeamLogo(teamName);
-  if (customOverride) return customOverride;
-
-  const trExact = EXACT_LOGO_BY_NAME[teamName.toLocaleLowerCase('tr-TR').trim()];
-  if (trExact) return trExact;
-
-  const exact = EXACT_LOGO_BY_NAME[teamName.toLowerCase().trim()];
-  if (exact) return exact;
-
-  const key = normalizeTeamKey(teamName);
-  if (!key) return undefined;
-
-  if (ALIAS_LOGO_MAP[key]) return ALIAS_LOGO_MAP[key];
-
-  for (const [normName, url] of NORMALIZED_LOGO_ENTRIES) {
-    if (normName === key) return url;
-  }
-  for (const [normName, url] of NORMALIZED_LOGO_ENTRIES) {
-    if (normName && (normName.includes(key) || key.includes(normName))) {
-      return url;
+  if (customOverride) {
+    resolved = customOverride;
+  } else {
+    const trExact = EXACT_LOGO_BY_NAME[teamName.toLocaleLowerCase('tr-TR').trim()];
+    if (trExact) {
+      resolved = trExact;
+    } else {
+      const exact = EXACT_LOGO_BY_NAME[teamName.toLowerCase().trim()];
+      if (exact) {
+        resolved = exact;
+      } else {
+        const key = normalizeTeamKey(teamName);
+        if (key) {
+          if (ALIAS_LOGO_MAP[key]) {
+            resolved = ALIAS_LOGO_MAP[key];
+          } else {
+            for (const [normName, url] of NORMALIZED_LOGO_ENTRIES) {
+              if (normName === key) {
+                resolved = url;
+                break;
+              }
+            }
+            if (!resolved) {
+              for (const [normName, url] of NORMALIZED_LOGO_ENTRIES) {
+                if (normName && (normName.includes(key) || key.includes(normName))) {
+                  resolved = url;
+                  break;
+                }
+              }
+            }
+            if (!resolved) {
+              for (const [aliasKey, url] of Object.entries(ALIAS_LOGO_MAP)) {
+                if (key.includes(aliasKey) || aliasKey.includes(key)) {
+                  resolved = url;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
-  for (const [aliasKey, url] of Object.entries(ALIAS_LOGO_MAP)) {
-    if (key.includes(aliasKey) || aliasKey.includes(key)) {
-      return url;
-    }
+
+  if (LOGO_LOOKUP_CACHE.size > 1500) {
+    LOGO_LOOKUP_CACHE.clear();
   }
-  return undefined;
+  LOGO_LOOKUP_CACHE.set(teamName, resolved);
+  return resolved;
 }
 
 export function getKtffTeamLogo(teamName: string): string {

@@ -29,7 +29,7 @@ function formatTrDate(iso: string, lang: 'tr' | 'en'): string {
   }
 }
 
-export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
+export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
   news,
   loading = false,
   onReadArticle,
@@ -374,4 +374,5 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
       </div>
     </section>
   );
-};
+});
+

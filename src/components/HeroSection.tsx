@@ -32,7 +32,7 @@ interface HeroSlide {
   photoLabel?: string;
 }
 
-export const HeroSection: React.FC<HeroSectionProps> = ({
+export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
   albums,
   photos,
   albumCount,
@@ -307,6 +307,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                       isPreWatermarked={activeSlide.isPreWatermarked}
                       maxEdge={1100}
                       sizes="(max-width: 1024px) 100vw, 58vw"
+                      loading="lazy"
+                      decoding="async"
                       priority
                       className="w-full h-full"
                       imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.025]"
@@ -343,6 +345,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     watermarkConfig={watermarkConfig}
                     maxEdge={1100}
                     sizes="(max-width: 1024px) 100vw, 58vw"
+                    loading="lazy"
+                    decoding="async"
                     priority
                     className="w-full h-full"
                     imgClassName="lg:h-full object-cover"
@@ -402,7 +406,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                           isPreWatermarked={slide.isPreWatermarked}
                           maxEdge={280}
                           sizes="(max-width: 640px) 20vw, 140px"
-                          loading="eager"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full"
                         />
                         {isActive && (
@@ -455,4 +460,5 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       </div>
     </section>
   );
-};
+});
+

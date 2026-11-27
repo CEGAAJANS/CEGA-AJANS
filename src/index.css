@@ -19,7 +19,6 @@
       radial-gradient(circle at 85% 18%, rgba(242, 183, 5, 0.06), transparent 42%);
     background-size: 100% 100%, 100% 100%;
     color: #09090b;
-    scroll-behavior: smooth;
     overflow-anchor: none;
     overflow-x: clip;
     overscroll-behavior-x: none;
@@ -136,8 +135,16 @@
 
 .ticker-viewport:hover .ticker-track,
 .ticker-viewport:active .ticker-track,
-.ticker-viewport:focus-within .ticker-track {
+.ticker-viewport:focus-within .ticker-track,
+.ticker-viewport.ticker-paused .ticker-track {
   animation-play-state: paused;
+}
+
+@supports (content-visibility: auto) {
+  .perf-offscreen-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 560px;
+  }
 }
 
 @keyframes reminder-gentle-pulse {
