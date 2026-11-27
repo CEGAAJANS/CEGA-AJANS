@@ -1,6 +1,4 @@
-importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
-
-const CACHE_NAME = 'cegaajans-pwa-v60';
+const CACHE_NAME = 'cegaajans-pwa-v61';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -312,39 +310,79 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Passive push listener: records OneSignal server push keys into sync state so client never duplicates alerts
+// Native W3C Web Push listener: always shows OS/lock-screen notification (required by iOS APNs)
+// and records event key into sync state so open tabs never duplicate alerts.
 self.addEventListener('push', (event) => {
-  if (!event.data) return;
   event.waitUntil(
     (async () => {
+      let title = 'CegaAjans Canlı Skor';
+      let body = 'Takip ettiğiniz karşılaşmada yeni bir gelişme var.';
+      let icon = '/assets/aistudio/app-icon-192-v3.png';
+      let badge = '/assets/aistudio/app-icon-192-v3.png';
+      let tag = `cega-push-${Date.now()}`;
+      let targetUrl = '/?sayfa=ligler';
+      let customData = {};
+
+      if (event.data) {
+        try {
+          const raw = event.data.json();
+          if (raw && typeof raw === 'object') {
+            if (typeof raw.title === 'string' && raw.title.trim()) title = raw.title.trim();
+            if (typeof raw.body === 'string' && raw.body.trim()) body = raw.body.trim();
+            if (typeof raw.icon === 'string' && raw.icon.trim()) icon = raw.icon.trim();
+            if (typeof raw.badge === 'string' && raw.badge.trim()) badge = raw.badge.trim();
+            if (typeof raw.tag === 'string' && raw.tag.trim()) tag = raw.tag.trim();
+            if (typeof raw.url === 'string' && raw.url.trim()) targetUrl = raw.url.trim();
+            customData = raw.data || raw.additionalData || raw?.custom?.a || {};
+          }
+        } catch {
+          try {
+            const text = event.data.text();
+            if (text && text.trim()) body = text.trim();
+          } catch {
+            // Keep default title/body
+          }
+        }
+      }
+
       try {
-        const raw = event.data.json();
-        const customData = raw?.custom?.a || raw?.data || raw?.additionalData || {};
         const matchId = customData.matchId ? String(customData.matchId) : '';
         const phase = customData.statusPhase ? String(customData.statusPhase) : '';
         const scoreText = customData.scoreText ? String(customData.scoreText) : '';
-        if (!matchId || !phase) return;
+        if (matchId && phase && phase !== 'test') {
+          const eventKey =
+            phase === 'goal' && scoreText
+              ? `${matchId}:goal:${scoreText}`
+              : `${matchId}:${phase}`;
 
-        const eventKey =
-          phase === 'goal' && scoreText
-            ? `${matchId}:goal:${scoreText}`
-            : `${matchId}:${phase}`;
+          const state = await readSwSyncState();
+          if (state) {
+            const fired = buildFiredKeySet(state.firedKeys);
+            fired.add(eventKey);
+            const firedKeys = Array.from(fired).slice(-250);
+            await writeSwSyncState({ ...state, firedKeys, lastPushAt: Date.now() });
+          }
 
-        const state = await readSwSyncState();
-        if (state) {
-          const fired = buildFiredKeySet(state.firedKeys);
-          fired.add(eventKey);
-          const firedKeys = Array.from(fired).slice(-250);
-          await writeSwSyncState({ ...state, firedKeys, lastPushAt: Date.now() });
-        }
-
-        const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        for (const client of clients) {
-          client.postMessage({ type: 'PUSH_STATE_SYNCED', eventKey });
+          const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+          for (const client of clients) {
+            client.postMessage({ type: 'PUSH_STATE_SYNCED', eventKey });
+          }
         }
       } catch {
-        // Ignore non-JSON push payloads
+        // Non-blocking sync state update
       }
+
+      await self.registration.showNotification(title, {
+        body,
+        icon,
+        badge,
+        tag,
+        renotify: true,
+        data: {
+          url: targetUrl,
+          ...customData,
+        },
+      });
     })()
   );
 });
@@ -457,12 +495,12 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
-  const tag = String(event.notification?.tag || '');
-  // Only handle our local browser alerts; let OneSignal SDK handle its own push clicks
-  if (!tag.startsWith('alert-') && !tag.startsWith('cegaajans-')) {
-    return;
-  }
   event.notification.close();
+  const targetUrl =
+    (event.notification?.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/?sayfa=ligler') || '/?sayfa=ligler';
+
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
@@ -471,7 +509,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('/?sayfa=ligler');
+        return self.clients.openWindow(targetUrl);
       }
       return undefined;
     })

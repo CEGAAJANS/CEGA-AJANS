@@ -10,7 +10,7 @@
 // 4. Resmi Puan Durumu (/puan-durumu -> public.standings) ve
 //    Resmi Gol Krallığı (/gol-kralligi -> public.top_scorers) tablolarını günceller
 // 5. Maç Başlangıcı, Gol, Devre Arası (İY) ve Maç Sonu (MS) geçişlerinde
-//    OneSignal REST API ile match_<id>="true" veya all_matches="true" abonelerine bildirim gönderir.
+//    yerli W3C Web Push (VAPID + RFC 8291 aes128gcm) ile iOS APNs / Android FCM abonelerine bildirim gönderir.
 //
 // ÖNCELİK: Önce doğrudan native fetch() kullanır (0 Browserless kredisi!).
 // Yalnızca Cloudflare/WAF engeli görülürse ve BROWSERLESS_API_KEY tanımlıysa aktif maç saatlerinde yedek kullanır.
@@ -18,7 +18,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 const KTFF_BASE = 'https://ktff.org';
-const ONESIGNAL_APP_ID = '9108ee79-51c5-4806-831e-60f495242655';
+const VAPID_SUBJECT = 'mailto:info@cegaajansphoto.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -1279,21 +1279,36 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   return { wasLive, wasPlayed, wasHT };
 }
 
-type OneSignalMatchPhase = 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'fulltime';
+type PushMatchPhase = 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'fulltime' | 'test';
 
-const ONESIGNAL_BRAND_ICON =
-  'https://cegaajansphoto.com/assets/aistudio/LOGO_KOPYA_G_LGEL__9f2929be.png';
+const BRAND_PUSH_ICON = 'https://cegaajansphoto.com/assets/aistudio/app-icon-192-v3.png';
 
-const ONESIGNAL_PHASE_STYLE: Record<
-  OneSignalMatchPhase,
-  { symbol: string; badgeTr: string; badgeEn: string; accentHex: string }
+const PUSH_PHASE_STYLE: Record<
+  PushMatchPhase,
+  { symbol: string; badgeTr: string; badgeEn: string }
 > = {
-  reminder: { symbol: '⏰', badgeTr: '30 DK KALDI', badgeEn: '30 MIN LEFT', accentHex: 'FFEAB308' },
-  kickoff: { symbol: '🔴', badgeTr: 'CANLI', badgeEn: 'LIVE', accentHex: 'FFDC2626' },
-  goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE', accentHex: 'FF16A34A' },
-  halftime: { symbol: '⏸️', badgeTr: 'İY', badgeEn: 'HT', accentHex: 'FFD97706' },
-  fulltime: { symbol: '🏁', badgeTr: 'MS', badgeEn: 'FT', accentHex: 'FF27272A' },
+  reminder: { symbol: '⏰', badgeTr: '30 DK KALDI', badgeEn: '30 MIN LEFT' },
+  kickoff: { symbol: '🔴', badgeTr: 'CANLI', badgeEn: 'LIVE' },
+  goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE' },
+  halftime: { symbol: '⏸️', badgeTr: 'İY', badgeEn: 'HT' },
+  fulltime: { symbol: '🏁', badgeTr: 'MS', badgeEn: 'FT' },
+  test: { symbol: '🔔', badgeTr: 'TEST', badgeEn: 'TEST' },
 };
+
+interface VapidKeyBundle {
+  publicKey: string;
+  privateKey: CryptoKey;
+}
+
+interface PushSubscriptionRow {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  all_matches: boolean;
+  favorite_team: string | null;
+  match_ids: string[] | null;
+  lang: string | null;
+}
 
 function normalizeFavTeamTag(raw?: string | null): string {
   return (raw || '')
@@ -1312,9 +1327,366 @@ function normalizeFavTeamTag(raw?: string | null): string {
     .trim();
 }
 
-async function sendOneSignalNotification(
+function base64UrlEncode(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlDecode(str: string): Uint8Array {
+  const clean = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+  const pad = clean.length % 4 === 0 ? '' : '='.repeat(4 - (clean.length % 4));
+  const bin = atob(clean + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+function concatUint8Arrays(...arrays: Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const a of arrays) total += a.length;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const a of arrays) {
+    out.set(a, offset);
+    offset += a.length;
+  }
+  return out;
+}
+
+function isSafePushEndpointUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host === '::1' ||
+      host.startsWith('[fc') ||
+      host.startsWith('[fd') ||
+      host.startsWith('[fe80')
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureVapidKeys(
+  supabase: ReturnType<typeof createClient>
+): Promise<VapidKeyBundle> {
+  const { data: existing, error: readErr } = await supabase
+    .from('private_push_keys')
+    .select('vapid_public_key, vapid_private_jwk')
+    .eq('id', 'default')
+    .maybeSingle();
+
+  if (readErr) {
+    throw new Error(`private_push_keys okunamadı (${readErr.message}). Push SQL migrasyonunu çalıştırın.`);
+  }
+
+  if (existing?.vapid_private_jwk && existing?.vapid_public_key) {
+    const privateKey = await crypto.subtle.importKey(
+      'jwk',
+      existing.vapid_private_jwk as JsonWebKey,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['sign']
+    );
+    // Ensure public.push_config is also populated
+    await supabase
+      .from('push_config')
+      .upsert(
+        {
+          id: 'default',
+          vapid_public_key: String(existing.vapid_public_key),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+    return {
+      publicKey: String(existing.vapid_public_key),
+      privateKey,
+    };
+  }
+
+  const keyPair = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+
+  const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.publicKey));
+  const publicKey = base64UrlEncode(rawPub);
+  const privateJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
+  const nowIso = new Date().toISOString();
+
+  const { error: privErr } = await supabase.from('private_push_keys').upsert(
+    {
+      id: 'default',
+      vapid_public_key: publicKey,
+      vapid_private_jwk: privateJwk,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    { onConflict: 'id' }
+  );
+  if (privErr) {
+    throw new Error(`VAPID private key kaydedilemedi: ${privErr.message}`);
+  }
+
+  const { error: pubErr } = await supabase.from('push_config').upsert(
+    {
+      id: 'default',
+      vapid_public_key: publicKey,
+      updated_at: nowIso,
+    },
+    { onConflict: 'id' }
+  );
+  if (pubErr) {
+    throw new Error(`VAPID public key kaydedilemedi: ${pubErr.message}`);
+  }
+
+  const signingKey = await crypto.subtle.importKey(
+    'jwk',
+    privateJwk,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign']
+  );
+
+  return { publicKey, privateKey: signingKey };
+}
+
+async function buildVapidAuthHeader(
+  endpointOrigin: string,
+  bundle: VapidKeyBundle
+): Promise<string> {
+  const enc = new TextEncoder();
+  const headerB64 = base64UrlEncode(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+  const payloadB64 = base64UrlEncode(
+    enc.encode(
+      JSON.stringify({
+        aud: endpointOrigin,
+        exp,
+        sub: VAPID_SUBJECT,
+      })
+    )
+  );
+  const unsignedToken = `${headerB64}.${payloadB64}`;
+  const sigBuf = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    bundle.privateKey,
+    enc.encode(unsignedToken)
+  );
+  const sigB64 = base64UrlEncode(new Uint8Array(sigBuf));
+  return `vapid t=${unsignedToken}.${sigB64}, k=${bundle.publicKey}`;
+}
+
+async function encryptWebPushPayload(
+  plaintextJson: string,
+  p256dhBase64Url: string,
+  authBase64Url: string
+): Promise<Uint8Array> {
+  const enc = new TextEncoder();
+  const clientPublicBytes = base64UrlDecode(p256dhBase64Url);
+  const authSecretBytes = base64UrlDecode(authBase64Url);
+  if (clientPublicBytes.length !== 65 || clientPublicBytes[0] !== 0x04) {
+    throw new Error('Invalid client p256dh public key');
+  }
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const asKeyPair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits']
+  );
+  const asPublicBytes = new Uint8Array(await crypto.subtle.exportKey('raw', asKeyPair.publicKey));
+
+  const uaPublicKey = await crypto.subtle.importKey(
+    'raw',
+    clientPublicBytes,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+
+  const ecdhSecret = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: 'ECDH', public: uaPublicKey },
+      asKeyPair.privateKey,
+      256
+    )
+  );
+
+  const ecdhHkdfKey = await crypto.subtle.importKey('raw', ecdhSecret, 'HKDF', false, ['deriveBits']);
+  const keyInfo = concatUint8Arrays(
+    enc.encode('WebPush: info\0'),
+    clientPublicBytes,
+    asPublicBytes
+  );
+  const ikm = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: authSecretBytes,
+        info: keyInfo,
+      },
+      ecdhHkdfKey,
+      256
+    )
+  );
+
+  const prkHkdfKey = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  const cek = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt,
+        info: enc.encode('Content-Encoding: aes128gcm\0'),
+      },
+      prkHkdfKey,
+      128
+    )
+  );
+  const nonce = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt,
+        info: enc.encode('Content-Encoding: nonce\0'),
+      },
+      prkHkdfKey,
+      96
+    )
+  );
+
+  const plaintextBytes = enc.encode(plaintextJson);
+  const paddedPlaintext = new Uint8Array(plaintextBytes.length + 1);
+  paddedPlaintext.set(plaintextBytes, 0);
+  paddedPlaintext[plaintextBytes.length] = 0x02; // RFC 8188 final record delimiter
+
+  const aesKey = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce, tagLength: 128 },
+      aesKey,
+      paddedPlaintext
+    )
+  );
+
+  // RFC 8188 aes128gcm header: salt(16) || rs(4, 4096) || idlen(1, 65) || keyid(65)
+  const header = new Uint8Array(16 + 4 + 1 + asPublicBytes.length);
+  header.set(salt, 0);
+  const view = new DataView(header.buffer);
+  view.setUint32(16, 4096, false);
+  header[20] = asPublicBytes.length;
+  header.set(asPublicBytes, 21);
+
+  return concatUint8Arrays(header, ciphertext);
+}
+
+async function sendSingleWebPush(
+  sub: PushSubscriptionRow,
+  payloadJson: string,
+  bundle: VapidKeyBundle,
+  options?: { topic?: string; ttl?: number }
+): Promise<{ ok: boolean; status: number; expired: boolean; error?: string }> {
+  const endpointUrl = isSafePushEndpointUrl(sub.endpoint);
+  if (!endpointUrl) {
+    return { ok: false, status: 400, expired: true, error: 'Unsafe push endpoint URL' };
+  }
+
+  try {
+    const encryptedBody = await encryptWebPushPayload(payloadJson, sub.p256dh, sub.auth);
+    const authorization = await buildVapidAuthHeader(endpointUrl.origin, bundle);
+
+    const headers: Record<string, string> = {
+      Authorization: authorization,
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      TTL: String(options?.ttl ?? 3600),
+      Urgency: 'high',
+    };
+
+    const rawTopic = (options?.topic || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+    if (rawTopic) {
+      headers.Topic = rawTopic;
+    }
+
+    const res = await fetch(endpointUrl.toString(), {
+      method: 'POST',
+      headers,
+      body: encryptedBody,
+    });
+
+    if (res.status >= 200 && res.status < 300) {
+      return { ok: true, status: res.status, expired: false };
+    }
+
+    const expired = res.status === 404 || res.status === 410;
+    const errText = await res.text().catch(() => '');
+    return {
+      ok: false,
+      status: res.status,
+      expired,
+      error: `Push ${res.status}: ${errText.slice(0, 160)}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      expired: false,
+      error: err instanceof Error ? err.message : 'Push encrypt/fetch error',
+    };
+  }
+}
+
+async function loadAllPushSubscriptions(
+  supabase: ReturnType<typeof createClient>
+): Promise<{ rows: PushSubscriptionRow[]; error?: string }> {
+  const allRows: PushSubscriptionRow[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await supabase
+      .from('push_subscriptions')
+      .select('endpoint, p256dh, auth, all_matches, favorite_team, match_ids, lang')
+      .range(from, from + 999);
+    if (error) {
+      return { rows: [], error: error.message };
+    }
+    if (!data || data.length === 0) break;
+    for (const r of data) {
+      allRows.push(r as PushSubscriptionRow);
+    }
+    if (data.length < 1000) break;
+  }
+  return { rows: allRows };
+}
+
+async function sendNativeWebPushForMatchEvent(
+  supabase: ReturnType<typeof createClient>,
+  bundle: VapidKeyBundle,
+  subscriptions: PushSubscriptionRow[],
   matchId: string,
-  phase: OneSignalMatchPhase,
+  phase: PushMatchPhase,
   headingTr: string,
   contentTr: string,
   headingEn: string,
@@ -1326,69 +1698,38 @@ async function sendOneSignalNotification(
     homeTeam?: string;
     awayTeam?: string;
   }
-): Promise<{ ok: boolean; error?: string }> {
-  const apiKey = Deno.env.get('ONESIGNAL_REST_API_KEY')?.trim();
-  if (!apiKey) {
-    const msg = 'ONESIGNAL_REST_API_KEY secret is not configured; skipping push.';
-    console.warn(`[ktff-sync] ${msg}`);
-    return { ok: false, error: msg };
-  }
+): Promise<{ ok: boolean; sentCount: number; matchedCount: number; error?: string }> {
+  const homeNorm = normalizeFavTeamTag(meta?.homeTeam);
+  const awayNorm = normalizeFavTeamTag(meta?.awayTeam);
 
-  const style = ONESIGNAL_PHASE_STYLE[phase];
-  const resolvedIcon =
-    meta?.iconUrl && /^https?:\/\//i.test(meta.iconUrl) ? meta.iconUrl : ONESIGNAL_BRAND_ICON;
-
-  const scoreCollapseSuffix =
-    phase === 'goal' && meta?.scoreText
-      ? `_${meta.scoreText.replace(/[^0-9a-zA-Z]+/g, '-')}`
-      : '';
-
-  const webPushTopic = `m_${matchId}_${phase}${scoreCollapseSuffix}`.slice(0, 64);
-
-  const filterClauses: Array<Record<string, string>> = [
-    { field: 'tag', key: 'all_matches', relation: '=', value: 'true' },
-    { field: 'tag', key: 'm1', relation: '=', value: matchId },
-    { field: 'tag', key: 'm2', relation: '=', value: matchId },
-    { field: 'tag', key: 'm3', relation: '=', value: matchId },
-    { field: 'tag', key: 'm4', relation: '=', value: matchId },
-    { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
-  ];
-
-  const normTeams = new Set<string>();
-  const rawTeams = new Set<string>();
-  for (const team of [meta?.homeTeam, meta?.awayTeam]) {
-    const trimmed = (team || '').trim();
-    if (!trimmed) continue;
-    rawTeams.add(trimmed);
-    const norm = normalizeFavTeamTag(trimmed);
-    if (norm) normTeams.add(norm);
-  }
-  for (const norm of normTeams) {
-    filterClauses.push({ field: 'tag', key: 'fav_team', relation: '=', value: norm });
-  }
-  for (const raw of rawTeams) {
-    filterClauses.push({ field: 'tag', key: 'favorite_team', relation: '=', value: raw });
-  }
-
-  const filters: Array<Record<string, string>> = [];
-  filterClauses.forEach((clause, idx) => {
-    if (idx > 0) filters.push({ operator: 'OR' });
-    filters.push(clause);
+  const matchedSubs = subscriptions.filter((sub) => {
+    if (sub.all_matches) return true;
+    const favNorm = normalizeFavTeamTag(sub.favorite_team);
+    if (favNorm && (favNorm === homeNorm || favNorm === awayNorm)) return true;
+    if (Array.isArray(sub.match_ids) && sub.match_ids.includes(matchId)) return true;
+    return false;
   });
 
-  const payload = JSON.stringify({
-    app_id: ONESIGNAL_APP_ID,
-    target_channel: 'push',
-    headings: { tr: headingTr, en: headingEn },
-    contents: { tr: contentTr, en: contentEn },
-    priority: 10,
-    ttl: 3600,
-    chrome_web_icon: resolvedIcon,
-    chrome_web_badge: ONESIGNAL_BRAND_ICON,
-    firefox_icon: resolvedIcon,
-    web_push_topic: webPushTopic,
-    filters,
-    url: 'https://cegaajansphoto.com/?sayfa=ligler',
+  if (matchedSubs.length === 0) {
+    return { ok: true, sentCount: 0, matchedCount: 0 };
+  }
+
+  const style = PUSH_PHASE_STYLE[phase];
+  const resolvedIcon =
+    meta?.iconUrl && /^https?:\/\//i.test(meta.iconUrl) ? meta.iconUrl : BRAND_PUSH_ICON;
+  const scoreSuffix =
+    phase === 'goal' && meta?.scoreText
+      ? `_${meta.scoreText.replace(/[^0-9a-zA-Z]+/g, '')}`
+      : '';
+  const topic = `m_${matchId}_${phase}${scoreSuffix}`.slice(0, 32);
+
+  const payloadTr = JSON.stringify({
+    title: headingTr,
+    body: contentTr,
+    icon: resolvedIcon,
+    badge: BRAND_PUSH_ICON,
+    tag: `cega-${topic}`,
+    url: '/?sayfa=ligler',
     data: {
       matchId,
       statusPhase: phase,
@@ -1399,40 +1740,51 @@ async function sendOneSignalNotification(
     },
   });
 
-  const authHeadersToTry =
-    /^(Key|Basic)\s+/i.test(apiKey)
-      ? [apiKey]
-      : apiKey.startsWith('os_v')
-        ? [`Key ${apiKey}`, `Basic ${apiKey}`]
-        : [`Basic ${apiKey}`, `Key ${apiKey}`];
+  const payloadEn = JSON.stringify({
+    title: headingEn,
+    body: contentEn,
+    icon: resolvedIcon,
+    badge: BRAND_PUSH_ICON,
+    tag: `cega-${topic}`,
+    url: '/?sayfa=ligler',
+    data: {
+      matchId,
+      statusPhase: phase,
+      statusBadge: style.badgeEn,
+      statusSymbol: style.symbol,
+      league: meta?.league || '',
+      scoreText: meta?.scoreText || '',
+    },
+  });
 
-  let lastStatus = 0;
-  let lastErrBody = '';
+  let sentCount = 0;
+  let lastError = '';
+  const expiredEndpoints: string[] = [];
 
-  for (const authHeader of authHeadersToTry) {
-    const res = await fetch('https://api.onesignal.com/notifications', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: authHeader,
-      },
-      body: payload,
-    });
-
+  await runWithConcurrency(matchedSubs, 15, async (sub) => {
+    const payload = sub.lang === 'en' ? payloadEn : payloadTr;
+    const res = await sendSingleWebPush(sub, payload, bundle, { topic, ttl: 3600 });
     if (res.ok) {
-      return { ok: true };
+      sentCount += 1;
+    } else {
+      if (res.expired) {
+        expiredEndpoints.push(sub.endpoint);
+      }
+      if (res.error) lastError = res.error;
     }
+  });
 
-    lastStatus = res.status;
-    lastErrBody = await res.text().catch(() => '');
-    if (res.status !== 401 && res.status !== 403) {
-      break;
-    }
+  if (expiredEndpoints.length > 0) {
+    await supabase.from('push_subscriptions').delete().in('endpoint', expiredEndpoints);
   }
 
-  const errMsg = `OneSignal API error (${lastStatus}): ${lastErrBody.slice(0, 220)}`;
-  console.warn(`[ktff-sync] ${errMsg}`);
-  return { ok: false, error: errMsg };
+  // If every single active (non-expired) subscriber failed with server/network error, return ok: false so caller knows
+  const activeAttempted = matchedSubs.length - expiredEndpoints.length;
+  if (activeAttempted > 0 && sentCount === 0 && lastError) {
+    return { ok: false, sentCount: 0, matchedCount: matchedSubs.length, error: lastError };
+  }
+
+  return { ok: true, sentCount, matchedCount: matchedSubs.length };
 }
 
 Deno.serve(async (req) => {
@@ -1446,8 +1798,9 @@ Deno.serve(async (req) => {
 
   try {
     const url = new URL(req.url);
+    const modeParam = url.searchParams.get('mode') || '';
     const forceFull = url.searchParams.get('force') === 'true';
-    const liveOnlyMode = url.searchParams.get('mode') === 'live' && !forceFull;
+    const liveOnlyMode = modeParam === 'live' && !forceFull;
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -1456,6 +1809,100 @@ Deno.serve(async (req) => {
     }
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+    // Public VAPID key bootstrap endpoint
+    if (modeParam === 'vapid-key') {
+      const bundle = await ensureVapidKeys(supabase);
+      return new Response(
+        JSON.stringify({ ok: true, vapidPublicKey: bundle.publicKey }),
+        { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Real delayed lock-screen Web Push test endpoint (only targets verified DB-subscribed endpoint)
+    if (modeParam === 'push-test') {
+      let bodyJson: { endpoint?: string; delaySeconds?: number; lang?: string } = {};
+      try {
+        bodyJson = (await req.json()) as { endpoint?: string; delaySeconds?: number; lang?: string };
+      } catch {
+        bodyJson = {};
+      }
+      const rawEndpoint = typeof bodyJson.endpoint === 'string' ? bodyJson.endpoint.trim() : '';
+      const safeUrl = isSafePushEndpointUrl(rawEndpoint);
+      if (!safeUrl) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Geçerli bir push endpoint gereklidir.' }),
+          { status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const { data: subRow, error: subErr } = await supabase
+        .from('push_subscriptions')
+        .select('endpoint, p256dh, auth, all_matches, favorite_team, match_ids, lang')
+        .eq('endpoint', safeUrl.toString())
+        .maybeSingle();
+
+      if (subErr) {
+        return new Response(
+          JSON.stringify({ ok: false, error: `Push tablosu hatası: ${subErr.message}` }),
+          { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (!subRow) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Bu cihaz push aboneliğinde kayıtlı görünmüyor.' }),
+          { status: 404, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const delaySec = Math.max(0, Math.min(6, Number(bodyJson.delaySeconds ?? 5) || 0));
+      if (delaySec > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delaySec * 1000));
+      }
+
+      const bundle = await ensureVapidKeys(supabase);
+      const isEn = (bodyJson.lang || subRow.lang) === 'en';
+      const testPayload = JSON.stringify({
+        title: isEn
+          ? '🎉 CegaAjans Lock Screen Test!'
+          : '🎉 CegaAjans Kilit Ekranı Testi!',
+        body: isEn
+          ? 'Background Web Push works! Live goals, kickoff, HT and FT alerts will arrive even when locked.'
+          : 'Arka plan Web Push çalışıyor! Telefon kilitliyken bile gol, başlangıç, İY ve MS bildirimleri gelecektir.',
+        icon: BRAND_PUSH_ICON,
+        badge: BRAND_PUSH_ICON,
+        tag: `cega-test-${Date.now()}`,
+        url: '/?sayfa=ligler',
+        data: {
+          matchId: 'test',
+          statusPhase: 'test',
+          statusBadge: 'TEST',
+          statusSymbol: '🔔',
+        },
+      });
+
+      const sendRes = await sendSingleWebPush(subRow as PushSubscriptionRow, testPayload, bundle, {
+        ttl: 300,
+      });
+
+      if (sendRes.expired) {
+        await supabase.from('push_subscriptions').delete().eq('endpoint', subRow.endpoint);
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: sendRes.ok,
+          status: sendRes.status,
+          expired: sendRes.expired,
+          error: sendRes.error || null,
+        }),
+        {
+          status: sendRes.ok ? 200 : 502,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        }
+      );
+    }
 
     // 1. Load existing matches (paginated beyond 1000 rows) for transition detection, cached details & synced weeks
     const prevRows: Record<string, unknown>[] = [];
@@ -2131,14 +2578,43 @@ Deno.serve(async (req) => {
       if (tsErr) dbErrors.push(`upsert top_scorers: ${tsErr.message}`);
     }
 
-    // 6. Detect Kickoff / Goal / Half Time / Full Time transitions & send deduplicated OneSignal push
+    // 6. Detect Kickoff / Goal / Half Time / Full Time transitions & send deduplicated native Web Push
     const notificationsSent: string[] = [];
     const notificationErrors: string[] = [];
+    let cachedVapidBundle: VapidKeyBundle | null = null;
+    let cachedSubscriptions: PushSubscriptionRow[] | null = null;
+    let pushInitError: string | null = null;
+
+    const getPushContext = async (): Promise<{
+      bundle: VapidKeyBundle;
+      subscriptions: PushSubscriptionRow[];
+    } | null> => {
+      if (pushInitError) return null;
+      if (cachedVapidBundle && cachedSubscriptions) {
+        return { bundle: cachedVapidBundle, subscriptions: cachedSubscriptions };
+      }
+      try {
+        const [bundle, subRes] = await Promise.all([
+          ensureVapidKeys(supabase),
+          loadAllPushSubscriptions(supabase),
+        ]);
+        if (subRes.error) {
+          pushInitError = `push_subscriptions okunamadı: ${subRes.error}`;
+          return null;
+        }
+        cachedVapidBundle = bundle;
+        cachedSubscriptions = subRes.rows;
+        return { bundle, subscriptions: subRes.rows };
+      } catch (err) {
+        pushInitError = err instanceof Error ? err.message : 'Native push init failed';
+        return null;
+      }
+    };
 
     const dispatchOnce = async (
       eventKey: string,
       matchId: string,
-      eventType: OneSignalMatchPhase,
+      eventType: PushMatchPhase,
       headingTr: string,
       contentTr: string,
       headingEn: string,
@@ -2158,7 +2634,18 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (existing) return;
 
-      const sendRes = await sendOneSignalNotification(
+      const ctx = await getPushContext();
+      if (!ctx) {
+        if (pushInitError && notificationErrors.length < 5) {
+          notificationErrors.push(`${eventKey}: ${pushInitError}`);
+        }
+        return;
+      }
+
+      const sendRes = await sendNativeWebPushForMatchEvent(
+        supabase,
+        ctx.bundle,
+        ctx.subscriptions,
         matchId,
         eventType,
         headingTr,
@@ -2172,10 +2659,16 @@ Deno.serve(async (req) => {
           event_key: eventKey,
           match_id: matchId,
           event_type: eventType,
-          payload: { headingTr, contentTr, phase: eventType },
+          payload: {
+            headingTr,
+            contentTr,
+            phase: eventType,
+            sentCount: sendRes.sentCount,
+            matchedCount: sendRes.matchedCount,
+          },
           sent_at: new Date().toISOString(),
         });
-        notificationsSent.push(eventKey);
+        notificationsSent.push(`${eventKey} (${sendRes.sentCount}/${sendRes.matchedCount})`);
       } else if (sendRes.error && notificationErrors.length < 5) {
         notificationErrors.push(`${eventKey}: ${sendRes.error}`);
       }

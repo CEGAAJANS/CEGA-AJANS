@@ -14,7 +14,7 @@ import {
   isReminderWithinMinutesOfStarting,
 } from '../utils/matchReminders';
 import { TeamLogo } from './TeamLogo';
-import { requestNotificationPermissionNow } from '../lib/oneSignal';
+import { requestNotificationPermissionNow } from '../lib/webPush';
 import { useLanguage } from '../lib/i18n';
 import {
   getCyprusUtcOffsetHours,
@@ -135,7 +135,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   const handleToggleReminderMenu = () => {
     const next = !reminderMenuOpen;
     if (next) {
-      // Trigger browser + OneSignal notification permission synchronously inside the click gesture
+      // Trigger native W3C Push notification permission synchronously inside the click gesture
       void requestNotificationPermissionNow();
     }
     setReminderMenuOpen(next);

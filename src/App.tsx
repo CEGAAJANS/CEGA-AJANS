@@ -74,15 +74,16 @@ import {
 } from './data/supabaseMatches';
 import { KTFF_LEAGUES, findKtffTeamLogo } from './data/ktffStaticData';
 import {
-  initOneSignal,
+  initWebPush,
   subscribeToAllMatchesPush,
   subscribeToFavoriteTeamPush,
   subscribeToMatchPush,
-  syncOneSignalTagsIfSubscribed,
+  syncWebPushIfSubscribed,
+  triggerLockScreenTestPush,
   unsubscribeFromAllMatchesPush,
   unsubscribeFromFavoriteTeamPush,
   unsubscribeFromMatchPush,
-} from './lib/oneSignal';
+} from './lib/webPush';
 import { useLanguage } from './lib/i18n';
 import {
   getAdminSession,
@@ -169,7 +170,7 @@ function scrollPageToTopInstant(): void {
 }
 
 export default function App() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [state, setState] = useState<StudioState>(() => loadStudioState());
 
   // Instant Stale-While-Revalidate hydration from localStorage
@@ -462,6 +463,43 @@ export default function App() {
       ktffLive?.todayMatches?.[0] ||
       ktffLive?.recentResults?.[0];
 
+    // Trigger real W3C Web Push (delayed 5s so user can lock iPhone/Android screen right away)
+    void triggerLockScreenTestPush(5).then((res) => {
+      if (res.ok) {
+        showToast(
+          lang === 'en'
+            ? 'Lock-screen test push delivered!'
+            : 'Kilit ekranı test bildirimi başarıyla gönderildi!'
+        );
+      } else if (res.reason === 'ios-not-installed') {
+        showToast(
+          lang === 'en'
+            ? 'On iPhone, open from Home Screen (Share → Add to Home Screen) to receive lock-screen push.'
+            : 'iPhone’da kilit ekranı bildirimi için Paylaş → Ana Ekrana Ekle üzerinden açmalısınız.'
+        );
+      } else if (res.reason === 'denied') {
+        showToast(t('toastNotifDenied'));
+      } else if (res.reason === 'not-configured') {
+        showToast(
+          lang === 'en'
+            ? 'Background push keys are not yet initialized on the server.'
+            : 'Arka plan bildirim sunucusu henüz kurulmadı (Supabase SQL + ktff-sync deploy gerekli).'
+        );
+      } else {
+        showToast(
+          lang === 'en'
+            ? `Lock-screen test could not be sent: ${res.error || 'Connection error'}`
+            : `Kilit ekranı testi gönderilemedi: ${res.error || 'Bağlantı hatası'}`
+        );
+      }
+    });
+
+    showToast(
+      lang === 'en'
+        ? 'Real test push will arrive in 5 seconds — you can lock your screen now!'
+        : '5 saniye içinde kilit ekranına gerçek test bildirimi gelecek — şimdi ekranı kilitleyebilirsiniz!'
+    );
+
     pushMatchAlert(
       {
         matchId: sampleMatch?.id || 'test-match',
@@ -479,7 +517,7 @@ export default function App() {
       },
       'goal'
     );
-  }, [ktffLive, pushMatchAlert]);
+  }, [ktffLive, lang, pushMatchAlert, showToast, t]);
 
   const buildReminderFromMatch = useCallback(
     (
@@ -711,7 +749,7 @@ export default function App() {
     });
 
     if (addedIds.length > 0) {
-      void syncOneSignalTagsIfSubscribed(
+      void syncWebPushIfSubscribed(
         allMatchNotificationsEnabled,
         currentManualIds,
         favoriteTeam
@@ -1304,35 +1342,35 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [publishedAlbums, publishedNews]);
 
-  // Initialize OneSignal Web Push SDK shortly after first paint so iOS PWA
-  // PushSubscription & 6-tag budget (`all_matches`, `fav_team`, `m1`..`m4`) stay synced
+  // Initialize native W3C Web Push shortly after first paint so iOS PWA
+  // PushSubscription & Supabase push_subscriptions stay synced
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void initOneSignal().then((ready) => {
+      void initWebPush().then((ready) => {
         if (ready) {
           const savedAll = loadAllMatchNotificationsFlag();
           const savedManualIds = loadMatchReminders()
             .filter((r) => !r.finishedNotified && (!r.source || r.source === 'manual'))
             .map((r) => r.matchId);
           const savedFav = loadFavoriteTeam();
-          void syncOneSignalTagsIfSubscribed(savedAll, savedManualIds, savedFav);
+          void syncWebPushIfSubscribed(savedAll, savedManualIds, savedFav);
         }
       });
     }, 250);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Keep OneSignal tags continuously synchronized when reminders/favorites change on granted devices
+  // Keep native Web Push subscription continuously synchronized when reminders/favorites/language change
   useEffect(() => {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const manualIds = matchReminders
       .filter((r) => !r.finishedNotified && (!r.source || r.source === 'manual'))
       .map((r) => r.matchId);
     const timer = window.setTimeout(() => {
-      void syncOneSignalTagsIfSubscribed(allMatchNotificationsEnabled, manualIds, favoriteTeam);
+      void syncWebPushIfSubscribed(allMatchNotificationsEnabled, manualIds, favoriteTeam);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [allMatchNotificationsEnabled, favoriteTeam, matchReminders]);
+  }, [allMatchNotificationsEnabled, favoriteTeam, matchReminders, lang]);
 
   const fetchKtffExtraTables = useCallback(async () => {
     try {
