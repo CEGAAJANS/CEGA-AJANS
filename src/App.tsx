@@ -1748,7 +1748,7 @@ export default function App() {
     if (typeof document === 'undefined') return;
     const defaultTitle = 'CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları';
     const defaultDesc =
-      'KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri.';
+      "KKTC spor haberlerinden canlı skorlara, maç sonuçlarından güncel puan durumlarına kadar her şey CeGa Ajans'ta. Liglere özel maç fotoğraf albümleriyle heyecanı yakalayın.";
     const defaultImage = 'https://cegaajansphoto.com/assets/aistudio/web-cega-logo-v3.jpg';
     const defaultUrl = 'https://cegaajansphoto.com/';
 

@@ -4,7 +4,7 @@ const SUPABASE_ANON_KEY =
 
 const CANONICAL_ORIGIN = 'https://cegaajansphoto.com';
 const DEFAULT_DESC =
-  'KKTC futbol liglerinden anlık canlı skorlar, fikstür, puan durumu, spor haberleri ve yüksek çözünürlüklü maç fotoğraf albümleri.';
+  "KKTC spor haberlerinden canlı skorlara, maç sonuçlarından güncel puan durumlarına kadar her şey CeGa Ajans'ta. Liglere özel maç fotoğraf albümleriyle heyecanı yakalayın.";
 const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/assets/aistudio/web-cega-logo-v3.jpg`;
 
 interface NewsRow {
