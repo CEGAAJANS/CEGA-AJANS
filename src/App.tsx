@@ -2343,28 +2343,30 @@ export default function App() {
         {/* G3 Obsidian Contrast Legal Closing Band with Gold Accent Line */}
         <div className="border-t-2 border-amber-500/85 dark:border-amber-400/80 bg-[#12141B] dark:bg-[#08090D] text-zinc-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-[11px]">
-            <p
-              onClick={handleSecretAdminClick}
-              className="text-zinc-100 font-medium select-none shrink-0"
-            >
-              © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
-            </p>
+            <div className="flex items-center justify-between gap-3 lg:contents">
+              <p
+                onClick={handleSecretAdminClick}
+                className="text-zinc-100 font-medium select-none leading-snug lg:shrink-0 lg:order-1"
+              >
+                © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
+              </p>
 
-            <div className="flex items-start sm:items-center gap-2 text-zinc-300/90 leading-relaxed max-w-2xl">
+              <button
+                type="button"
+                onClick={handleOpenKunyePage}
+                className="inline-flex items-center justify-center px-3.5 sm:px-4 py-1.5 rounded-lg border border-amber-400/75 bg-amber-400/10 text-xs font-semibold text-amber-300 hover:bg-amber-400 hover:text-[#050505] transition-colors whitespace-nowrap shrink-0 cursor-pointer lg:order-3"
+              >
+                Künye
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-white/10 lg:pt-0 lg:border-t-0 pr-12 lg:pr-0 flex items-start sm:items-center gap-2 text-zinc-300/90 leading-relaxed max-w-2xl lg:order-2">
               <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
               <p>
                 Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
                 işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.
               </p>
             </div>
-
-            <button
-              type="button"
-              onClick={handleOpenKunyePage}
-              className="inline-flex items-center justify-center px-4 py-1.5 rounded-lg border border-amber-400/75 bg-amber-400/10 text-xs font-semibold text-amber-300 hover:bg-amber-400 hover:text-[#050505] transition-colors whitespace-nowrap shrink-0 self-start lg:self-center cursor-pointer"
-            >
-              Künye
-            </button>
           </div>
         </div>
       </footer>

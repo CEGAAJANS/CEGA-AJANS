@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ChevronDown,
   Download,
   Home,
   Images,
@@ -7,11 +8,11 @@ import {
   Moon,
   MoreVertical,
   Newspaper,
-  Plus,
   Settings,
   Share,
   ShoppingBag,
   Smartphone,
+  Star,
   Sun,
   Trophy,
   X,
@@ -240,8 +241,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               height={172}
               loading="eager"
               fetchPriority="high"
-              decoding="async"
-              className="h-7 sm:h-11 md:h-14 lg:h-[66px] w-auto object-contain"
+              decoding="sync"
+              className="relative z-10 block h-7 w-[84px] sm:w-auto sm:h-11 md:h-14 lg:h-[66px] object-contain transform-gpu"
             />
           </a>
 
@@ -257,14 +258,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={
                   favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
                 }
-                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-11 sm:px-2.5 md:px-3.5 rounded-xl border text-xs md:text-sm font-bold active:scale-95 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
+                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-11 sm:px-2.5 md:px-3.5 rounded-xl border backdrop-blur-md text-xs md:text-sm font-semibold active:scale-95 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
                   favoriteTeam
-                    ? 'border-amber-400 bg-[#181C26] text-white hover:bg-[#202634] shadow-[0_0_14px_rgba(242,183,5,0.24)]'
-                    : 'border-slate-700/80 dark:border-white/15 bg-[#1D2230] text-white hover:border-amber-400/70 hover:bg-[#242A3B]'
+                    ? 'border-amber-400/75 dark:border-amber-400/60 bg-amber-50/90 dark:bg-amber-400/[0.1] text-slate-950 dark:text-white hover:bg-amber-100/80 dark:hover:bg-amber-400/[0.16] shadow-[0_0_16px_rgba(242,183,5,0.16)]'
+                    : 'border-slate-200/95 dark:border-white/[0.14] bg-white/80 dark:bg-white/[0.06] text-slate-900 dark:text-zinc-100 shadow-[0_4px_14px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-amber-400/75 dark:hover:border-amber-400/60 hover:bg-white dark:hover:bg-white/[0.1]'
                 }`}
               >
                 {favoriteTeam ? (
-                  <span className="w-6 h-6 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded-full border-[1.5px] border-dashed border-amber-400 bg-white p-0.5 flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 md:w-7 md:h-7 rounded-full bg-white ring-1 ring-amber-400/70 p-0.5 flex items-center justify-center shadow-xs shrink-0">
                     <TeamLogo
                       src={selectedFavoriteOption?.logoUrl}
                       alt={favoriteTeam}
@@ -273,16 +274,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                     />
                   </span>
                 ) : (
-                  <span className="relative w-6 h-6 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded-full border-[1.5px] border-dashed border-amber-400 bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
-                    <SoccerBallGlyph className="w-3.5 h-3.5 md:w-4 md:h-4" />
-                    <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-amber-400 text-[#141720] flex items-center justify-center shadow-xs">
-                      <Plus className="w-2 h-2" strokeWidth={3} />
-                    </span>
-                  </span>
+                  <Star
+                    className="w-4 h-4 md:w-[18px] md:h-[18px] fill-amber-400 text-amber-500 drop-shadow-[0_1px_4px_rgba(242,183,5,0.35)] shrink-0"
+                    strokeWidth={1.8}
+                  />
                 )}
                 <span className="hidden sm:inline md:hidden lg:inline max-w-[110px] lg:max-w-[160px] xl:max-w-[190px] truncate">
                   {favoriteTeam || (lang === 'en' ? 'Pick Team' : 'Takım Seç')}
                 </span>
+                <ChevronDown
+                  className="hidden sm:block w-3.5 h-3.5 text-slate-400 dark:text-zinc-400 group-hover:text-amber-500 dark:group-hover:text-amber-300 transition-colors shrink-0"
+                  strokeWidth={2.2}
+                />
               </button>
             )}
 
@@ -383,7 +386,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <ShoppingBag className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" strokeWidth={2.2} />
               <span className="tabular-nums">
-                <span className="max-[389px]:hidden">{t('navMyCart')} </span>({cartCount})
+                <span className="hidden sm:inline">{t('navMyCart')} </span>({cartCount})
               </span>
             </button>
 

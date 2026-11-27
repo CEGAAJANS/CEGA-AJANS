@@ -168,10 +168,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       {/* Subtle unified ambient wash tied to the user's selected accent color */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.22] dark:opacity-[0.15]"
+        className="pointer-events-none absolute inset-0 opacity-[0.14] sm:opacity-[0.18] dark:opacity-[0.15]"
         style={{
           background:
-            'radial-gradient(ellipse 68% 58% at 72% 40%, var(--color-accent), transparent 72%)',
+            'radial-gradient(ellipse 68% 58% at 72% 46%, var(--color-accent), transparent 72%)',
+          maskImage: 'linear-gradient(to bottom, transparent 0%, black 28%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 28%)',
         }}
       />
 

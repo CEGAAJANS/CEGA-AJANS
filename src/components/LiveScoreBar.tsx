@@ -598,7 +598,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
   return (
     <>
       {/* PHONE-ONLY COMPACT LIVE SCORE STRIP (< 640px) */}
-      <div className="sm:hidden bg-[#EEEEF1] dark:bg-[#12141B] border-b border-zinc-200 dark:border-zinc-700/80">
+      <div className="sm:hidden bg-[#F5EFE4] dark:bg-[#12141B] border-b border-stone-200/90 dark:border-zinc-700/80 pt-[env(safe-area-inset-top)]">
         {/* Compact Top Mobile Control Row */}
         <div className="px-3 pt-1.5 pb-1.5 flex items-center justify-between gap-2">
           <button

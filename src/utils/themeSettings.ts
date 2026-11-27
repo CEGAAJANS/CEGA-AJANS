@@ -98,7 +98,7 @@ export function applyAndSaveThemeMode(mode: ThemeMode): ThemeMode {
     if (metaThemeColor) {
       metaThemeColor.setAttribute(
         'content',
-        normalized === 'dark' ? '#050505' : '#F4F4F5'
+        normalized === 'dark' ? '#050505' : '#FDFBF7'
       );
     }
   }
