@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ShieldAlert } from 'lucide-react';
+import { ArrowUp, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { AdBanner } from './components/AdBanner';
 import { AdminPanel } from './components/AdminPanel';
 import { AlbumDetailView } from './components/AlbumDetailView';
@@ -1764,12 +1764,35 @@ export default function App() {
     [publishedAlbums]
   );
 
+  const adminSecretClickRef = useRef<{ count: number; timer: number | null }>({
+    count: 0,
+    timer: null,
+  });
+
   const handleOpenAdminPanel = () => {
     setSelectedAlbumId(null);
     setSelectedNewsSlug(null);
     setActiveView('studio');
     window.history.pushState({ view: 'studio' }, '', '/admin');
     scrollPageToTopInstant();
+  };
+
+  const handleSecretAdminClick = () => {
+    const tracker = adminSecretClickRef.current;
+    tracker.count += 1;
+    if (tracker.timer !== null) {
+      window.clearTimeout(tracker.timer);
+    }
+    if (tracker.count >= 5) {
+      tracker.count = 0;
+      tracker.timer = null;
+      handleOpenAdminPanel();
+      return;
+    }
+    tracker.timer = window.setTimeout(() => {
+      adminSecretClickRef.current.count = 0;
+      adminSecretClickRef.current.timer = null;
+    }, 2400);
   };
 
   const handleOpenKunyePage = () => {
@@ -2261,92 +2284,87 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Editorial Footer */}
+      {/* Clean Editorial Footer (G3 Obsidian & Gold Legal Closing Band) */}
       <footer className="relative z-10 border-t border-amber-900/10 dark:border-zinc-700/80 bg-[#F5EFE4]/95 dark:bg-[#101218]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-6 text-xs text-zinc-600 dark:text-zinc-300">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="inline-flex items-center rounded-xl bg-transparent p-0">
-              <img
-                src="/assets/cegaajans-logo-2026.webp"
-                alt="CegaAjans Photography"
-                width={512}
-                height={172}
-                loading="lazy"
-                decoding="async"
-                className="h-11 sm:h-13 w-auto object-contain"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-medium text-zinc-800 dark:text-zinc-200">
-              <a
-                href={`https://wa.me/${(state.contactSettings.whatsappPhone || '905338889018').replace(
-                  /[^0-9]/g,
-                  ''
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#25D366] transition-colors"
-              >
-                <WhatsAppLogo className="w-4 h-4 text-[#25D366]" />
-                <span>WhatsApp</span>
-              </a>
-              <a
-                href={`https://www.instagram.com/${encodeURIComponent(
-                  (state.contactSettings.instagramHandle || 'cegaajans')
-                    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
-                    .replace(/^@/, '')
-                    .replace(/\/+$/, '')
-                )}/`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#E4405F] transition-colors"
-              >
-                <InstagramLogo className="w-4 h-4 text-[#E4405F]" />
-                <span>Instagram</span>
-              </a>
-              <a
-                href="https://www.facebook.com/cegaajans/?locale=tr_TR"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#1877F2] transition-colors"
-              >
-                <FacebookLogo className="w-4 h-4 text-[#1877F2]" />
-                <span>Facebook</span>
-              </a>
-            </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-600 dark:text-zinc-300">
+          <div
+            onClick={handleSecretAdminClick}
+            className="inline-flex items-center rounded-xl bg-transparent p-0 select-none"
+          >
+            <img
+              src="/assets/cegaajans-logo-2026.webp"
+              alt="CegaAjans Photography"
+              width={512}
+              height={172}
+              loading="lazy"
+              decoding="async"
+              className="h-11 sm:h-13 w-auto object-contain"
+            />
           </div>
+          <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+            <a
+              href={`https://wa.me/${(state.contactSettings.whatsappPhone || '905338889018').replace(
+                /[^0-9]/g,
+                ''
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#25D366] transition-colors"
+            >
+              <WhatsAppLogo className="w-4 h-4 text-[#25D366]" />
+              <span>WhatsApp</span>
+            </a>
+            <a
+              href={`https://www.instagram.com/${encodeURIComponent(
+                (state.contactSettings.instagramHandle || 'cegaajans')
+                  .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
+                  .replace(/^@/, '')
+                  .replace(/\/+$/, '')
+              )}/`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#E4405F] transition-colors"
+            >
+              <InstagramLogo className="w-4 h-4 text-[#E4405F]" />
+              <span>Instagram</span>
+            </a>
+            <a
+              href="https://www.facebook.com/cegaajans/?locale=tr_TR"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#1877F2] transition-colors"
+            >
+              <FacebookLogo className="w-4 h-4 text-[#1877F2]" />
+              <span>Facebook</span>
+            </a>
+          </div>
+        </div>
 
-          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-300">
-            <p className="text-zinc-800 dark:text-zinc-200 font-medium">
+        {/* G3 Obsidian Contrast Legal Closing Band with Gold Accent Line */}
+        <div className="border-t-2 border-amber-500/85 dark:border-amber-400/80 bg-[#12141B] dark:bg-[#08090D] text-zinc-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-[11px]">
+            <p
+              onClick={handleSecretAdminClick}
+              className="text-zinc-100 font-medium select-none shrink-0"
+            >
               © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
             </p>
 
-            <button
-              type="button"
-              onClick={handleOpenKunyePage}
-              className="inline-flex items-center gap-2 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 hover:text-accent transition-colors whitespace-nowrap shrink-0 self-start lg:self-center cursor-pointer"
-            >
-              <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 font-normal">
-                |
-              </span>
-              <span>Künye</span>
-              <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 font-normal">
-                |
-              </span>
-            </button>
-
-            <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+            <div className="flex items-start sm:items-center gap-2 text-zinc-300/90 leading-relaxed max-w-2xl">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
               <p>
                 Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
                 işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.
               </p>
-              <button
-                type="button"
-                onClick={handleOpenAdminPanel}
-                className="text-[11px] text-zinc-400/80 dark:text-zinc-400 hover:text-accent transition-colors cursor-pointer shrink-0"
-              >
-                Yönetim
-              </button>
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenKunyePage}
+              className="inline-flex items-center justify-center px-4 py-1.5 rounded-lg border border-amber-400/75 bg-amber-400/10 text-xs font-semibold text-amber-300 hover:bg-amber-400 hover:text-[#050505] transition-colors whitespace-nowrap shrink-0 self-start lg:self-center cursor-pointer"
+            >
+              Künye
+            </button>
           </div>
         </div>
       </footer>
