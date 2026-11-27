@@ -1692,6 +1692,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
       : undefined,
     kickoffIso,
     updatedAt,
+    manualOverride: Boolean(row.manual_override ?? row.manualOverride),
   };
 }
 
@@ -2397,4 +2398,83 @@ export function subscribeToNotificationLogsRealtime(
   return () => {
     void supabase.removeChannel(channel);
   };
+}
+
+export type AdminManualMatchPhase = 'Programda' | 'Canlı' | 'Devre Arası' | 'Maç Sonucu';
+
+export const MISSING_MANUAL_MATCH_RLS_PREFIX = 'MISSING_MANUAL_MATCH_RLS:';
+
+export async function saveManualMatchOverrideInSupabase(params: {
+  matchId: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  phase: AdminManualMatchPhase;
+  minute?: string;
+  halfTimeScore?: string;
+}): Promise<void> {
+  const { matchId, homeScore, awayScore, phase, minute, halfTimeScore } = params;
+  const nowIso = new Date().toISOString();
+  const isHalfTime = phase === 'Devre Arası';
+  const resolvedMinute =
+    phase === 'Devre Arası'
+      ? 'İY'
+      : phase === 'Maç Sonucu'
+        ? 'MS'
+        : phase === 'Programda'
+          ? null
+          : minute?.trim() || 'CANLI';
+
+  const basePayload: Record<string, unknown> = {
+    home_score: homeScore,
+    away_score: awayScore,
+    status: phase,
+    minute: resolvedMinute,
+    is_half_time: isHalfTime,
+    half_time_score: halfTimeScore?.trim() ? halfTimeScore.trim() : null,
+    updated_at: nowIso,
+  };
+
+  const fullPayload = {
+    ...basePayload,
+    manual_override: true,
+    manual_override_at: nowIso,
+  };
+
+  let { error } = await supabase.from('matches').update(fullPayload).eq('id', matchId);
+  if (error && /manual_override/i.test(error.message || '')) {
+    const retry = await supabase.from('matches').update(basePayload).eq('id', matchId);
+    error = retry.error;
+  }
+
+  if (error) {
+    const msg = error.message || '';
+    if (/permission|policy|rls|denied|42501/i.test(msg)) {
+      throw new Error(
+        `${MISSING_MANUAL_MATCH_RLS_PREFIX} Maç düzenleme yetkisi (admin RLS) henüz SQL Editor'de tanımlanmamış.`
+      );
+    }
+    throw new Error(msg || 'Maç durumu güncellenemedi.');
+  }
+}
+
+export async function clearManualMatchOverrideInSupabase(matchId: string): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from('matches')
+    .update({
+      manual_override: false,
+      manual_override_at: null,
+      updated_at: nowIso,
+    })
+    .eq('id', matchId);
+
+  if (error && !/manual_override/i.test(error.message || '')) {
+    const msg = error.message || '';
+    if (/permission|policy|rls|denied|42501/i.test(msg)) {
+      throw new Error(
+        `${MISSING_MANUAL_MATCH_RLS_PREFIX} Maç düzenleme yetkisi (admin RLS) henüz SQL Editor'de tanımlanmamış.`
+      );
+    }
+    throw new Error(msg || 'Manuel kilit kaldırılamadı.');
+  }
 }

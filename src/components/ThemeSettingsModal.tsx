@@ -36,6 +36,7 @@ import {
   type FavoriteTeamOption,
 } from '../utils/favoriteTeam';
 import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
+import { RefereeWhistleIcon } from './RefereeWhistleIcon';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { TeamLogo } from './TeamLogo';
 
@@ -538,8 +539,8 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                     [
                       { kind: 'kickoff', labelTr: '🔴 Başla', labelEn: '🔴 Live' },
                       { kind: 'goal', labelTr: 'Gol', labelEn: 'Goal' },
-                      { kind: 'halftime', labelTr: '⏸️ İY', labelEn: '⏸️ HT' },
-                      { kind: 'fulltime', labelTr: '🏁 MS', labelEn: '🏁 FT' },
+                      { kind: 'halftime', labelTr: 'İY', labelEn: 'HT' },
+                      { kind: 'fulltime', labelTr: 'MS', labelEn: 'FT' },
                     ] as const
                   ).map((btn) => (
                     <button
@@ -549,6 +550,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                       className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#222530] hover:border-accent hover:text-accent text-[11px] font-bold text-zinc-800 dark:text-zinc-100 transition-colors cursor-pointer active:scale-95 whitespace-nowrap"
                     >
                       {btn.kind === 'goal' && <SoccerBallIcon className="w-3.5 h-3.5" />}
+                      {(btn.kind === 'halftime' || btn.kind === 'fulltime') && (
+                        <RefereeWhistleIcon className="w-3.5 h-3.5" />
+                      )}
                       <span>{lang === 'en' ? btn.labelEn : btn.labelTr}</span>
                     </button>
                   ))}

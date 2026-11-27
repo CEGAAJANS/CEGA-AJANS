@@ -2,14 +2,13 @@ import React from 'react';
 import {
   BellRing,
   Clock,
-  Flag,
-  PauseCircle,
   Radio,
   Trophy,
   Volume2,
   X,
 } from 'lucide-react';
 import type { MatchAlertNotification } from '../types';
+import { RefereeWhistleIcon } from './RefereeWhistleIcon';
 import { TeamLogo } from './TeamLogo';
 
 interface MatchAlertStackProps {
@@ -72,7 +71,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         badgeClass: 'bg-amber-500 text-zinc-950',
         scorePillClass: 'bg-amber-500 text-zinc-950',
         leagueTextClass: 'text-amber-700 dark:text-amber-400',
-        Icon: PauseCircle,
+        Icon: RefereeWhistleIcon,
       };
     case 'fulltime':
       return {
@@ -85,7 +84,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         badgeClass: 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950',
         scorePillClass: 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950',
         leagueTextClass: 'text-zinc-700 dark:text-zinc-300',
-        Icon: Flag,
+        Icon: RefereeWhistleIcon,
       };
     case 'reminder':
       return {

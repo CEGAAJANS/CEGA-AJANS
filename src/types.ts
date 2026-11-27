@@ -203,6 +203,7 @@ export interface KtffMatchItem {
   awayForm?: string[];
   kickoffIso?: string;
   updatedAt?: string;
+  manualOverride?: boolean;
 }
 
 export interface KtffLivePayload {

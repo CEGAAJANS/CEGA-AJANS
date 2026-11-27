@@ -183,18 +183,32 @@ async function runSwBackgroundNotificationSync() {
           if (isLive && !snap.kickoffNotified) {
             await pushLocalIfMissing(
               `${id}:kickoff`,
-              `🔴 CANLI · ${row.home_team} - ${row.away_team}`,
-              `${row.league || 'KTFF'} · Karşılaşma başladı`,
+              `🔴 CANLI · Maç Başladı (${row.league || 'KTFF'})`,
+              `${row.home_team} - ${row.away_team}`,
               `cegaajans-sync-${id}-kickoff`
             );
             snap.kickoffNotified = true;
           }
 
           if (isLive && snap.kickoffNotified && snap.lastScore && snap.lastScore !== 'vs' && scoreStr !== snap.lastScore) {
+            const rawEvents = Array.isArray(row.events) ? row.events : [];
+            const goals = rawEvents.filter((e) => e && e.type === 'goal');
+            const parseMin = (m) => {
+              const hit = String(m || '').match(/(\d+)(?:\+(\d+))?/);
+              return hit ? Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0) : -1;
+            };
+            const latestGoal =
+              goals.length > 0
+                ? [...goals].sort((a, b) => parseMin(b.minute) - parseMin(a.minute))[0]
+                : null;
+            const goalDetail =
+              latestGoal && latestGoal.player
+                ? `🔴 CANLI · ${latestGoal.minute || row.minute || ''} ${latestGoal.player}`
+                : `🔴 CANLI · ${row.minute || 'CANLI'}`;
             await pushLocalIfMissing(
               `${id}:goal:${scoreStr}`,
-              `⚽ GOL · ${row.home_team} ${scoreStr} ${row.away_team}`,
-              `${row.minute || 'CANLI'} · ${row.league || 'KTFF'}`,
+              `⚽ GOL! (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\n${goalDetail}`,
               `cegaajans-sync-${id}-goal-${scoreStr.replace(/\s+/g, '')}`
             );
           }
@@ -202,8 +216,8 @@ async function runSwBackgroundNotificationSync() {
           if (isHT && !snap.halfTimeNotified) {
             await pushLocalIfMissing(
               `${id}:halftime`,
-              `⏸️ İY · ${row.home_team} ${scoreStr} ${row.away_team}`,
-              `Devre Arası · ${row.league || 'KTFF'}`,
+              `⏱️ İY · İlk Yarı Sona Erdi (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}`,
               `cegaajans-sync-${id}-ht`
             );
             snap.halfTimeNotified = true;
@@ -219,8 +233,8 @@ async function runSwBackgroundNotificationSync() {
           ) {
             await pushLocalIfMissing(
               `${id}:fulltime`,
-              `🏁 MS · ${row.home_team} ${scoreStr} ${row.away_team}`,
-              `Maç Sonucu · ${row.league || 'KTFF'}`,
+              `⏱️ MS · Maç Sonucu (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}`,
               `cegaajans-sync-${id}-ft`
             );
             snap.finishedNotified = true;

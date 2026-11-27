@@ -1290,8 +1290,8 @@ const PUSH_PHASE_STYLE: Record<
   reminder: { symbol: '⏰', badgeTr: '30 DK KALDI', badgeEn: '30 MIN LEFT' },
   kickoff: { symbol: '🔴', badgeTr: 'CANLI', badgeEn: 'LIVE' },
   goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE' },
-  halftime: { symbol: '⏸️', badgeTr: 'İY', badgeEn: 'HT' },
-  fulltime: { symbol: '🏁', badgeTr: 'MS', badgeEn: 'FT' },
+  halftime: { symbol: '⏱️', badgeTr: 'İY', badgeEn: 'HT' },
+  fulltime: { symbol: '⏱️', badgeTr: 'MS', badgeEn: 'FT' },
   test: { symbol: '🔔', badgeTr: 'TEST', badgeEn: 'TEST' },
 };
 
@@ -1906,14 +1906,25 @@ Deno.serve(async (req) => {
 
     // 1. Load existing matches (paginated beyond 1000 rows) for transition detection, cached details & synced weeks
     const prevRows: Record<string, unknown>[] = [];
+    let selectCols =
+      'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, manual_override, updated_at';
     for (let from = 0; from < 10000; from += 1000) {
-      const { data: chunk, error: prevErr } = await supabase
+      let { data: chunk, error: prevErr } = await supabase
         .from('matches')
-        .select(
-          'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, updated_at'
-        )
+        .select(selectCols)
         .order('id', { ascending: true })
         .range(from, from + 999);
+      if (prevErr && /manual_override/i.test(prevErr.message || '')) {
+        selectCols =
+          'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, updated_at';
+        const retry = await supabase
+          .from('matches')
+          .select(selectCols)
+          .order('id', { ascending: true })
+          .range(from, from + 999);
+        chunk = retry.data;
+        prevErr = retry.error;
+      }
       if (prevErr) {
         dbErrors.push(`select matches: ${prevErr.message}`);
         break;
@@ -2530,6 +2541,29 @@ Deno.serve(async (req) => {
     if (allScrapedMatches.length > 0) {
       const dbMatchRows = allScrapedMatches.map((m) => {
         const prev = prevById.get(m.id);
+        const isManualOverride = prev?.manual_override === true;
+        if (isManualOverride && prev) {
+          m.home_score =
+            prev.home_score !== null && prev.home_score !== undefined
+              ? Number(prev.home_score)
+              : m.home_score;
+          m.away_score =
+            prev.away_score !== null && prev.away_score !== undefined
+              ? Number(prev.away_score)
+              : m.away_score;
+          m.status = typeof prev.status === 'string' && prev.status ? prev.status : m.status;
+          m.minute = typeof prev.minute === 'string' ? prev.minute : m.minute;
+          m.is_half_time = Boolean(prev.is_half_time);
+          m.half_time_score =
+            typeof prev.half_time_score === 'string' ? prev.half_time_score : m.half_time_score;
+          const manualStatusNorm = normalizeTr(m.status);
+          m._isLive = m.is_half_time || manualStatusNorm === 'canli';
+          m._isPlayed =
+            !m._isLive &&
+            (manualStatusNorm.includes('mac sonucu') ||
+              manualStatusNorm === 'ms' ||
+              manualStatusNorm === 'ft');
+        }
         return {
           id: m.id,
           league: m.league,
@@ -2773,10 +2807,10 @@ Deno.serve(async (req) => {
           `${next.id}:kickoff`,
           next.id,
           'kickoff',
-          `🔴 CANLI · Maç Başladı`,
-          `${next.home_team} - ${next.away_team}\n${next.league} · Karşılaşma başladı`,
-          `🔴 LIVE · Kickoff`,
-          `${next.home_team} vs ${next.away_team}\n${next.league} · Match underway`,
+          `🔴 CANLI · Maç Başladı (${next.league})`,
+          `${next.home_team} - ${next.away_team}\nKarşılaşma başladı`,
+          `🔴 LIVE · Kickoff (${next.league})`,
+          `${next.home_team} vs ${next.away_team}\nMatch underway`,
           {
             iconUrl: matchIcon,
             league: next.league,
@@ -2787,12 +2821,33 @@ Deno.serve(async (req) => {
         );
       }
 
-      // B) Goal / Score Change (GOL · CANLI) — also catch late goals scored right before FT
+      // B) Goal / Score Change (GOL · CANLI) — pick newly scored or highest-minute goal event only
       if (
         (next._isLive || (wasLive && next._isPlayed)) &&
         (next.home_score !== prevHome || next.away_score !== prevAway)
       ) {
-        const latestGoal = [...next.events].reverse().find((e) => e.type === 'goal');
+        const parseGoalMin = (rawMin?: string): number => {
+          const hit = String(rawMin || '').match(/(\d+)(?:\+(\d+))?/);
+          if (!hit) return -1;
+          return Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0);
+        };
+        const nextGoals = (next.events || []).filter((e) => e.type === 'goal');
+        const prevEventsList = Array.isArray(prev.events)
+          ? (prev.events as ParsedMatchEvent[])
+          : [];
+        const prevGoalKeys = new Set(
+          prevEventsList
+            .filter((e) => e.type === 'goal')
+            .map((e) => `${e.minute || ''}|${(e.player || '').trim().toLowerCase()}|${e.side}`)
+        );
+        const newlyAddedGoals = nextGoals.filter(
+          (g) => !prevGoalKeys.has(`${g.minute || ''}|${(g.player || '').trim().toLowerCase()}|${g.side}`)
+        );
+        const candidateGoals = newlyAddedGoals.length > 0 ? newlyAddedGoals : nextGoals;
+        const latestGoal =
+          candidateGoals.length > 0
+            ? [...candidateGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
+            : undefined;
         const scorerPart = latestGoal?.player
           ? ` · ${latestGoal.minute || minuteLabel} ${latestGoal.player}`
           : ` · ${minuteLabel}`;
@@ -2800,10 +2855,10 @@ Deno.serve(async (req) => {
           `${next.id}:goal:${next.home_score}-${next.away_score}`,
           next.id,
           'goal',
-          `⚽ GOL! ${next.home_team} ${scoreStr} ${next.away_team}`,
-          `🔴 CANLI${scorerPart}\n${next.league}`,
-          `⚽ GOAL! ${next.home_team} ${scoreStr} ${next.away_team}`,
-          `🔴 LIVE${scorerPart}\n${next.league}`,
+          `⚽ GOL! (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\n🔴 CANLI${scorerPart}`,
+          `⚽ GOAL! (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\n🔴 LIVE${scorerPart}`,
           {
             iconUrl: matchIcon,
             league: next.league,
@@ -2814,16 +2869,16 @@ Deno.serve(async (req) => {
         );
       }
 
-      // C) Half Time (İY · Devre Arası)
+      // C) Half Time (İY · İlk Yarı Sona Erdi)
       if (!wasHT && next.is_half_time) {
         await dispatchOnce(
           `${next.id}:halftime`,
           next.id,
           'halftime',
-          `⏸️ İY · ${next.home_team} ${scoreStr} ${next.away_team}`,
-          `Devre Arası · İlk yarı sona erdi\n${next.league}`,
-          `⏸️ HT · ${next.home_team} ${scoreStr} ${next.away_team}`,
-          `Half Time · First half finished\n${next.league}`,
+          `⏱️ İY · İlk Yarı Sona Erdi (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}`,
+          `⏱️ HT · Half Time (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}`,
           {
             iconUrl: matchIcon,
             league: next.league,
@@ -2845,14 +2900,16 @@ Deno.serve(async (req) => {
       const isPlausibleFullTime =
         !Number.isFinite(elapsedSinceKickoffMin) || elapsedSinceKickoffMin >= 92;
       if (!wasPlayed && next._isPlayed && !next.is_half_time && isRecentMatch && isPlausibleFullTime) {
+        const htSuffixTr = next.half_time_score ? `\nİY: ${next.half_time_score}` : '';
+        const htSuffixEn = next.half_time_score ? `\nHT: ${next.half_time_score}` : '';
         await dispatchOnce(
           `${next.id}:fulltime`,
           next.id,
           'fulltime',
-          `🏁 MS · ${next.home_team} ${scoreStr} ${next.away_team}`,
-          `Maç Sonucu · Karşılaşma tamamlandı\n${next.league}`,
-          `🏁 FT · ${next.home_team} ${scoreStr} ${next.away_team}`,
-          `Full Time · Match finished\n${next.league}`,
+          `⏱️ MS · Maç Sonucu (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}${htSuffixTr}`,
+          `⏱️ FT · Full Time (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}${htSuffixEn}`,
           {
             iconUrl: matchIcon,
             league: next.league,

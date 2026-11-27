@@ -511,8 +511,8 @@ export async function requestBrowserNotificationPermission(): Promise<
 const BROWSER_PHASE_PREFIX: Record<string, string> = {
   kickoff: '🔴 CANLI · ',
   goal: '⚽ GOL · ',
-  halftime: '⏸️ İY · ',
-  fulltime: '🏁 MS · ',
+  halftime: '⏱️ İY · ',
+  fulltime: '⏱️ MS · ',
   reminder: '⏰ ',
   test: '🔴 CANLI · ',
 };
@@ -571,7 +571,7 @@ export function sendBrowserMatchNotification(
   }
   const resolvedTag = tag || `cegaajans-match-${Date.now()}`;
   const prefix = options?.type ? BROWSER_PHASE_PREFIX[options.type] || '' : '';
-  const hasEmojiPrefix = /^[🔴⚽⏸️🏁⏰]/u.test(title.trim());
+  const hasEmojiPrefix = /^[🔴⚽⏱️📣🏁⏸️⏰]/u.test(title.trim());
   const formattedTitle = prefix && !hasEmojiPrefix ? `${prefix}${title}` : title;
   const resolvedIcon =
     options?.icon && options.icon.startsWith('http')

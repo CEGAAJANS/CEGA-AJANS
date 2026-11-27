@@ -308,16 +308,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('tr-TR');
 
-  const defaultLeagueSlug = useMemo(() => {
-    if (allLeagueOptions.length === 0) return 'all';
-    if (baseTimePool.some((m) => m.leagueSlug === 'aksa-super-lig-163')) {
-      return 'aksa-super-lig-163';
-    }
-    const firstWithMatches = allLeagueOptions.find((lg) =>
-      baseTimePool.some((m) => m.leagueSlug === lg.slug)
-    );
-    return firstWithMatches?.slug || allLeagueOptions[0]?.slug || 'all';
-  }, [allLeagueOptions, baseTimePool]);
+  const defaultLeagueSlug = 'all';
 
   const leagueFilter = useMemo(() => {
     if (userLeagueFilter !== null) {
@@ -326,20 +317,8 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
       }
       return defaultLeagueSlug;
     }
-    // Automatically broaden to all leagues while searching or filtering reminders/favorite team
-    if (normalizedSearch || onlyReminders || (onlyFavoriteTeam && favoriteTeam)) {
-      return 'all';
-    }
     return defaultLeagueSlug;
-  }, [
-    userLeagueFilter,
-    allLeagueOptions,
-    defaultLeagueSlug,
-    normalizedSearch,
-    onlyReminders,
-    onlyFavoriteTeam,
-    favoriteTeam,
-  ]);
+  }, [userLeagueFilter, allLeagueOptions]);
 
   useEffect(() => {
     if (
@@ -1332,40 +1311,76 @@ const BroadcastMatchCard: React.FC<{
         </div>
       </div>
 
-      {/* Compact Event Summary Footer (Goals / Red Cards only when present) */}
-      {(goals.length > 0 || reds.length > 0) && (
-        <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-          {goals.slice(0, 3).map((g, idx) => (
-            <span key={`d2g-${idx}-${g.minute}`} className="inline-flex items-center gap-1">
-              <SoccerBallIcon className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              {g.minute && (
-                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                  {g.minute}
+      {/* B1 Event Summary Footer (Left: Home · Right: Away, split column divider) */}
+      {(goals.length > 0 || reds.length > 0) &&
+        (() => {
+          const homeGoals = goals.filter((g) => g.side !== 'away');
+          const awayGoals = goals.filter((g) => g.side === 'away');
+          const homeReds = reds.filter((r) => r.side !== 'away');
+          const awayReds = reds.filter((r) => r.side === 'away');
+
+          const renderEventList = (
+            sideGoals: typeof goals,
+            sideReds: typeof reds,
+            alignRight = false
+          ) => (
+            <div
+              className={`flex flex-col gap-1 min-w-0 ${
+                alignRight ? 'items-end text-right' : 'items-start text-left'
+              }`}
+            >
+              {sideGoals.slice(0, 4).map((g, idx) => (
+                <span
+                  key={`b1g-${alignRight ? 'a' : 'h'}-${idx}-${g.minute}`}
+                  className={`inline-flex items-center gap-1 max-w-full ${
+                    alignRight ? 'flex-row-reverse' : ''
+                  }`}
+                >
+                  <SoccerBallIcon className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  {g.minute && (
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                      {g.minute}
+                    </span>
+                  )}
+                  <span className="truncate">
+                    {formatCompactPlayerName(g.player || 'Gol', true)}
+                    {getGoalTag(g.detail)}
+                  </span>
+                </span>
+              ))}
+              {sideGoals.length > 4 && (
+                <span className="font-mono text-[10px] text-zinc-400">
+                  +{sideGoals.length - 4} gol
                 </span>
               )}
-              <span className="truncate max-w-[95px]">
-                {formatCompactPlayerName(g.player || 'Gol', true)}
-                {getGoalTag(g.detail)}
-              </span>
-            </span>
-          ))}
-          {goals.length > 3 && (
-            <span className="font-mono text-[10px] text-zinc-400">+{goals.length - 3} gol</span>
-          )}
-          {reds.map((r, idx) => (
-            <span
-              key={`d2r-${idx}-${r.minute}`}
-              className="inline-flex items-center gap-1 text-red-600 dark:text-red-300 font-semibold"
-            >
-              <span className="w-1.5 h-2.5 rounded-[1px] bg-red-500 inline-block shrink-0" />
-              <span>
-                {r.minute ? `${r.minute} ` : ''}
-                {formatCompactPlayerName(r.player || 'Kırmızı', true)}
-              </span>
-            </span>
-          ))}
-        </div>
-      )}
+              {sideReds.map((r, idx) => (
+                <span
+                  key={`b1r-${alignRight ? 'a' : 'h'}-${idx}-${r.minute}`}
+                  className={`inline-flex items-center gap-1 text-red-600 dark:text-red-300 font-semibold max-w-full ${
+                    alignRight ? 'flex-row-reverse' : ''
+                  }`}
+                >
+                  <span className="w-1.5 h-2.5 rounded-[1px] bg-red-500 inline-block shrink-0" />
+                  <span className="truncate">
+                    {r.minute ? `${r.minute} ` : ''}
+                    {formatCompactPlayerName(r.player || 'Kırmızı', true)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          );
+
+          return (
+            <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] grid grid-cols-2 gap-3 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+              <div className="min-w-0 pr-2 border-r border-slate-200/70 dark:border-white/[0.07]">
+                {renderEventList(homeGoals, homeReds, false)}
+              </div>
+              <div className="min-w-0 pl-0.5">
+                {renderEventList(awayGoals, awayReds, true)}
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 };

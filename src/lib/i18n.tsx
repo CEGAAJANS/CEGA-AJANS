@@ -78,6 +78,8 @@ const translations = {
 
     // Live Score Bar & Reminders
     liveScoreTracker: 'Canlı Skor Takip',
+    weeklyMatchesAndResults: 'Haftanın Maçları ve Sonuçlar',
+    weeklyMatchesShort: 'Haftanın Maçları',
     liveBadge: 'CANLI',
     addReminder: 'Hatırlatıcı Ekle',
     standings: 'Puan Durumu',
@@ -342,6 +344,8 @@ const translations = {
 
     // Live Score Bar & Reminders
     liveScoreTracker: 'Live Score Tracker',
+    weeklyMatchesAndResults: 'Weekly Matches & Results',
+    weeklyMatchesShort: 'Weekly Fixtures',
     liveBadge: 'LIVE',
     addReminder: 'Add Reminder',
     standings: 'Standings',

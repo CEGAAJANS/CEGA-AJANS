@@ -20,9 +20,12 @@ import {
   Lock,
   LogOut,
   Mail,
+  Minus,
   Newspaper,
   Plus,
+  Radio,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Send,
@@ -73,7 +76,13 @@ import {
   type NewPhotoInsertRow,
 } from '../data/supabaseCms';
 import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
-import { getCyprusDateKey } from '../data/supabaseMatches';
+import {
+  clearManualMatchOverrideInSupabase,
+  getCyprusDateKey,
+  MISSING_MANUAL_MATCH_RLS_PREFIX,
+  saveManualMatchOverrideInSupabase,
+  type AdminManualMatchPhase,
+} from '../data/supabaseMatches';
 import {
   formatFileSize,
   processMatchPhotoForR2,
@@ -93,11 +102,17 @@ interface AdminPanelProps {
   onNotify: (msg: string) => void;
 }
 
-type AdminTab = 'albums' | 'news';
+type AdminTab = 'albums' | 'news' | 'matches';
 type StatusFilter = 'all' | 'published' | 'draft';
 
 const DRAFT_STATUS_MIGRATION_SQL = `ALTER TABLE public.albums ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';
 ALTER TABLE public.news ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';`;
+
+const MANUAL_MATCH_OVERRIDE_SQL = `ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS manual_override boolean NOT NULL DEFAULT false;
+ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS manual_override_at timestamptz;
+GRANT UPDATE ON public.matches TO authenticated;
+DROP POLICY IF EXISTS "Admin update matches" ON public.matches;
+CREATE POLICY "Admin update matches" ON public.matches FOR UPDATE TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());`;
 
 interface UploadProgressState {
   active: boolean;
@@ -274,6 +289,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const newsFormRef = useRef<HTMLFormElement>(null);
   const newsTitleInputRef = useRef<HTMLInputElement>(null);
 
+  // M2 Manual Match Override State (only touches a match when admin clicks Kaydet)
+  interface MatchDraftEdit {
+    homeScore: number;
+    awayScore: number;
+    phase: AdminManualMatchPhase;
+    minute: string;
+    halfTimeScore: string;
+  }
+  const [matchSearchQuery, setMatchSearchQuery] = useState('');
+  const [matchLeagueFilter, setMatchLeagueFilter] = useState<string>('all');
+  const [matchQuickFilter, setMatchQuickFilter] = useState<'active' | 'all' | 'manual'>('active');
+  const [matchDrafts, setMatchDrafts] = useState<Record<string, MatchDraftEdit>>({});
+  const [savingMatchId, setSavingMatchId] = useState<string | null>(null);
+  const [matchOverrideError, setMatchOverrideError] = useState('');
+  const [matchRlsNotice, setMatchRlsNotice] = useState(false);
+  const [copiedMatchSql, setCopiedMatchSql] = useState(false);
+
   const loadNextSeq = useCallback(async () => {
     try {
       const next = await getNextPhotoSeqNum(editingAlbumId);
@@ -340,6 +372,127 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       );
     });
   }, [news, newsStatusFilter, newsSearchQuery]);
+
+  const matchLeagueOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of supabaseMatches) {
+      const slug = m.leagueSlug || 'other';
+      const label = m.leagueName || 'Diğer Lig';
+      if (!map.has(slug)) map.set(slug, label);
+    }
+    return Array.from(map.entries()).map(([slug, name]) => ({ slug, name }));
+  }, [supabaseMatches]);
+
+  const filteredAdminMatches = useMemo(() => {
+    const todayKey = getTodayIso();
+    const q = matchSearchQuery.trim().toLocaleLowerCase('tr-TR');
+    return sortedMatchesForDropdown
+      .filter((m) => {
+        if (matchLeagueFilter !== 'all' && (m.leagueSlug || 'other') !== matchLeagueFilter) {
+          return false;
+        }
+        if (matchQuickFilter === 'manual') {
+          if (!m.manualOverride) return false;
+        } else if (matchQuickFilter === 'active') {
+          const matchDay = extractIsoDateFromMatch(m);
+          const isRecentWindow =
+            m.isLive ||
+            m.isHalfTime ||
+            m.manualOverride ||
+            matchDay === todayKey ||
+            (m.kickoffIso ? Math.abs(Date.now() - Date.parse(m.kickoffIso)) <= 48 * 3600_000 : false);
+          if (!isRecentWindow) return false;
+        }
+        if (!q) return true;
+        return (
+          m.homeTeam.toLocaleLowerCase('tr-TR').includes(q) ||
+          m.awayTeam.toLocaleLowerCase('tr-TR').includes(q) ||
+          (m.leagueName || '').toLocaleLowerCase('tr-TR').includes(q)
+        );
+      })
+      .slice(0, 40);
+  }, [sortedMatchesForDropdown, matchLeagueFilter, matchQuickFilter, matchSearchQuery]);
+
+  const getMatchDraft = (m: KtffMatchItem): MatchDraftEdit => {
+    const existing = matchDrafts[m.id];
+    if (existing) return existing;
+    const defaultPhase: AdminManualMatchPhase = m.isHalfTime
+      ? 'Devre Arası'
+      : m.isLive
+        ? 'Canlı'
+        : m.isPlayed
+          ? 'Maç Sonucu'
+          : 'Programda';
+    const parsedHome = Number.parseInt(m.homeScore, 10);
+    const parsedAway = Number.parseInt(m.awayScore, 10);
+    return {
+      homeScore: Number.isFinite(parsedHome) ? parsedHome : 0,
+      awayScore: Number.isFinite(parsedAway) ? parsedAway : 0,
+      phase: defaultPhase,
+      minute: m.minute && m.minute !== 'İY' && m.minute !== 'MS' ? m.minute : '',
+      halfTimeScore: m.halfTimeScore || '',
+    };
+  };
+
+  const updateMatchDraft = (m: KtffMatchItem, patch: Partial<MatchDraftEdit>) => {
+    const current = getMatchDraft(m);
+    const next: MatchDraftEdit = { ...current, ...patch };
+    if (patch.phase === 'Devre Arası' && !next.halfTimeScore.trim()) {
+      next.halfTimeScore = `${next.homeScore} - ${next.awayScore}`;
+    }
+    setMatchDrafts((prev) => ({ ...prev, [m.id]: next }));
+  };
+
+  const handleSaveManualMatch = async (m: KtffMatchItem) => {
+    const draft = getMatchDraft(m);
+    setSavingMatchId(m.id);
+    setMatchOverrideError('');
+    try {
+      await saveManualMatchOverrideInSupabase({
+        matchId: m.id,
+        homeScore: draft.phase === 'Programda' ? null : draft.homeScore,
+        awayScore: draft.phase === 'Programda' ? null : draft.awayScore,
+        phase: draft.phase,
+        minute: draft.minute,
+        halfTimeScore: draft.halfTimeScore,
+      });
+      onNotify(`${m.homeTeam} - ${m.awayTeam} (${draft.phase}) kaydedildi.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Maç güncellenemedi.';
+      if (msg.startsWith(MISSING_MANUAL_MATCH_RLS_PREFIX)) {
+        setMatchRlsNotice(true);
+        setMatchOverrideError(msg.slice(MISSING_MANUAL_MATCH_RLS_PREFIX.length).trim());
+      } else {
+        setMatchOverrideError(msg);
+      }
+    } finally {
+      setSavingMatchId(null);
+    }
+  };
+
+  const handleClearManualMatch = async (m: KtffMatchItem) => {
+    setSavingMatchId(m.id);
+    setMatchOverrideError('');
+    try {
+      await clearManualMatchOverrideInSupabase(m.id);
+      setMatchDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[m.id];
+        return copy;
+      });
+      onNotify(`${m.homeTeam} - ${m.awayTeam} otomatik KTFF senkronizasyonuna döndü.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Kilit kaldırılamadı.';
+      if (msg.startsWith(MISSING_MANUAL_MATCH_RLS_PREFIX)) {
+        setMatchRlsNotice(true);
+        setMatchOverrideError(msg.slice(MISSING_MANUAL_MATCH_RLS_PREFIX.length).trim());
+      } else {
+        setMatchOverrideError(msg);
+      }
+    } finally {
+      setSavingMatchId(null);
+    }
+  };
 
   const formatCmsError = (err: unknown, fallback: string): string => {
     const msg = err instanceof Error ? err.message : fallback;
@@ -1461,6 +1614,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {newsCounts.draft} Taslak
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('matches')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'matches'
+                ? 'bg-accent text-accent-fg'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+            }`}
+          >
+            <Trophy className="w-4 h-4" />
+            <span>Canlı Maçlar (İY / MS)</span>
           </button>
         </div>
 
@@ -2629,6 +2795,335 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                       </div>
                     </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 3: M2 MANUEL İLK YARI (İY) & MAÇ SONUCU (MS) YÖNETİMİ              */}
+      {/* ===================================================================== */}
+      {activeTab === 'matches' && (
+        <div className="mt-8 space-y-6">
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+              <div>
+                <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white">
+                  Manuel Maç Durumu Yönetimi (İY / MS)
+                </h2>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  Aktif KTFF otomatik sistemi arka planda normal çalışmaya devam eder. Yalnızca manuel değiştirmek istediğiniz maçta skor veya İY / MS seçip <strong>Kaydet</strong>&apos;e basın.
+                </p>
+              </div>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-[#070709] border border-zinc-200 dark:border-zinc-800 shrink-0">
+                {(
+                  [
+                    { id: 'active', label: 'Bugün & Canlı' },
+                    { id: 'all', label: 'Tüm Maçlar' },
+                    { id: 'manual', label: 'Manuel Kilitte' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setMatchQuickFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      matchQuickFilter === tab.id
+                        ? 'bg-accent text-accent-fg'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {matchRlsNotice && (
+              <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-4 space-y-2.5">
+                <p className="text-xs font-bold text-amber-800 dark:text-amber-200">
+                  Supabase SQL Editor&apos;de admin maç güncelleme iznini açmak için aşağıdaki kodu 1 kez çalıştırın:
+                </p>
+                <pre className="p-3 rounded-lg bg-zinc-950 text-amber-200 text-[11px] font-mono overflow-x-auto">
+                  {MANUAL_MATCH_OVERRIDE_SQL}
+                </pre>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(MANUAL_MATCH_OVERRIDE_SQL);
+                    setCopiedMatchSql(true);
+                    onNotify('Maç yetkilendirme SQL kodu kopyalandı.');
+                    setTimeout(() => setCopiedMatchSql(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-bold hover:bg-amber-400 transition-colors cursor-pointer"
+                >
+                  {copiedMatchSql ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedMatchSql ? 'Kopyalandı' : 'SQL Kodunu Kopyala'}</span>
+                </button>
+              </div>
+            )}
+
+            {matchOverrideError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{matchOverrideError}</span>
+              </div>
+            )}
+
+            {/* Search & League Select */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={matchSearchQuery}
+                  onChange={(e) => setMatchSearchQuery(e.target.value)}
+                  placeholder="Takım veya maç ara..."
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              <select
+                value={matchLeagueFilter}
+                onChange={(e) => setMatchLeagueFilter(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs sm:text-sm text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+              >
+                <option value="all">Tüm Ligler</option>
+                {matchLeagueOptions.map((lg) => (
+                  <option key={lg.slug} value={lg.slug}>
+                    {lg.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* M2 2-Column Match Control Cards */}
+            {filteredAdminMatches.length === 0 ? (
+              <div className="py-12 text-center text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+                Seçilen filtrede eşleşen karşılaşma bulunamadı. &quot;Tüm Maçlar&quot; sekmesini veya arama kutusunu kullanabilirsiniz.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {filteredAdminMatches.map((m) => {
+                  const draft = getMatchDraft(m);
+                  const isSaving = savingMatchId === m.id;
+                  return (
+                    <div
+                      key={m.id}
+                      className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
+                        m.manualOverride
+                          ? 'border-amber-500/55 bg-amber-500/[0.04] dark:bg-[#171822]'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-[#0D0F16]'
+                      }`}
+                    >
+                      {/* Card Header */}
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                          {m.leagueName || 'KTFF'} · {m.shortDate || m.dateLabel} · {m.time}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {m.manualOverride && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold">
+                              <Lock className="w-3 h-3" />
+                              <span>Manuel</span>
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono font-bold ${
+                              draft.phase === 'Canlı'
+                                ? 'bg-red-600 text-white'
+                                : draft.phase === 'Devre Arası'
+                                  ? 'bg-amber-500 text-zinc-950'
+                                  : draft.phase === 'Maç Sonucu'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                            }`}
+                          >
+                            {draft.phase === 'Devre Arası'
+                              ? 'İY'
+                              : draft.phase === 'Maç Sonucu'
+                                ? 'MS'
+                                : draft.phase}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Teams + Big +/- Score Steppers */}
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <TeamLogo
+                            src={m.homeLogo}
+                            alt={m.homeTeam}
+                            imgClassName="w-8 h-8 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/10 p-0.5 shrink-0"
+                            shieldClassName="w-6 h-6 text-zinc-400 shrink-0"
+                          />
+                          <span className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-tight line-clamp-2">
+                            {m.homeTeam}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMatchDraft(m, {
+                                homeScore: Math.max(0, draft.homeScore - 1),
+                              })
+                            }
+                            aria-label="Ev sahibi skor azalt"
+                            className="w-7 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#171A24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-8 text-center font-mono text-base font-black tabular-nums text-zinc-950 dark:text-white">
+                            {draft.homeScore}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMatchDraft(m, { homeScore: draft.homeScore + 1 })
+                            }
+                            aria-label="Ev sahibi skor artır"
+                            className="w-7 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#171A24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+
+                          <span className="font-mono font-bold text-zinc-400 px-0.5">:</span>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMatchDraft(m, {
+                                awayScore: Math.max(0, draft.awayScore - 1),
+                              })
+                            }
+                            aria-label="Deplasman skor azalt"
+                            className="w-7 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#171A24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-8 text-center font-mono text-base font-black tabular-nums text-zinc-950 dark:text-white">
+                            {draft.awayScore}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMatchDraft(m, { awayScore: draft.awayScore + 1 })
+                            }
+                            aria-label="Deplasman skor artır"
+                            className="w-7 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#171A24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 min-w-0">
+                          <span className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-tight line-clamp-2 text-right">
+                            {m.awayTeam}
+                          </span>
+                          <TeamLogo
+                            src={m.awayLogo}
+                            alt={m.awayTeam}
+                            imgClassName="w-8 h-8 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/10 p-0.5 shrink-0"
+                            shieldClassName="w-6 h-6 text-zinc-400 shrink-0"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Segmented Match Phase Buttons */}
+                      <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-200/70 dark:bg-[#070709] border border-zinc-200 dark:border-zinc-800">
+                        {(
+                          [
+                            { id: 'Programda', label: 'Program' },
+                            { id: 'Canlı', label: 'Canlı' },
+                            { id: 'Devre Arası', label: 'İlk Yarı İY' },
+                            { id: 'Maç Sonucu', label: 'Maç Sonu MS' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateMatchDraft(m, { phase: opt.id })}
+                            className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                              draft.phase === opt.id
+                                ? opt.id === 'Canlı'
+                                  ? 'bg-red-600 text-white'
+                                  : opt.id === 'Devre Arası'
+                                    ? 'bg-amber-500 text-zinc-950'
+                                    : opt.id === 'Maç Sonucu'
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-white dark:bg-[#1B1E29] text-zinc-950 dark:text-white shadow-xs'
+                                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Half-Time Score + Minute + Save Controls */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                        <div className="flex items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                            <span>İY:</span>
+                            <input
+                              type="text"
+                              value={draft.halfTimeScore}
+                              onChange={(e) =>
+                                updateMatchDraft(m, { halfTimeScore: e.target.value })
+                              }
+                              placeholder="1 - 0"
+                              className="w-16 px-2 py-1 rounded-lg bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs font-mono text-center text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                            />
+                          </label>
+                          {draft.phase === 'Canlı' && (
+                            <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                              <Radio className="w-3 h-3 text-red-500" />
+                              <input
+                                type="text"
+                                value={draft.minute}
+                                onChange={(e) => updateMatchDraft(m, { minute: e.target.value })}
+                                placeholder="65'"
+                                className="w-14 px-2 py-1 rounded-lg bg-white dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs font-mono text-center text-zinc-950 dark:text-white focus:outline-none focus:border-accent"
+                              />
+                            </label>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 ml-auto">
+                          {m.manualOverride && (
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => void handleClearManualMatch(m)}
+                              title="KTFF otomatik senkronizasyona geri dön"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Otomatik</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => void handleSaveManualMatch(m)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-60 transition-colors cursor-pointer"
+                          >
+                            {isSaving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Save className="w-3.5 h-3.5" />
+                            )}
+                            <span>{isSaving ? 'Kaydediliyor...' : 'Kaydet'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   );
                 })}
               </div>

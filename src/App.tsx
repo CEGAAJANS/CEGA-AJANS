@@ -1094,8 +1094,8 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'fulltime',
-                title: 'Maç Sona Erdi (MS)',
-                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam} karşılaşması tamamlandı.`,
+                title: `Maç Sonucu (${rem.leagueName || 'KTFF'})`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1163,8 +1163,8 @@ export default function App() {
             {
               matchId: rem.matchId,
               type: 'kickoff',
-              title: 'CANLI: Maç Başladı!',
-              body: `${rem.homeTeam} - ${rem.awayTeam} karşılaşması şu an canlı olarak başladı!`,
+              title: `Maç Başladı (${rem.leagueName || 'KTFF'})`,
+              body: `${rem.homeTeam} - ${rem.awayTeam}`,
               homeTeam: rem.homeTeam,
               awayTeam: rem.awayTeam,
               homeLogo: nextRem.homeLogo,
@@ -1188,8 +1188,8 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'fulltime',
-                title: 'Maç Sona Erdi (MS)',
-                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam} karşılaşması tamamlandı.`,
+                title: `Maç Sonucu (${rem.leagueName || 'KTFF'})`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1211,12 +1211,25 @@ export default function App() {
             currentScore !== rem.lastScore
           ) {
             changed = true;
+            const matchGoals = (matchedItem?.events || []).filter((ev) => ev.type === 'goal');
+            const parseGoalMin = (m?: string) => {
+              const hit = String(m || '').match(/(\d+)(?:\+(\d+))?/);
+              if (!hit) return -1;
+              return Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0);
+            };
+            const latestGoal =
+              matchGoals.length > 0
+                ? [...matchGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
+                : undefined;
+            const scorerSuffix = latestGoal?.player
+              ? ` · ${latestGoal.minute ? `${latestGoal.minute} ` : ''}${latestGoal.player}`
+              : '';
             pushMatchAlert(
               {
                 matchId: rem.matchId,
                 type: 'goal',
-                title: 'GOL / SKOR DEĞİŞTİ!',
-                body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam} — Canlı skor güncellendi!`,
+                title: `GOL! (${rem.leagueName || 'KTFF'})`,
+                body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam}${scorerSuffix}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1236,8 +1249,8 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'halftime',
-                title: 'Devre Arası (İY)',
-                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam} karşılaşmasında ilk yarı sona erdi.`,
+                title: `İlk Yarı Sona Erdi (${rem.leagueName || 'KTFF'})`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,

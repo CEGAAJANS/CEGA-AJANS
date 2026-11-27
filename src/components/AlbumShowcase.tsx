@@ -728,18 +728,18 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent z-10"
                     />
 
-                    {/* Top bar: PIN lock (left) & "746 Fotoğraf" badge (top-right) */}
-                    <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none z-20">
+                    {/* Top bar: PIN lock (left) & compact photo count badge (top-right) */}
+                    <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 pointer-events-none z-20">
                       <div>
                         {album.visibility === 'pin' && (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-zinc-700 text-xs font-medium text-accent">
-                            <Lock className="w-3.5 h-3.5" />
+                          <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-zinc-700/80 text-[10px] font-medium text-accent">
+                            <Lock className="w-3 h-3" />
                             <span>Şifreli</span>
                           </div>
                         )}
                       </div>
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow-md">
-                        <Camera className="w-3.5 h-3.5 text-accent" />
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-white/12 text-[10px] font-semibold text-white/95 shadow-sm">
+                        <Camera className="w-3 h-3 text-accent" />
                         <span className="font-mono tabular-nums">{count} Fotoğraf</span>
                       </div>
                     </div>

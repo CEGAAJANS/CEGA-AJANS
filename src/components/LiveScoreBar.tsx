@@ -184,7 +184,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
 
     const seen = new Set<string>();
     const list: KtffMatchItem[] = [];
-    for (const m of [...liveMatches, ...poolUpcoming, ...poolRecent]) {
+    const sourcePool =
+      liveMatches.length > 0 ? liveMatches : [...poolUpcoming, ...poolRecent];
+
+    for (const m of sourcePool) {
       const key = `${m.leagueSlug || 'ktff'}-${m.id}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -228,7 +231,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
     const viewport = mobileViewportRef.current;
     const track = mobileTrackRef.current;
     const firstSet = mobileFirstSetRef.current;
-    if (!viewport || !track || !firstSet || baseItems.length === 0) return;
+    if (!viewport || !track || !firstSet || baseItems.length <= 1) return;
 
     mobileSetWidthRef.current = 0;
 
@@ -604,14 +607,20 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
           <button
             type="button"
             onClick={() => onOpenKtffPage()}
-            className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-red-600 dark:text-red-500 active:opacity-80 cursor-pointer"
+            className={`inline-flex items-center gap-1.5 font-display text-xs font-bold active:opacity-80 cursor-pointer ${
+              liveMatches.length > 0
+                ? 'text-red-600 dark:text-red-500'
+                : 'text-amber-700 dark:text-amber-400'
+            }`}
           >
             <span
-              className={`w-2 h-2 rounded-full shrink-0 bg-red-500 ${
-                liveMatches.length > 0 ? 'animate-pulse' : ''
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                liveMatches.length > 0 ? 'bg-red-500 animate-pulse' : 'bg-amber-500'
               }`}
             />
-            <span>{t('liveScoreTracker')}</span>
+            <span>
+              {liveMatches.length > 0 ? t('liveScoreTracker') : t('weeklyMatchesShort')}
+            </span>
             {liveMatches.length > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[9px] font-extrabold">
                 {liveMatches.length} {t('liveBadge')}
@@ -750,15 +759,29 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
               }}
               className="overflow-hidden px-2 touch-pan-y cursor-grab active:cursor-grabbing select-none"
             >
-              <div ref={mobileTrackRef} className="flex items-stretch w-max will-change-transform">
-                {[0, 1].map((dupIndex) => (
+              <div
+                ref={mobileTrackRef}
+                className={
+                  baseItems.length === 1
+                    ? 'flex items-center justify-center w-full'
+                    : 'flex items-stretch w-max will-change-transform'
+                }
+              >
+                {(baseItems.length === 1 ? [0] : [0, 1]).map((dupIndex) => (
                   <div
                     key={`mob-dup-${dupIndex}`}
                     ref={dupIndex === 0 ? mobileFirstSetRef : undefined}
                     aria-hidden={dupIndex === 1}
-                    className="flex items-stretch gap-2 pr-2 shrink-0"
+                    className={
+                      baseItems.length === 1
+                        ? 'flex items-center justify-center shrink-0'
+                        : 'flex items-stretch gap-2 pr-2 shrink-0'
+                    }
                   >
-                    {halfItems.map(({ match, repIdx }) => {
+                    {(baseItems.length === 1
+                      ? baseItems.map((match) => ({ match, repIdx: 0 }))
+                      : halfItems
+                    ).map(({ match, repIdx }) => {
                       const hasReminder = reminders.some((r) => r.matchId === match.id);
                       const reminderAllowed =
                         !match.isPlayed && !isReminderDisabledLeague(match.leagueSlug, match.leagueName);
@@ -915,14 +938,22 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
           <button
             type="button"
             onClick={() => onOpenKtffPage()}
-            className="inline-flex items-center gap-2 md:gap-2.5 font-display text-xs sm:text-[13px] md:text-[15px] font-bold text-red-600 dark:text-red-500 hover:text-red-500 dark:hover:text-red-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`inline-flex items-center gap-2 md:gap-2.5 font-display text-xs sm:text-[13px] md:text-[15px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              liveMatches.length > 0
+                ? 'text-red-600 dark:text-red-500 hover:text-red-500 dark:hover:text-red-400'
+                : 'text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300'
+            }`}
           >
             <span
-              className={`w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-red-500 shrink-0 ${
-                liveMatches.length > 0 ? 'animate-pulse' : ''
+              className={`w-2.5 h-2.5 md:w-3 md:h-3 rounded-full shrink-0 ${
+                liveMatches.length > 0 ? 'bg-red-500 animate-pulse' : 'bg-amber-500'
               }`}
             />
-            <span>{t('liveScoreTracker')}</span>
+            <span>
+              {liveMatches.length > 0
+                ? t('liveScoreTracker')
+                : t('weeklyMatchesAndResults')}
+            </span>
             {liveMatches.length > 0 && (
               <span className="px-2 md:px-2.5 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] md:text-[11px] font-bold">
                 {liveMatches.length} {t('liveBadge')}
@@ -930,8 +961,14 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
             )}
           </button>
 
-          {/* Flowing marquee match ticker with team logos */}
-          <div className="ticker-viewport flex-1 min-w-0 overflow-hidden relative [mask-image:linear-gradient(to_right,transparent,black_28px,black_calc(100%-28px),transparent)]">
+          {/* T1: Centered static layout when <=2 matches; flowing marquee ticker when 3+ */}
+          <div
+            className={`ticker-viewport flex-1 min-w-0 overflow-hidden relative ${
+              baseItems.length <= 2
+                ? ''
+                : '[mask-image:linear-gradient(to_right,transparent,black_28px,black_calc(100%-28px),transparent)]'
+            }`}
+          >
             {loading && baseItems.length === 0 ? (
               <div className="flex items-center gap-4 text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
                 <span>{t('loadingScores')}</span>
@@ -939,6 +976,77 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = ({
             ) : baseItems.length === 0 ? (
               <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
                 <span>{t('openLeagueCenterHint')}</span>
+              </div>
+            ) : baseItems.length <= 2 ? (
+              <div className="flex items-center justify-center gap-6 md:gap-8 whitespace-nowrap">
+                {baseItems.map((match, idx) => (
+                  <button
+                    key={`static-${match.leagueSlug || 'ktff'}-${match.id}`}
+                    type="button"
+                    onClick={() => onSelectMatch(match)}
+                    className="inline-flex items-center gap-2.5 md:gap-3 py-1 px-3 rounded-lg bg-zinc-200/45 dark:bg-white/[0.04] border border-zinc-300/60 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-100 hover:border-red-500/40 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0 cursor-pointer group"
+                  >
+                    {match.isHalfTime || match.isLive || match.isPlayed ? (
+                      <span
+                        className={`text-xs md:text-sm font-mono tabular-nums ${
+                          match.isHalfTime
+                            ? 'text-amber-600 dark:text-amber-400 font-bold'
+                            : match.isLive
+                              ? 'text-red-600 dark:text-red-400 font-bold'
+                              : 'text-zinc-500 dark:text-zinc-300'
+                        }`}
+                      >
+                        {match.isHalfTime
+                          ? t('halfTimeShort')
+                          : match.isLive
+                            ? match.minute || t('liveBadge')
+                            : t('fullTimeShort')}
+                      </span>
+                    ) : (
+                      <span className="inline-flex flex-col items-center leading-tight px-1.5 md:px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-[#222530] border border-zinc-300/70 dark:border-zinc-700/80">
+                        <span className="font-mono text-[11px] md:text-[13px] font-bold tabular-nums text-zinc-900 dark:text-white">
+                          {match.time}
+                        </span>
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 md:gap-2">
+                      <TeamLogo
+                        src={match.homeLogo}
+                        alt={match.homeTeam}
+                        imgClassName="w-5 h-5 md:w-6 md:h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                        shieldClassName="w-4 h-4 md:w-5 md:h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                      />
+                      <span className="font-semibold text-[13px] md:text-[15px] text-zinc-900 dark:text-zinc-100">
+                        {match.homeTeam}
+                      </span>
+                    </span>
+                    <span
+                      className={`font-mono text-xs md:text-sm font-bold tabular-nums px-2 md:px-2.5 py-0.5 md:py-1 rounded-md ${
+                        match.isLive
+                          ? 'bg-red-600 text-white shadow-[0_0_8px_rgba(239,68,68,0.3)]'
+                          : match.isPlayed
+                            ? 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/30'
+                            : 'bg-white dark:bg-[#222530] text-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700/80'
+                      }`}
+                    >
+                      {match.isPlayed || match.isLive
+                        ? `${match.homeScore}-${match.awayScore}`
+                        : 'vs'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 md:gap-2">
+                      <span className="font-semibold text-[13px] md:text-[15px] text-zinc-900 dark:text-zinc-100">
+                        {match.awayTeam}
+                      </span>
+                      <TeamLogo
+                        src={match.awayLogo}
+                        alt={match.awayTeam}
+                        imgClassName="w-5 h-5 md:w-6 md:h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                        shieldClassName="w-4 h-4 md:w-5 md:h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                      />
+                    </span>
+                    {idx < baseItems.length - 1 ? null : null}
+                  </button>
+                ))}
               </div>
             ) : (
               <div
