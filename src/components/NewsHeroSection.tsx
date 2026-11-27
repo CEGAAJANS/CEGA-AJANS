@@ -147,7 +147,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
   return (
     <section
       id="haber-vitrini"
-      className="relative overflow-hidden border-b border-slate-200/90 dark:border-zinc-800/80 bg-white/95 dark:bg-[#050505]"
+      className="relative overflow-hidden l4-surface-secondary dark:bg-[#0B0E16]"
     >
       <div
         aria-hidden="true"
@@ -160,8 +160,8 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10 lg:pt-10 lg:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch">
-          {/* Left editorial news column */}
-          <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
+          {/* Left editorial news column (desktop only; mobile focuses on showcase below) */}
+          <div className="hidden lg:flex lg:col-span-5 flex-col justify-between py-1 min-w-0">
             <div>
               <p className="text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 flex items-center gap-2 tracking-wide">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-accent">
@@ -235,7 +235,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
             onFocus={() => setIsPaused(true)}
             onBlur={() => setIsPaused(false)}
           >
-            <div className="flex-1 flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-sm dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
+            <div className="flex-1 flex flex-col rounded-2xl border border-stone-200/95 dark:border-zinc-700/85 overflow-hidden bg-white dark:bg-[#171922] shadow-[0_14px_36px_-12px_rgba(68,52,24,0.08)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
               <div
                 className="relative h-[240px] sm:h-[320px] lg:h-[380px] bg-zinc-100 dark:bg-[#12141B] overflow-hidden touch-pan-y select-none"
                 onTouchStart={(e) => {
@@ -354,6 +354,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = ({
                           sizes="(max-width: 640px) 20vw, 140px"
                           loading="eager"
                           variant="card"
+                          showSignature={false}
                           className="w-full h-full"
                         />
                         {isActive && (

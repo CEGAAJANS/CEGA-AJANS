@@ -13,9 +13,11 @@
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    background-color: #eef2f6;
-    background-image: radial-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px);
-    background-size: 22px 22px;
+    background-color: #fdfbf7;
+    background-image:
+      radial-gradient(ellipse 85% 42% at 50% 0%, rgba(255, 255, 255, 0.96), transparent 72%),
+      radial-gradient(circle at 85% 18%, rgba(242, 183, 5, 0.06), transparent 42%);
+    background-size: 100% 100%, 100% 100%;
     color: #09090b;
     scroll-behavior: smooth;
     overflow-anchor: none;
@@ -39,6 +41,24 @@
     background-color: #050505;
     background-image: none;
     color: #f4f4f5;
+  }
+
+  html:not(.dark) .l4-surface-primary {
+    background-color: #fdfbf7;
+    background-image: radial-gradient(
+      ellipse 70% 58% at 50% 50%,
+      rgba(255, 255, 255, 0.85),
+      transparent 76%
+    );
+  }
+
+  html:not(.dark) .l4-surface-secondary {
+    background-color: #f5efe4;
+    background-image: radial-gradient(
+      ellipse 68% 58% at 50% 50%,
+      rgba(255, 252, 245, 0.7),
+      transparent 76%
+    );
   }
 
   input, textarea, select {

@@ -163,7 +163,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section
       id="top"
-      className="relative overflow-hidden border-b border-slate-200/90 dark:border-zinc-800/80 bg-transparent dark:bg-[#050505]"
+      className="relative overflow-hidden l4-surface-primary dark:bg-[#050505]"
     >
       {/* Subtle unified ambient wash tied to the user's selected accent color */}
       <div

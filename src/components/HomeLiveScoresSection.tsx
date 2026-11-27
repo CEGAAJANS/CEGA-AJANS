@@ -497,11 +497,11 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = ({
   return (
     <section
       id="canli-skorlar"
-      className="border-b border-slate-200/90 dark:border-zinc-800/80 bg-transparent dark:bg-[#08080A] py-7 sm:py-12"
+      className="l4-surface-primary dark:bg-[#050505] py-7 sm:py-12"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* D2 SINGLE UNIFIED BROADCAST PANEL */}
-        <div className="rounded-3xl border border-slate-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 sm:p-6 lg:p-7 shadow-xs dark:shadow-[0_24px_60px_-24px_rgba(0,0,0,0.88)]">
+        <div className="rounded-3xl border border-stone-200/95 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 sm:p-6 lg:p-7 shadow-[0_14px_38px_-14px_rgba(68,52,24,0.09)] dark:shadow-[0_24px_60px_-24px_rgba(0,0,0,0.88)]">
           {/* Primary D2 Header Bar */}
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 pb-4 border-b border-slate-200/80 dark:border-white/[0.07]">
             {/* Title + Live Indicator */}

@@ -55,7 +55,7 @@ export const NewsSection: React.FC<NewsSectionProps> = ({
   return (
     <section
       id="haberler"
-      className="border-t border-slate-200/90 dark:border-zinc-800/80 bg-transparent dark:bg-[#050505] py-12 sm:py-16 lg:py-20"
+      className="l4-surface-primary dark:bg-[#050505] py-12 sm:py-16 lg:py-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800/80">

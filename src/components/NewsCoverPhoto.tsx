@@ -12,6 +12,7 @@ interface NewsCoverPhotoProps {
   loading?: 'lazy' | 'eager';
   priority?: boolean;
   variant?: 'card' | 'hero';
+  showSignature?: boolean;
   className?: string;
   imgClassName?: string;
 }
@@ -24,6 +25,7 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = ({
   loading,
   priority = false,
   variant = 'card',
+  showSignature = true,
   className = '',
   imgClassName = '',
 }) => {
@@ -72,30 +74,32 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = ({
       />
 
       {/* Compact corner-docked translucent frosted white editorial signature tab */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none select-none absolute bottom-0 right-0 z-20 flex items-center bg-gradient-to-br from-white/38 via-white/26 to-white/18 backdrop-blur-sm border-t border-l border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),-2px_-2px_12px_rgba(0,0,0,0.16)] ${
-          variant === 'hero'
-            ? 'gap-2 pl-2.5 pr-3 py-1.5 sm:pl-3 sm:pr-3.5 sm:py-1.5 rounded-tl-xl'
-            : 'gap-1.5 pl-2 pr-2.5 py-1 rounded-tl-lg'
-        }`}
-      >
-        <span
-          className={`shrink-0 rounded-full bg-accent shadow-[0_0_6px_rgba(242,183,5,0.65)] ${
-            variant === 'hero' ? 'w-[2.5px] h-4 sm:h-5' : 'w-[2px] h-3.5'
+      {showSignature && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none select-none absolute bottom-0 right-0 z-20 flex items-center bg-gradient-to-br from-white/38 via-white/26 to-white/18 backdrop-blur-sm border-t border-l border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),-2px_-2px_12px_rgba(0,0,0,0.16)] ${
+            variant === 'hero'
+              ? 'gap-2 pl-2.5 pr-3 py-1.5 sm:pl-3 sm:pr-3.5 sm:py-1.5 rounded-tl-xl'
+              : 'gap-1.5 pl-2 pr-2.5 py-1 rounded-tl-lg'
           }`}
-        />
-        <img
-          src={NEWS_SIGNATURE_LOGO_URL}
-          alt=""
-          loading={variant === 'hero' ? 'eager' : 'lazy'}
-          decoding="async"
-          draggable={false}
-          className={`w-auto object-contain block contrast-110 saturate-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.42)] ${
-            variant === 'hero' ? 'h-5 sm:h-6' : 'h-4 sm:h-[18px]'
-          }`}
-        />
-      </div>
+        >
+          <span
+            className={`shrink-0 rounded-full bg-accent shadow-[0_0_6px_rgba(242,183,5,0.65)] ${
+              variant === 'hero' ? 'w-[2.5px] h-4 sm:h-5' : 'w-[2px] h-3.5'
+            }`}
+          />
+          <img
+            src={NEWS_SIGNATURE_LOGO_URL}
+            alt=""
+            loading={variant === 'hero' ? 'eager' : 'lazy'}
+            decoding="async"
+            draggable={false}
+            className={`w-auto object-contain block contrast-110 saturate-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.42)] ${
+              variant === 'hero' ? 'h-5 sm:h-6' : 'h-4 sm:h-[18px]'
+            }`}
+          />
+        </div>
+      )}
     </div>
   );
 };

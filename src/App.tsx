@@ -28,6 +28,7 @@ import { NewsHeroSection } from './components/NewsHeroSection';
 import { NewsPage } from './components/NewsPage';
 import { NewsSection } from './components/NewsSection';
 import { QuickPortalBar } from './components/QuickPortalBar';
+import { SectionTransitionBand } from './components/SectionTransitionBand';
 import { ShareAlbumModal } from './components/ShareAlbumModal';
 import { ShareNewsModal } from './components/ShareNewsModal';
 import type {
@@ -1986,7 +1987,7 @@ export default function App() {
       : allLoadedPhotos;
 
   return (
-    <div className="min-h-screen w-full max-w-full flex flex-col bg-transparent dark:bg-[#050505] text-[#09090B] dark:text-[#F4F4F5] overflow-x-clip select-none">
+    <div className="relative min-h-screen w-full max-w-full flex flex-col bg-transparent dark:bg-[#050505] text-[#09090B] dark:text-[#F4F4F5] overflow-x-clip select-none">
       <LiveScoreBar
         liveData={ktffLive}
         loading={ktffLiveLoading}
@@ -2017,7 +2018,7 @@ export default function App() {
         onToggleAllMatchNotifications={handleToggleAllMatchNotifications}
       />
 
-      <main className="flex-1 w-full min-w-0 overflow-x-clip">
+      <main className="relative z-10 flex-1 w-full min-w-0 overflow-x-clip">
         {activeView === 'studio' ? (
           <AdminPanel
             albums={cmsAlbums}
@@ -2136,7 +2137,7 @@ export default function App() {
 
                 {/* Albümler ile Haberler Arası Reklam Alanı (EMEL Shipping) */}
                 {heroBottomAd && (
-                  <div className="border-b border-slate-200/90 dark:border-zinc-800/80 bg-white/95 dark:bg-[#050505]">
+                  <div className="l4-surface-primary dark:bg-[#050505]">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
                       <AdBanner
                         slot={heroBottomAd}
@@ -2149,12 +2150,23 @@ export default function App() {
                   </div>
                 )}
 
+                {/* A3 Bölüm Geçişi: Haber Vitrini */}
+                {(publishedNews.length > 0 || cmsLoading) && (
+                  <SectionTransitionBand direction="to-slate" />
+                )}
+
                 {/* Büyük Ekran Görselli Haber Vitrini */}
                 <NewsHeroSection
                   news={publishedNews}
                   loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
                   onOpenAllNews={() => handleNavigateView('news')}
+                />
+
+                {/* A3 Bölüm Geçişi: Canlı Skor Merkezi */}
+                <SectionTransitionBand
+                  direction="to-dark"
+                  topSurface={publishedNews.length > 0 || cmsLoading ? 'slate' : 'dark'}
                 />
 
                 {/* Ana Sayfa Canlı Skorlar ve Maç Sonuçları */}
@@ -2174,7 +2186,10 @@ export default function App() {
                   onOpenKtffPage={handleOpenKtffPage}
                 />
 
-                <div className="bg-white/95 dark:bg-transparent">
+                {/* A3 Bölüm Geçişi: Fotoğraf Albümleri */}
+                <SectionTransitionBand direction="to-slate" />
+
+                <div className="l4-surface-secondary dark:bg-[#0B0E16]">
                   {/* Reklam Alanı 1: Standart 728 × 90 Üst Leaderboard */}
                   {topLeaderboardAd && (
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
@@ -2194,6 +2209,9 @@ export default function App() {
                   />
                 </div>
 
+                {/* A3 Bölüm Geçişi: Spor Haberleri */}
+                <SectionTransitionBand direction="to-dark" />
+
                 {/* Ana Sayfa Paylaşılabilir Spor Haberleri */}
                 <NewsSection
                   news={publishedNews}
@@ -2203,10 +2221,13 @@ export default function App() {
                   onOpenAllNews={() => handleNavigateView('news')}
                 />
 
+                {/* A3 Bölüm Geçişi: Sponsor Alanı */}
+                <SectionTransitionBand direction="to-slate" />
+
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
                 <section
                   id="reklamlar"
-                  className="border-t border-slate-200/90 dark:border-zinc-700/80 bg-white/95 dark:bg-[#0E1016]"
+                  className="l4-surface-secondary dark:bg-[#0B0E16]"
                 >
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8 sm:space-y-10">
                     {(midRect1Ad || midRect2Ad) && (
@@ -2228,8 +2249,8 @@ export default function App() {
 
                 {/* Reklam Alanı 5: Standart 728 × 90 Alt Leaderboard */}
                 {bottomLeaderboardAd && (
-                  <div className="border-t border-slate-200/90 dark:border-zinc-800/80 bg-transparent dark:bg-[#050505]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+                  <div className="l4-surface-secondary dark:bg-[#0B0E16]">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
                       <AdBanner slot={bottomLeaderboardAd} contactSettings={state.contactSettings} />
                     </div>
                   </div>
@@ -2241,7 +2262,7 @@ export default function App() {
       </main>
 
       {/* Clean Editorial Footer */}
-      <footer className="border-t border-slate-200/95 dark:border-zinc-700/80 bg-white dark:bg-[#101218]">
+      <footer className="relative z-10 border-t border-amber-900/10 dark:border-zinc-700/80 bg-[#F5EFE4]/95 dark:bg-[#101218]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-6 text-xs text-zinc-600 dark:text-zinc-300">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="inline-flex items-center rounded-xl bg-transparent p-0">
