@@ -696,9 +696,13 @@ export default function App() {
     if (eligibleFavMatches.length === 0) return;
 
     let addedIds: string[] = [];
+    let currentManualIds: string[] = [];
     setMatchReminders((prev) => {
       const existingIds = new Set(prev.map((r) => r.matchId));
       const missing = eligibleFavMatches.filter((m) => !existingIds.has(m.id));
+      currentManualIds = prev
+        .filter((r) => !r.finishedNotified && (!r.source || r.source === 'manual'))
+        .map((r) => r.matchId);
       if (missing.length === 0) return prev;
       addedIds = missing.map((m) => m.id);
       const next = [...prev, ...missing.map((m) => buildReminderFromMatch(m, 30, 'favorite'))];
@@ -709,7 +713,7 @@ export default function App() {
     if (addedIds.length > 0) {
       void syncOneSignalTagsIfSubscribed(
         allMatchNotificationsEnabled,
-        addedIds,
+        currentManualIds,
         favoriteTeam
       );
     }
@@ -760,7 +764,7 @@ export default function App() {
       setMatchReminders([]);
       saveMatchReminders([]);
       showToast(t('toastAllNotifDisabled'));
-      void unsubscribeFromAllMatchesPush(allKnownIds);
+      void unsubscribeFromAllMatchesPush(allKnownIds, []);
       return;
     }
 
@@ -830,6 +834,9 @@ export default function App() {
       reminderOpSeqRef.current[match.id] = opSeq;
 
       const exists = matchReminders.some((r) => r.matchId === match.id);
+      const manualMatchIds = matchReminders
+        .filter((r) => !r.finishedNotified && (!r.source || r.source === 'manual'))
+        .map((r) => r.matchId);
       if (exists) {
         // Optimistic instant turn-off
         setMatchReminders((prev) => {
@@ -842,7 +849,10 @@ export default function App() {
           saveAllMatchNotificationsFlag(false);
         }
         showToast(t('toastMatchNotifDisabled'));
-        void unsubscribeFromMatchPush(match.id);
+        void unsubscribeFromMatchPush(
+          match.id,
+          manualMatchIds.filter((id) => id !== match.id)
+        );
         return;
       }
 
@@ -857,9 +867,9 @@ export default function App() {
       });
       showToast(t('toastMatchNotifEnabled'));
 
-      // Run notification permission + OneSignal addTag asynchronously in background;
+      // Run notification permission + OneSignal tag sync asynchronously in background;
       // only roll back if browser notification permission is explicitly denied.
-      void subscribeToMatchPush(match.id)
+      void subscribeToMatchPush(match.id, manualMatchIds)
         .then((pushResult) => {
           if (reminderOpSeqRef.current[match.id] !== opSeq) return;
           if (pushResult.permission === 'denied' && !pushResult.permissionGranted) {
@@ -880,6 +890,14 @@ export default function App() {
 
   const handleRemoveMatchReminder = useCallback(
     (matchId: string) => {
+      const remainingManualIds = matchReminders
+        .filter(
+          (r) =>
+            r.matchId !== matchId &&
+            !r.finishedNotified &&
+            (!r.source || r.source === 'manual')
+        )
+        .map((r) => r.matchId);
       setMatchReminders((prev) => {
         const next = prev.filter((r) => r.matchId !== matchId);
         saveMatchReminders(next);
@@ -889,10 +907,10 @@ export default function App() {
         setAllMatchNotificationsEnabled(false);
         saveAllMatchNotificationsFlag(false);
       }
-      void unsubscribeFromMatchPush(matchId);
+      void unsubscribeFromMatchPush(matchId, remainingManualIds);
       showToast(t('toastReminderRemoved'));
     },
-    [allMatchNotificationsEnabled, showToast, t]
+    [allMatchNotificationsEnabled, matchReminders, showToast, t]
   );
 
   const handleClearAllMatchReminders = useCallback(() => {
@@ -903,14 +921,14 @@ export default function App() {
     saveAllMatchNotificationsFlag(false);
     setMatchReminders([]);
     saveMatchReminders([]);
-    void unsubscribeFromAllMatchesPush(ids);
+    void unsubscribeFromAllMatchesPush(ids, []);
     showToast(t('toastRemindersCleared'));
   }, [matchReminders, showToast, supabaseMatches, t]);
 
   // Check active match reminders every 8 seconds and whenever live matches update
   useEffect(() => {
     if (matchReminders.length === 0) return;
-    if (!ktffLive) return;
+    if (!ktffLive || !supabaseMatchesLoaded) return;
 
     const checkReminders = () => {
       const now = Date.now();
@@ -925,7 +943,7 @@ export default function App() {
 
       if (allKnownMatches.length === 0) return;
 
-      // On the very first data load after cold app open, silently reconcile reminder
+      // On the very first fresh server load after cold app open, silently reconcile reminder
       // snapshots with current live state so old/background events do not flood the UI.
       const isInitialHydration = !hasHydratedLiveSnapshotRef.current;
       if (isInitialHydration) {
@@ -1207,7 +1225,7 @@ export default function App() {
     checkReminders();
     const timer = window.setInterval(checkReminders, 8_000);
     return () => window.clearInterval(timer);
-  }, [matchReminders, ktffLive, pushMatchAlert]);
+  }, [matchReminders, ktffLive, supabaseMatchesLoaded, pushMatchAlert]);
 
   const publishedAlbums = useMemo(
     () => cmsAlbums.filter((a) => a.status !== 'draft'),
@@ -1286,21 +1304,35 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [publishedAlbums, publishedNews]);
 
-  // Defer OneSignal Web Push SDK initialization by 1.5 seconds after first paint
-  // and quietly re-sync tags for existing granted subscribers on the unified service worker
+  // Initialize OneSignal Web Push SDK shortly after first paint so iOS PWA
+  // PushSubscription & 6-tag budget (`all_matches`, `fav_team`, `m1`..`m4`) stay synced
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void initOneSignal().then((ready) => {
         if (ready) {
           const savedAll = loadAllMatchNotificationsFlag();
-          const savedIds = loadMatchReminders().map((r) => r.matchId);
+          const savedManualIds = loadMatchReminders()
+            .filter((r) => !r.finishedNotified && (!r.source || r.source === 'manual'))
+            .map((r) => r.matchId);
           const savedFav = loadFavoriteTeam();
-          void syncOneSignalTagsIfSubscribed(savedAll, savedIds, savedFav);
+          void syncOneSignalTagsIfSubscribed(savedAll, savedManualIds, savedFav);
         }
       });
-    }, 1500);
+    }, 250);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Keep OneSignal tags continuously synchronized when reminders/favorites change on granted devices
+  useEffect(() => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const manualIds = matchReminders
+      .filter((r) => !r.finishedNotified && (!r.source || r.source === 'manual'))
+      .map((r) => r.matchId);
+    const timer = window.setTimeout(() => {
+      void syncOneSignalTagsIfSubscribed(allMatchNotificationsEnabled, manualIds, favoriteTeam);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [allMatchNotificationsEnabled, favoriteTeam, matchReminders]);
 
   const fetchKtffExtraTables = useCallback(async () => {
     try {

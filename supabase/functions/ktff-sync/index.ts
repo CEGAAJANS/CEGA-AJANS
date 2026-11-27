@@ -707,7 +707,7 @@ function parseLiveMatchIdsFromHtml(html: string): Set<string> {
   // Scope to main content so sidebar/footer match links aren't misidentified as live
   const mainMatch = html.match(/<main[\s\S]*?<\/main>/i);
   const scope = mainMatch ? mainMatch[0] : html;
-  const linkRegex = /href=["']https?:\/\/(?:www\.)?ktff\.org\/maclar\/(\d+)["']/gi;
+  const linkRegex = /href=["'](?:https?:\/\/(?:www\.)?ktff\.org)?\/maclar\/(\d+)["']/gi;
   let m: RegExpExecArray | null;
   while ((m = linkRegex.exec(scope)) !== null) {
     ids.add(m[1]);
@@ -1295,6 +1295,23 @@ const ONESIGNAL_PHASE_STYLE: Record<
   fulltime: { symbol: '🏁', badgeTr: 'MS', badgeEn: 'FT', accentHex: 'FF27272A' },
 };
 
+function normalizeFavTeamTag(raw?: string | null): string {
+  return (raw || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 async function sendOneSignalNotification(
   matchId: string,
   phase: OneSignalMatchPhase,
@@ -1302,7 +1319,13 @@ async function sendOneSignalNotification(
   contentTr: string,
   headingEn: string,
   contentEn: string,
-  meta?: { iconUrl?: string | null; league?: string; scoreText?: string }
+  meta?: {
+    iconUrl?: string | null;
+    league?: string;
+    scoreText?: string;
+    homeTeam?: string;
+    awayTeam?: string;
+  }
 ): Promise<{ ok: boolean; error?: string }> {
   const apiKey = Deno.env.get('ONESIGNAL_REST_API_KEY')?.trim();
   if (!apiKey) {
@@ -1320,6 +1343,39 @@ async function sendOneSignalNotification(
       ? `_${meta.scoreText.replace(/[^0-9a-zA-Z]+/g, '-')}`
       : '';
 
+  const webPushTopic = `m_${matchId}_${phase}${scoreCollapseSuffix}`.slice(0, 64);
+
+  const filterClauses: Array<Record<string, string>> = [
+    { field: 'tag', key: 'all_matches', relation: '=', value: 'true' },
+    { field: 'tag', key: 'm1', relation: '=', value: matchId },
+    { field: 'tag', key: 'm2', relation: '=', value: matchId },
+    { field: 'tag', key: 'm3', relation: '=', value: matchId },
+    { field: 'tag', key: 'm4', relation: '=', value: matchId },
+    { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
+  ];
+
+  const normTeams = new Set<string>();
+  const rawTeams = new Set<string>();
+  for (const team of [meta?.homeTeam, meta?.awayTeam]) {
+    const trimmed = (team || '').trim();
+    if (!trimmed) continue;
+    rawTeams.add(trimmed);
+    const norm = normalizeFavTeamTag(trimmed);
+    if (norm) normTeams.add(norm);
+  }
+  for (const norm of normTeams) {
+    filterClauses.push({ field: 'tag', key: 'fav_team', relation: '=', value: norm });
+  }
+  for (const raw of rawTeams) {
+    filterClauses.push({ field: 'tag', key: 'favorite_team', relation: '=', value: raw });
+  }
+
+  const filters: Array<Record<string, string>> = [];
+  filterClauses.forEach((clause, idx) => {
+    if (idx > 0) filters.push({ operator: 'OR' });
+    filters.push(clause);
+  });
+
   const payload = JSON.stringify({
     app_id: ONESIGNAL_APP_ID,
     target_channel: 'push',
@@ -1327,20 +1383,11 @@ async function sendOneSignalNotification(
     contents: { tr: contentTr, en: contentEn },
     priority: 10,
     ttl: 3600,
-    apns_push_type_override: 'alert',
-    ios_badgeType: 'Increase',
-    ios_badgeCount: 1,
     chrome_web_icon: resolvedIcon,
     chrome_web_badge: ONESIGNAL_BRAND_ICON,
     firefox_icon: resolvedIcon,
-    large_icon: resolvedIcon,
-    android_accent_color: style.accentHex,
-    collapse_id: `match_${matchId}_${phase}${scoreCollapseSuffix}`,
-    filters: [
-      { field: 'tag', key: `match_${matchId}`, relation: '=', value: 'true' },
-      { operator: 'OR' },
-      { field: 'tag', key: 'all_matches', relation: '=', value: 'true' },
-    ],
+    web_push_topic: webPushTopic,
+    filters,
     url: 'https://cegaajansphoto.com/?sayfa=ligler',
     data: {
       matchId,
@@ -2096,7 +2143,13 @@ Deno.serve(async (req) => {
       contentTr: string,
       headingEn: string,
       contentEn: string,
-      meta?: { iconUrl?: string | null; league?: string; scoreText?: string }
+      meta?: {
+        iconUrl?: string | null;
+        league?: string;
+        scoreText?: string;
+        homeTeam?: string;
+        awayTeam?: string;
+      }
     ) => {
       const { data: existing } = await supabase
         .from('match_notification_logs')
@@ -2169,7 +2222,7 @@ Deno.serve(async (req) => {
       const matchIcon = next.home_logo || next.away_logo || null;
       const minuteLabel = next.minute ? `${next.minute}` : 'CANLI';
 
-      // R) 30-Minute Pre-Match Reminder (only targets match_<id>="true" / all_matches="true" subscribers)
+      // R) 30-Minute Pre-Match Reminder (targets match slots m1..m4, fav_team, or all_matches subscribers)
       const hasKnownKickoffPre = Boolean(next.match_time) && !isCyprusMidnightIso(next.match_time);
       const kickoffMsPre =
         hasKnownKickoffPre && next.match_time ? Date.parse(next.match_time) : Number.NaN;
@@ -2206,7 +2259,13 @@ Deno.serve(async (req) => {
           msgTr,
           `⏰ ${next.home_team} vs ${next.away_team}`,
           msgEn,
-          { iconUrl: matchIcon, league: next.league, scoreText: hhmm }
+          {
+            iconUrl: matchIcon,
+            league: next.league,
+            scoreText: hhmm,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
         );
       }
 
@@ -2225,7 +2284,13 @@ Deno.serve(async (req) => {
           `${next.home_team} - ${next.away_team}\n${next.league} · Karşılaşma başladı`,
           `🔴 LIVE · Kickoff`,
           `${next.home_team} vs ${next.away_team}\n${next.league} · Match underway`,
-          { iconUrl: matchIcon, league: next.league, scoreText: '0 - 0' }
+          {
+            iconUrl: matchIcon,
+            league: next.league,
+            scoreText: '0 - 0',
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
         );
       }
 
@@ -2246,7 +2311,13 @@ Deno.serve(async (req) => {
           `🔴 CANLI${scorerPart}\n${next.league}`,
           `⚽ GOAL! ${next.home_team} ${scoreStr} ${next.away_team}`,
           `🔴 LIVE${scorerPart}\n${next.league}`,
-          { iconUrl: matchIcon, league: next.league, scoreText: scoreStr }
+          {
+            iconUrl: matchIcon,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
         );
       }
 
@@ -2260,7 +2331,13 @@ Deno.serve(async (req) => {
           `Devre Arası · İlk yarı sona erdi\n${next.league}`,
           `⏸️ HT · ${next.home_team} ${scoreStr} ${next.away_team}`,
           `Half Time · First half finished\n${next.league}`,
-          { iconUrl: matchIcon, league: next.league, scoreText: scoreStr }
+          {
+            iconUrl: matchIcon,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
         );
       }
 
@@ -2283,7 +2360,13 @@ Deno.serve(async (req) => {
           `Maç Sonucu · Karşılaşma tamamlandı\n${next.league}`,
           `🏁 FT · ${next.home_team} ${scoreStr} ${next.away_team}`,
           `Full Time · Match finished\n${next.league}`,
-          { iconUrl: matchIcon, league: next.league, scoreText: scoreStr }
+          {
+            iconUrl: matchIcon,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
         );
       }
     }
