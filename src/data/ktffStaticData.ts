@@ -56,6 +56,12 @@ function normalizeTeamKey(raw: string): string {
 const ALAYKOY_LOGO_URL = '/alaykoy-logo.jpg';
 const MUTLUYAKA_LOGO_URL = '/assets/teams/mutluyaka-hsk.webp';
 const TASKENT_LOGO_URL = '/assets/teams/taskent-tsk.webp';
+const CIVISIL_LOGO_URL = '/assets/teams/civisil-sk.webp';
+const ISKELE_TRABZON_LOGO_URL = '/assets/teams/1461-iskele-trabzonspor.webp';
+const MEHMETCIK_LOGO_URL = '/assets/teams/mehmetcik.webp';
+const SINDE_LOGO_URL = '/assets/teams/sinde-ask.webp';
+const YENIKENT_PERCINCI_LOGO_URL = '/assets/teams/yenikent-percinci-sk.webp';
+const AKDENIZ_SPOR_BIRLIGI_LOGO_URL = '/assets/teams/akdeniz-spor-birligi.webp';
 
 const CUSTOM_TEAM_LOGOS: Record<string, string> = {
   Alayköy: ALAYKOY_LOGO_URL,
@@ -71,6 +77,31 @@ const CUSTOM_TEAM_LOGOS: Record<string, string> = {
   'Taşkent TSK': TASKENT_LOGO_URL,
   'Taşkent T.S.K.': TASKENT_LOGO_URL,
   'Taşkent Türk Spor Kulübü': TASKENT_LOGO_URL,
+  Civisil: CIVISIL_LOGO_URL,
+  'Civisil SK': CIVISIL_LOGO_URL,
+  'Civisil S.K.': CIVISIL_LOGO_URL,
+  'Civisil Spor Kulübü': CIVISIL_LOGO_URL,
+  '1461 İskele Trabzonspor': ISKELE_TRABZON_LOGO_URL,
+  '1461 İskele Trabzonspor SK': ISKELE_TRABZON_LOGO_URL,
+  '1461 İskele Trabzonspor KD': ISKELE_TRABZON_LOGO_URL,
+  '1461 İskele Trabzonspor Kulübü': ISKELE_TRABZON_LOGO_URL,
+  'İskele Trabzonspor': ISKELE_TRABZON_LOGO_URL,
+  Mehmetçik: MEHMETCIK_LOGO_URL,
+  'Mehmetçik TÇBSK': MEHMETCIK_LOGO_URL,
+  'Mehmetçik T.Ç.B.S.K.': MEHMETCIK_LOGO_URL,
+  'Mehmetçik TÇB': MEHMETCIK_LOGO_URL,
+  'Mehmetçik TÇB Spor Kulübü': MEHMETCIK_LOGO_URL,
+  Sinde: SINDE_LOGO_URL,
+  'Sinde ASK': SINDE_LOGO_URL,
+  'Sinde A.S.K.': SINDE_LOGO_URL,
+  'Sinde Akın Spor': SINDE_LOGO_URL,
+  'Sinde Akın Spor Kulübü': SINDE_LOGO_URL,
+  'Yenikent Perçinci': YENIKENT_PERCINCI_LOGO_URL,
+  'Yenikent Perçinci SK': YENIKENT_PERCINCI_LOGO_URL,
+  'Yenikent Perçinci S.K.': YENIKENT_PERCINCI_LOGO_URL,
+  'Yenikent Perçinci Spor Kulübü': YENIKENT_PERCINCI_LOGO_URL,
+  'Akdeniz Spor Birliği': AKDENIZ_SPOR_BIRLIGI_LOGO_URL,
+  'Akdeniz Spor Birliği SK': AKDENIZ_SPOR_BIRLIGI_LOGO_URL,
 };
 
 export const TEAM_LOGOS: Record<string, string> = {
@@ -102,6 +133,20 @@ const ALIAS_LOGO_MAP: Record<string, string> = {
   'mutluyaka hsk': MUTLUYAKA_LOGO_URL,
   taskent: TASKENT_LOGO_URL,
   'taskent tsk': TASKENT_LOGO_URL,
+  civisil: CIVISIL_LOGO_URL,
+  'civisil sk': CIVISIL_LOGO_URL,
+  '1461 iskele trabzonspor': ISKELE_TRABZON_LOGO_URL,
+  '1461 iskele trabzonspor kulubu': ISKELE_TRABZON_LOGO_URL,
+  'iskele trabzonspor': ISKELE_TRABZON_LOGO_URL,
+  mehmetcik: MEHMETCIK_LOGO_URL,
+  'mehmetcik tcb': MEHMETCIK_LOGO_URL,
+  'mehmetcik tcbsk': MEHMETCIK_LOGO_URL,
+  sinde: SINDE_LOGO_URL,
+  'sinde ask': SINDE_LOGO_URL,
+  'sinde akin spor': SINDE_LOGO_URL,
+  'yenikent percinci': YENIKENT_PERCINCI_LOGO_URL,
+  'yenikent percinci sk': YENIKENT_PERCINCI_LOGO_URL,
+  'akdeniz spor birligi': AKDENIZ_SPOR_BIRLIGI_LOGO_URL,
   lapta: '/assets/teams/lapta-turk-birligi-sk.webp',
   gecitkale: '/assets/teams/gecitkale-gsk.webp',
   dumlupinar: '/assets/teams/dumlupinar-tsk.webp',
