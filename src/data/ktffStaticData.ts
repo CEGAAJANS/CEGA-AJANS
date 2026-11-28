@@ -46,7 +46,7 @@ function normalizeTeamKey(raw: string): string {
     .replace(/ö/g, 'o')
     .replace(/ç/g, 'c')
     .replace(
-      /\b(u17|u21|a2|sk|tsk|gsk|ak|ask|sd|dsk|gbsk|kosk|hosk|shsk|tcbsk|iysk|ysk|kskk|sgsk|biask|gsd|ksk|kvsd|sad|skd)\b/g,
+      /\b(u17|u21|a2|sk|tsk|gsk|ak|ask|sd|dsk|gbsk|kosk|hosk|hsk|shsk|tcbsk|iysk|ysk|kskk|sgsk|biask|gsd|ksk|kvsd|sad|skd)\b/g,
       ''
     )
     .replace(/[^a-z0-9]+/g, ' ')
@@ -54,6 +54,8 @@ function normalizeTeamKey(raw: string): string {
 }
 
 const ALAYKOY_LOGO_URL = '/alaykoy-logo.jpg';
+const MUTLUYAKA_LOGO_URL = '/assets/teams/mutluyaka-hsk.webp';
+const TASKENT_LOGO_URL = '/assets/teams/taskent-tsk.webp';
 
 const CUSTOM_TEAM_LOGOS: Record<string, string> = {
   Alayköy: ALAYKOY_LOGO_URL,
@@ -61,6 +63,14 @@ const CUSTOM_TEAM_LOGOS: Record<string, string> = {
   'Alayköy Gençlik Spor Kulübü': ALAYKOY_LOGO_URL,
   'Alayköy GSK': ALAYKOY_LOGO_URL,
   'Alayköy SK': ALAYKOY_LOGO_URL,
+  Mutluyaka: MUTLUYAKA_LOGO_URL,
+  'Mutluyaka HSK': MUTLUYAKA_LOGO_URL,
+  'Mutluyaka H.S.K.': MUTLUYAKA_LOGO_URL,
+  'Mutluyaka Halk Spor Kulübü': MUTLUYAKA_LOGO_URL,
+  Taşkent: TASKENT_LOGO_URL,
+  'Taşkent TSK': TASKENT_LOGO_URL,
+  'Taşkent T.S.K.': TASKENT_LOGO_URL,
+  'Taşkent Türk Spor Kulübü': TASKENT_LOGO_URL,
 };
 
 export const TEAM_LOGOS: Record<string, string> = {
@@ -88,6 +98,10 @@ const NORMALIZED_LOGO_ENTRIES: Array<[string, string]> = Object.entries(TEAM_LOG
 const ALIAS_LOGO_MAP: Record<string, string> = {
   alaykoy: ALAYKOY_LOGO_URL,
   'alaykoy genclik': ALAYKOY_LOGO_URL,
+  mutluyaka: MUTLUYAKA_LOGO_URL,
+  'mutluyaka hsk': MUTLUYAKA_LOGO_URL,
+  taskent: TASKENT_LOGO_URL,
+  'taskent tsk': TASKENT_LOGO_URL,
   lapta: '/assets/teams/lapta-turk-birligi-sk.webp',
   gecitkale: '/assets/teams/gecitkale-gsk.webp',
   dumlupinar: '/assets/teams/dumlupinar-tsk.webp',

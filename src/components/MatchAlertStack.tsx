@@ -4,7 +4,6 @@ import {
   Clock,
   Radio,
   Trophy,
-  Volume2,
   X,
 } from 'lucide-react';
 import type { MatchAlertNotification } from '../types';
@@ -73,6 +72,20 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         leagueTextClass: 'text-amber-700 dark:text-amber-400',
         Icon: RefereeWhistleIcon,
       };
+    case 'secondhalf':
+      return {
+        statusCode: '2. YARI',
+        statusLabel: '2. YARI BAŞLADI',
+        accentBar: 'bg-red-600',
+        borderClass:
+          'border-red-500/60 shadow-[0_18px_44px_rgba(220,38,38,0.22)] dark:shadow-[0_18px_44px_rgba(220,38,38,0.32)]',
+        iconBgClass: 'bg-red-600 text-white',
+        badgeClass: 'bg-red-600 text-white',
+        scorePillClass: 'bg-red-600 text-white shadow-[0_0_12px_rgba(220,38,38,0.35)]',
+        leagueTextClass: 'text-red-600 dark:text-red-400',
+        Icon: Radio,
+        pulseDot: true,
+      };
     case 'fulltime':
       return {
         statusCode: 'MS',
@@ -117,6 +130,82 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
   }
 }
 
+function formatB2Headline(alert: MatchAlertNotification): string {
+  const title = (alert.title || '').trim();
+  const hasLeadingEmoji = /^[🔴⚽⏱️⏰🔔]/u.test(title);
+  if (hasLeadingEmoji) return title;
+  switch (alert.type) {
+    case 'reminder':
+      return `⏰ ${title}`;
+    case 'kickoff':
+      return title.toLowerCase().includes('canlı') ? `🔴 ${title}` : `🔴 CANLI · ${title}`;
+    case 'secondhalf':
+      return title.toLowerCase().includes('canlı') ? `🔴 ${title}` : `🔴 CANLI · ${title}`;
+    case 'goal':
+      return `⚽ ${title}`;
+    case 'halftime':
+      return title.includes('İY') ? `⏱️ ${title}` : `⏱️ İY · ${title}`;
+    case 'fulltime':
+      return title.includes('MS') ? `⏱️ ${title}` : `⏱️ MS · ${title}`;
+    case 'test':
+    default:
+      return `⚽ ${title}`;
+  }
+}
+
+function splitB2BodyLines(alert: MatchAlertNotification): { primaryLine: string; secondaryLine: string } {
+  const rawLines = (alert.body || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (rawLines.length >= 2) {
+    return {
+      primaryLine: rawLines[0],
+      secondaryLine: rawLines.slice(1).join(' · '),
+    };
+  }
+
+  const single = rawLines[0] || '';
+  if (alert.type === 'reminder') {
+    return {
+      primaryLine: single || `${alert.homeTeam} - ${alert.awayTeam}`,
+      secondaryLine: alert.leagueName || 'KTFF Canlı Skor',
+    };
+  }
+
+  if (single.includes(' · ')) {
+    const idx = single.indexOf(' · ');
+    return {
+      primaryLine: single.slice(0, idx).trim(),
+      secondaryLine: single.slice(idx + 3).trim(),
+    };
+  }
+
+  const fallbackMatchLine =
+    alert.scoreText && alert.scoreText !== 'vs' && alert.scoreText !== 'CANLI' && alert.scoreText !== 'İY'
+      ? `${alert.homeTeam} ${alert.scoreText} ${alert.awayTeam}`
+      : `${alert.homeTeam} - ${alert.awayTeam}`;
+
+  const fallbackSubLine =
+    alert.type === 'halftime'
+      ? 'Devre Arası'
+      : alert.type === 'secondhalf'
+        ? 'İkinci yarı başladı'
+        : alert.type === 'kickoff'
+          ? 'Karşılaşma başladı'
+          : alert.type === 'goal'
+            ? 'Canlı'
+            : alert.type === 'fulltime'
+              ? 'Maç Sonucu'
+              : alert.leagueName || '';
+
+  return {
+    primaryLine: single || fallbackMatchLine,
+    secondaryLine: fallbackSubLine,
+  };
+}
+
 export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
   alerts,
   onDismiss,
@@ -130,12 +219,13 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
   return (
     <div
       aria-live="assertive"
-      className="fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-6 sm:w-[410px] z-50 space-y-2.5 pointer-events-none"
+      className="fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-6 sm:w-[420px] z-50 space-y-2.5 pointer-events-none"
     >
       {visibleAlerts.map((alert) => {
         const meta = getAlertVisualMeta(alert.type);
-        const StatusIcon = meta.Icon;
         const canInspect = Boolean(onInspectMatch && alert.matchId && alert.matchId !== 'test-match');
+        const headline = formatB2Headline(alert);
+        const { primaryLine, secondaryLine } = splitB2BodyLines(alert);
 
         return (
           <div
@@ -153,103 +243,78 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
                   }
                 : undefined
             }
-            className={`pointer-events-auto relative overflow-hidden rounded-2xl border bg-white dark:bg-[#191B24] ${meta.borderClass} ${
+            className={`pointer-events-auto relative overflow-hidden rounded-[22px] border bg-white/95 dark:bg-[#191B24]/95 backdrop-blur-md ${meta.borderClass} ${
               canInspect ? 'cursor-pointer active:scale-[0.99] transition-transform' : ''
             }`}
           >
-            {/* Color-coded status accent bar at top */}
-            <div aria-hidden="true" className={`h-1 w-full ${meta.accentBar}`} />
+            {/* Subtle top status accent bar */}
+            <div aria-hidden="true" className={`h-[3px] w-full ${meta.accentBar}`} />
 
-            <div className="p-3.5 sm:p-4">
-              {/* Top Header Row: Status Icon + Status Badge + League + Close */}
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span
-                    className={`inline-flex items-center justify-center w-9 h-9 rounded-xl shrink-0 shadow-xs ${meta.iconBgClass}`}
-                  >
-                    <StatusIcon className="w-4.5 h-4.5" />
-                  </span>
-
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[10.5px] font-extrabold tracking-wide ${meta.badgeClass}`}
-                      >
-                        {meta.pulseDot && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                        )}
-                        <span>{meta.statusCode}</span>
-                      </span>
-
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800/90 text-[10px] font-semibold text-zinc-600 dark:text-zinc-300">
-                        <Volume2 className="w-2.5 h-2.5 shrink-0" />
-                        <span>SESLİ</span>
-                      </span>
-                    </div>
-
-                    <p
-                      className={`mt-1 text-[11px] sm:text-xs font-bold truncate ${meta.leagueTextClass}`}
-                    >
-                      {alert.leagueName || 'KTFF Canlı Skor'}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDismiss(alert.id);
-                  }}
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer touch-manipulation"
-                  aria-label="Bildirimi kapat"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+            <div className="px-3.5 py-3 flex items-center gap-3">
+              {/* Left: Fixed Official CegaAjans App Logo */}
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-zinc-200/80 dark:border-white/15 bg-[#E5E7EB] shadow-xs">
+                <img
+                  src="/assets/aistudio/web-cega-logo-v3.jpg"
+                  alt="CegaAjans"
+                  className="w-full h-full object-cover"
+                  loading="eager"
+                  decoding="async"
+                />
               </div>
 
-              {/* Bold, Mobile-Legible Alert Title */}
-              <p className="mt-2 text-[13.5px] sm:text-sm font-extrabold text-zinc-950 dark:text-white leading-snug">
-                {alert.title}
-              </p>
+              {/* Center: B2 Crisp 3-Line Notification Copy */}
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] sm:text-[13.5px] font-extrabold text-zinc-950 dark:text-white leading-snug line-clamp-1">
+                  {headline}
+                </p>
+                <p className="mt-0.5 text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 leading-snug line-clamp-1">
+                  {primaryLine}
+                </p>
+                {secondaryLine && (
+                  <p className="mt-0.5 text-[11.5px] sm:text-xs font-medium text-zinc-600 dark:text-zinc-300 leading-snug line-clamp-1">
+                    {secondaryLine}
+                  </p>
+                )}
+              </div>
 
-              {/* High-Contrast Mobile Scoreboard Strip with Team Logos & Wrapping Names */}
-              <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl bg-zinc-100/95 dark:bg-[#232632] border border-zinc-200 dark:border-zinc-700/80 px-2.5 py-2.5 sm:px-3">
-                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              {/* Right: Time/Dismiss + B2 White Dual-Club Crest Box */}
+              <div className="shrink-0 flex flex-col items-end justify-between gap-1.5 self-stretch">
+                <div className="flex items-center gap-1">
+                  <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+                    şimdi
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDismiss(alert.id);
+                    }}
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer touch-manipulation"
+                    aria-label="Bildirimi kapat"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* B2 Crisp White Rounded Square with Both Real Team Logos */}
+                <div
+                  className="rounded-xl bg-white border border-zinc-200/95 shadow-xs px-1.5 py-1.5 flex items-center justify-center gap-1"
+                  aria-label={`${alert.homeTeam} - ${alert.awayTeam}`}
+                >
                   <TeamLogo
                     src={alert.homeLogo}
                     alt={alert.homeTeam}
-                    imgClassName="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
-                    shieldClassName="w-5 h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                    imgClassName="w-6 h-6 sm:w-[26px] sm:h-[26px] rounded-full object-contain shrink-0"
+                    shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
                   />
-                  <span className="text-xs sm:text-[13px] font-bold text-zinc-950 dark:text-white leading-tight line-clamp-2 break-words">
-                    {alert.homeTeam}
-                  </span>
-                </div>
-
-                <span
-                  className={`px-2.5 py-1 rounded-lg font-mono text-xs sm:text-sm font-black tabular-nums whitespace-nowrap shrink-0 ${meta.scorePillClass}`}
-                >
-                  {alert.scoreText || meta.statusCode}
-                </span>
-
-                <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
-                  <span className="text-xs sm:text-[13px] font-bold text-zinc-950 dark:text-white text-right leading-tight line-clamp-2 break-words">
-                    {alert.awayTeam}
-                  </span>
                   <TeamLogo
                     src={alert.awayLogo}
                     alt={alert.awayTeam}
-                    imgClassName="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0"
-                    shieldClassName="w-5 h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                    imgClassName="w-6 h-6 sm:w-[26px] sm:h-[26px] rounded-full object-contain shrink-0"
+                    shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
                   />
                 </div>
               </div>
-
-              {/* Clean, High-Contrast Mobile Body Copy */}
-              <p className="mt-2 text-xs sm:text-[12.5px] text-zinc-700 dark:text-zinc-200 leading-relaxed">
-                {alert.body}
-              </p>
             </div>
           </div>
         );
@@ -257,3 +322,4 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
     </div>
   );
 };
+

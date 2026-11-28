@@ -118,13 +118,19 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
       if (!r || r.finishedNotified) return false;
       if (isReminderDisabledLeague(r.leagueSlug, r.leagueName)) return false;
       if (!liveData || activePool.length === 0) return true;
-      return activePool.some(
-        (m) =>
-          !m.isPlayed &&
-          !isReminderDisabledLeague(m.leagueSlug, m.leagueName) &&
-          (m.id === r.matchId ||
-            (m.homeTeam.toLowerCase() === r.homeTeam.toLowerCase() &&
-              m.awayTeam.toLowerCase() === r.awayTeam.toLowerCase()))
+      const matched =
+        activePool.find((m) => m.id === r.matchId) ||
+        activePool.find(
+          (m) =>
+            (!r.leagueSlug || m.leagueSlug === r.leagueSlug) &&
+            (!r.leagueName || m.leagueName === r.leagueName) &&
+            m.homeTeam.toLowerCase() === r.homeTeam.toLowerCase() &&
+            m.awayTeam.toLowerCase() === r.awayTeam.toLowerCase()
+        );
+      return Boolean(
+        matched &&
+          !matched.isPlayed &&
+          !isReminderDisabledLeague(matched.leagueSlug, matched.leagueName)
       );
     });
   }, [reminders, liveData, liveMatches, todayMatches]);
@@ -202,7 +208,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
   const reminderCandidates = useMemo(() => {
     const seen = new Set<string>();
     const list: KtffMatchItem[] = [];
-    for (const m of [...liveMatches, ...todayMatches.slice(0, 20), ...recentResults.slice(0, 6)]) {
+    for (const m of [...liveMatches, ...todayMatches.slice(0, 24)]) {
+      if (m.isPlayed && !m.isLive && !m.isHalfTime) continue;
       if (isReminderDisabledLeague(m.leagueSlug, m.leagueName)) continue;
       if (!seen.has(m.id)) {
         seen.add(m.id);
@@ -210,7 +217,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
       }
     }
     return list;
-  }, [liveMatches, todayMatches, recentResults]);
+  }, [liveMatches, todayMatches]);
 
   const repeatCount =
     baseItems.length > 0 && baseItems.length < 5 ? Math.ceil(5 / baseItems.length) : 1;
@@ -620,8 +627,11 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
             {t('noMatchesListed')}
           </div>
         ) : (
-          reminderCandidates.slice(0, 10).map((m) => {
+          reminderCandidates.slice(0, 12).map((m) => {
             const active = activeReminders.some((r) => r.matchId === m.id);
+            const canRemind =
+              (!m.isPlayed || m.isLive || m.isHalfTime) &&
+              !isReminderDisabledLeague(m.leagueSlug, m.leagueName);
             return (
               <div
                 key={`rem-${m.id}`}
@@ -650,20 +660,22 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                   </p>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleReminder(m, 30);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
-                    active
-                      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                      : 'bg-red-600 text-white hover:bg-red-500'
-                  }`}
-                >
-                  {active ? t('reminding') : t('remind')}
-                </button>
+                {canRemind && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleReminder(m, 30);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                      active
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                        : 'bg-red-600 text-white hover:bg-red-500'
+                    }`}
+                  >
+                    {active ? t('reminding') : t('remind')}
+                  </button>
+                )}
               </div>
             );
           })

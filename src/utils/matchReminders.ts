@@ -1,4 +1,5 @@
 import type { MatchReminder } from '../types';
+import { findKtffTeamLogo } from '../data/ktffStaticData';
 import { getCyprusOffsetStringForLocal } from '../data/supabaseMatches';
 
 const LEGACY_STORAGE_KEY = 'cegaajans_match_reminders';
@@ -44,6 +45,8 @@ export function isReminderDisabledLeague(leagueSlug?: string, leagueName?: strin
     slug.includes('u17-elit') ||
     slug.includes('a2-super') ||
     slug.includes('a2-1lig') ||
+    slug.includes('-a2-') ||
+    slug.startsWith('a2-') ||
     slug.includes('btm-1lig-kirmizi') ||
     slug.includes('btm-1lig-beyaz')
   ) {
@@ -51,6 +54,8 @@ export function isReminderDisabledLeague(leagueSlug?: string, leagueName?: strin
   }
 
   if (
+    name.startsWith('a2 ') ||
+    name.includes(' a2 ') ||
     name.includes('a2 super') ||
     name.includes('a2 1.') ||
     name.includes('a2 1 ') ||
@@ -69,13 +74,15 @@ export function isReminderDisabledLeague(leagueSlug?: string, leagueName?: strin
 
 export function pruneStaleMatchReminders(
   reminders: MatchReminder[],
-  now = Date.now()
+  now = Date.now(),
+  keepLiveIds?: Set<string>
 ): MatchReminder[] {
   return reminders.filter((r) => {
     if (!r || !r.matchId || r.finishedNotified) return false;
     if (isReminderDisabledLeague(r.leagueSlug, r.leagueName)) return false;
+    if (keepLiveIds?.has(r.matchId)) return true;
     const kickoffAt = r.kickoffAt || parseTurkishMatchDateTime(r.dateLabel, r.time);
-    if (typeof kickoffAt === 'number' && now > kickoffAt + 120 * 60_000) {
+    if (typeof kickoffAt === 'number' && now > kickoffAt + 240 * 60_000) {
       return false;
     }
     return true;
@@ -200,10 +207,16 @@ export function loadMatchReminders(): MatchReminder[] {
   }
 }
 
-export function saveMatchReminders(reminders: MatchReminder[]): void {
+export function saveMatchReminders(
+  reminders: MatchReminder[],
+  keepLiveIds?: Set<string>
+): void {
   try {
     localStorage.removeItem(LEGACY_STORAGE_KEY);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(pruneStaleMatchReminders(reminders)));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(pruneStaleMatchReminders(reminders, Date.now(), keepLiveIds))
+    );
   } catch {
     // Ignore storage errors
   }
@@ -214,6 +227,7 @@ export type MatchAlertSoundKind =
   | 'kickoff'
   | 'goal'
   | 'halftime'
+  | 'secondhalf'
   | 'fulltime'
   | 'test';
 
@@ -431,7 +445,7 @@ export function playMatchAlertSound(
             ? [90, 55, 90, 55, 240]
             : kind === 'halftime'
               ? [100, 65, 180]
-              : kind === 'kickoff'
+              : kind === 'kickoff' || kind === 'secondhalf'
                 ? [170]
                 : [90, 50, 90];
       navigator.vibrate(pattern);
@@ -442,7 +456,8 @@ export function playMatchAlertSound(
 
   if (pack === 'muted') return;
 
-  const eventKey: CanonicalSoundEvent = kind === 'test' ? 'goal' : kind;
+  const eventKey: CanonicalSoundEvent =
+    kind === 'test' ? 'goal' : kind === 'secondhalf' ? 'kickoff' : kind;
   const soundUrl = SOUND_ASSET_MAP[pack][eventKey];
 
   try {
@@ -510,7 +525,8 @@ export async function requestBrowserNotificationPermission(): Promise<
 
 const BROWSER_PHASE_PREFIX: Record<string, string> = {
   kickoff: '🔴 CANLI · ',
-  goal: '⚽ GOL · ',
+  secondhalf: '🔴 CANLI · ',
+  goal: '⚽ ',
   halftime: '⏱️ İY · ',
   fulltime: '⏱️ MS · ',
   reminder: '⏰ ',
@@ -608,11 +624,117 @@ export function markMatchAlertKeyFired(eventKey: string): void {
   scheduleFiredAlertPersist();
 }
 
+const dualBadgeCache = new Map<string, string>();
+
+function loadBadgeImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    if (!src) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = window.setTimeout(() => resolve(null), 2200);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+async function buildDualTeamBadgeDataUrl(
+  homeLogo?: string,
+  awayLogo?: string,
+  homeTeam?: string,
+  awayTeam?: string
+): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+  const resolvedHome = (homeTeam ? findKtffTeamLogo(homeTeam) : undefined) || homeLogo || '';
+  const resolvedAway = (awayTeam ? findKtffTeamLogo(awayTeam) : undefined) || awayLogo || '';
+  if (!resolvedHome && !resolvedAway) return null;
+
+  const cacheKey = `${resolvedHome}|${resolvedAway}`;
+  const cached = dualBadgeCache.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const [imgHome, imgAway] = await Promise.all([
+      loadBadgeImage(resolvedHome),
+      loadBadgeImage(resolvedAway),
+    ]);
+    if (!imgHome && !imgAway) return null;
+
+    const size = 192;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // B2 crisp white rounded square card
+    const radius = 36;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(radius, 0);
+    ctx.lineTo(size - radius, 0);
+    ctx.quadraticCurveTo(size, 0, size, radius);
+    ctx.lineTo(size, size - radius);
+    ctx.quadraticCurveTo(size, size, size - radius, size);
+    ctx.lineTo(radius, size);
+    ctx.quadraticCurveTo(0, size, 0, size - radius);
+    ctx.lineTo(0, radius);
+    ctx.quadraticCurveTo(0, 0, radius, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#E4E4E7';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const drawCrestInBox = (img: HTMLImageElement, boxX: number, boxY: number, boxW: number, boxH: number) => {
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const scale = Math.min(boxW / iw, boxH / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      ctx.drawImage(img, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
+    };
+
+    if (imgHome && imgAway) {
+      drawCrestInBox(imgHome, 14, 52, 76, 88);
+      drawCrestInBox(imgAway, 102, 52, 76, 88);
+    } else if (imgHome) {
+      drawCrestInBox(imgHome, 36, 36, 120, 120);
+    } else if (imgAway) {
+      drawCrestInBox(imgAway, 36, 36, 120, 120);
+    }
+
+    const dataUrl = canvas.toDataURL('image/png');
+    if (dualBadgeCache.size > 40) dualBadgeCache.clear();
+    dualBadgeCache.set(cacheKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
+
 export function sendBrowserMatchNotification(
   title: string,
   body: string,
   tag?: string,
-  options?: { type?: string; icon?: string }
+  options?: {
+    type?: string;
+    icon?: string;
+    homeLogo?: string;
+    awayLogo?: string;
+    homeTeam?: string;
+    awayTeam?: string;
+  }
 ): boolean {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return false;
@@ -624,17 +746,17 @@ export function sendBrowserMatchNotification(
   const prefix = options?.type ? BROWSER_PHASE_PREFIX[options.type] || '' : '';
   const hasEmojiPrefix = /^[🔴⚽⏱️📣🏁⏸️⏰]/u.test(title.trim());
   const formattedTitle = prefix && !hasEmojiPrefix ? `${prefix}${title}` : title;
-  const resolvedIcon =
-    options?.icon && options.icon.startsWith('http')
+  const fallbackIcon =
+    options?.icon && (options.icon.startsWith('http') || options.icon.startsWith('/'))
       ? options.icon
       : '/assets/aistudio/app-icon-192-v3.png';
   const badgeIcon = '/assets/aistudio/app-icon-192-v3.png';
 
-  const triggerWindowNotification = () => {
+  const triggerWindowNotification = (iconUrl: string) => {
     try {
       new Notification(formattedTitle, {
         body,
-        icon: resolvedIcon,
+        icon: iconUrl,
         badge: badgeIcon,
         tag: resolvedTag,
       });
@@ -643,24 +765,35 @@ export function sendBrowserMatchNotification(
     }
   };
 
-  // Use ONLY ServiceWorker showNotification when SW controls the page so we never fire duplicate OS banners
-  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-    navigator.serviceWorker.ready
-      .then((reg) =>
-        reg.showNotification(formattedTitle, {
-          body,
-          icon: resolvedIcon,
-          badge: badgeIcon,
-          tag: resolvedTag,
-        })
-      )
-      .catch(() => {
-        triggerWindowNotification();
-      });
-    return true;
-  }
+  void (async () => {
+    const dualBadge = await buildDualTeamBadgeDataUrl(
+      options?.homeLogo,
+      options?.awayLogo,
+      options?.homeTeam,
+      options?.awayTeam
+    );
+    const finalIcon = dualBadge || fallbackIcon;
 
-  triggerWindowNotification();
+    // Use ONLY ServiceWorker showNotification when SW controls the page so we never fire duplicate OS banners
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready
+        .then((reg) =>
+          reg.showNotification(formattedTitle, {
+            body,
+            icon: finalIcon,
+            badge: badgeIcon,
+            tag: resolvedTag,
+          })
+        )
+        .catch(() => {
+          triggerWindowNotification(finalIcon);
+        });
+      return;
+    }
+
+    triggerWindowNotification(finalIcon);
+  })();
+
   return true;
 }
 
@@ -676,12 +809,15 @@ export interface ServiceWorkerSyncPayload {
     matchId: string;
     homeTeam: string;
     awayTeam: string;
+    homeLogo?: string;
+    awayLogo?: string;
     leagueName?: string;
     kickoffAt?: number;
     notifyBeforeMinutes?: number;
     notified?: boolean;
     kickoffNotified?: boolean;
     halfTimeNotified?: boolean;
+    secondHalfNotified?: boolean;
     finishedNotified?: boolean;
     lastScore?: string;
   }>;

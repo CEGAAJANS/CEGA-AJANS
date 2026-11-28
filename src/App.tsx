@@ -312,8 +312,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveMatchReminders(matchReminders);
-  }, [matchReminders]);
+    const activeLiveIds = new Set(
+      supabaseMatches
+        .filter((m) => m.isLive || m.isHalfTime)
+        .map((m) => m.id)
+    );
+    saveMatchReminders(matchReminders, activeLiveIds);
+  }, [matchReminders, supabaseMatches]);
 
   // Synchronize tracked matches, reminder phases & fired keys to Service Worker for background sync
   useEffect(() => {
@@ -326,12 +331,15 @@ export default function App() {
         matchId: r.matchId,
         homeTeam: r.homeTeam,
         awayTeam: r.awayTeam,
+        homeLogo: r.homeLogo,
+        awayLogo: r.awayLogo,
         leagueName: r.leagueName,
         kickoffAt: r.kickoffAt,
         notifyBeforeMinutes: r.notifyBeforeMinutes,
         notified: r.notified,
         kickoffNotified: r.kickoffNotified,
         halfTimeNotified: r.halfTimeNotified,
+        secondHalfNotified: r.secondHalfNotified,
         finishedNotified: r.finishedNotified,
         lastScore: r.lastScore,
       })),
@@ -466,6 +474,10 @@ export default function App() {
       sendBrowserMatchNotification(alertData.title, alertData.body, stableTag, {
         type: alertData.type,
         icon: alertData.homeLogo || alertData.awayLogo,
+        homeLogo: alertData.homeLogo,
+        awayLogo: alertData.awayLogo,
+        homeTeam: alertData.homeTeam,
+        awayTeam: alertData.awayTeam,
       });
       setMatchAlerts((prev) => {
         if (prev.some((a) => a.id === stableTag)) return prev;
@@ -518,20 +530,30 @@ export default function App() {
         : '5 saniye içinde kilit ekranına gerçek test bildirimi gelecek — şimdi ekranı kilitleyebilirsiniz!'
     );
 
+    const testHomeTeam = sampleMatch?.homeTeam || 'Çetinkaya TSK';
+    const testAwayTeam = sampleMatch?.awayTeam || 'Mağusa Türk Gücü';
+    const testHomeLogo =
+      sampleMatch?.homeLogo || '/assets/teams/cetinkaya-tsk.webp';
+    const testAwayLogo =
+      sampleMatch?.awayLogo || '/assets/teams/magusa-turk-gucu.webp';
+    const testScore =
+      sampleMatch?.scoreText && sampleMatch.scoreText !== 'vs'
+        ? sampleMatch.scoreText
+        : '2 - 1';
+    const testLeague = sampleMatch?.leagueName || 'AKSA Süper Lig';
+
     pushMatchAlert(
       {
         matchId: sampleMatch?.id || 'test-match',
         type: 'goal',
-        title: 'CegaAjans Futbol Ses Paketi Aktif!',
-        body: sampleMatch
-          ? `${sampleMatch.homeTeam} - ${sampleMatch.awayTeam} maçı başladığında, gol olduğunda, İY ve MS anlarında özel futbol sesleriyle bildirim alacaksınız.`
-          : 'Takip ettiğiniz maçlarda başlangıç düdüğü, gol fanfarı, devre arası ve maç sonu düdüğü ile anlık bildirim alacaksınız.',
-        homeTeam: sampleMatch?.homeTeam || 'CegaAjans',
-        awayTeam: sampleMatch?.awayTeam || 'Canlı Skor',
-        homeLogo: sampleMatch?.homeLogo,
-        awayLogo: sampleMatch?.awayLogo,
-        scoreText: sampleMatch?.scoreText && sampleMatch.scoreText !== 'vs' ? sampleMatch.scoreText : '2 - 1',
-        leagueName: sampleMatch?.leagueName || 'KTFF Canlı Skor Merkezi',
+        title: `GOL! (${testLeague})`,
+        body: `${testHomeTeam} ${testScore} ${testAwayTeam}\n67' Örnek Bildirim · Canlı`,
+        homeTeam: testHomeTeam,
+        awayTeam: testAwayTeam,
+        homeLogo: testHomeLogo,
+        awayLogo: testAwayLogo,
+        scoreText: testScore,
+        leagueName: testLeague,
       },
       'goal'
     );
@@ -562,6 +584,7 @@ export default function App() {
         notified: false,
         kickoffNotified: match.isLive ? true : false,
         halfTimeNotified: match.isHalfTime ? true : false,
+        secondHalfNotified: false,
         finishedNotified: match.isPlayed ? true : false,
         lastScore: match.scoreText,
         source,
@@ -1010,12 +1033,25 @@ export default function App() {
       const nextReminders: MatchReminder[] = [];
 
       for (const rem of matchReminders) {
-        const matchedItem = allKnownMatches.find(
-          (m) =>
-            m.id === rem.matchId ||
-            (m.homeTeam.toLowerCase() === rem.homeTeam.toLowerCase() &&
-              m.awayTeam.toLowerCase() === rem.awayTeam.toLowerCase())
-        );
+        if (isReminderDisabledLeague(rem.leagueSlug, rem.leagueName)) {
+          changed = true;
+          continue;
+        }
+
+        const matchedItem =
+          allKnownMatches.find((m) => m.id === rem.matchId) ||
+          allKnownMatches.find(
+            (m) =>
+              (!rem.leagueSlug || !m.leagueSlug || m.leagueSlug === rem.leagueSlug) &&
+              (!rem.leagueName || !m.leagueName || m.leagueName === rem.leagueName) &&
+              m.homeTeam.toLowerCase() === rem.homeTeam.toLowerCase() &&
+              m.awayTeam.toLowerCase() === rem.awayTeam.toLowerCase()
+          );
+
+        if (matchedItem && isReminderDisabledLeague(matchedItem.leagueSlug, matchedItem.leagueName)) {
+          changed = true;
+          continue;
+        }
 
         const isNowLive = Boolean(matchedItem?.isLive);
         const isNowHalfTime = Boolean(matchedItem?.isHalfTime);
@@ -1030,6 +1066,8 @@ export default function App() {
 
         let nextRem: MatchReminder = {
           ...rem,
+          leagueName: matchedItem?.leagueName || rem.leagueName,
+          leagueSlug: matchedItem?.leagueSlug || rem.leagueSlug,
           kickoffAt,
           time: !isUnknownMatchTime(matchedItem?.time)
             ? matchedItem!.time
@@ -1040,6 +1078,15 @@ export default function App() {
           awayLogo: matchedItem?.awayLogo || rem.awayLogo,
         };
 
+        if (
+          nextRem.kickoffAt !== rem.kickoffAt ||
+          nextRem.time !== rem.time ||
+          nextRem.leagueName !== rem.leagueName ||
+          nextRem.leagueSlug !== rem.leagueSlug
+        ) {
+          changed = true;
+        }
+
         const triggerAt = kickoffAt
           ? kickoffAt - rem.notifyBeforeMinutes * 60_000
           : undefined;
@@ -1048,7 +1095,12 @@ export default function App() {
           changed = true;
           continue;
         }
-        if (typeof kickoffAt === 'number' && now > kickoffAt + 180 * 60_000 && !isNowLive) {
+        if (
+          typeof kickoffAt === 'number' &&
+          now > kickoffAt + 240 * 60_000 &&
+          !isNowLive &&
+          !isNowHalfTime
+        ) {
           changed = true;
           continue;
         }
@@ -1065,11 +1117,16 @@ export default function App() {
             notified: isNowLive ? true : nextRem.notified,
             kickoffNotified: isNowLive ? true : nextRem.kickoffNotified,
             halfTimeNotified: isNowHalfTime ? true : nextRem.halfTimeNotified,
+            secondHalfNotified:
+              nextRem.halfTimeNotified && isNowLive && !isNowHalfTime
+                ? true
+                : nextRem.secondHalfNotified,
             lastScore:
               currentScore && currentScore !== 'vs' ? currentScore : nextRem.lastScore,
           };
           if (isNowLive) markMatchAlertKeyFired(`${rem.matchId}:kickoff`);
           if (isNowHalfTime) markMatchAlertKeyFired(`${rem.matchId}:halftime`);
+          if (syncedRem.secondHalfNotified) markMatchAlertKeyFired(`${rem.matchId}:secondhalf`);
           if (isNowLive && currentScore && currentScore !== 'vs') {
             markMatchAlertKeyFired(`${rem.matchId}:goal:${currentScore}`);
           }
@@ -1077,6 +1134,7 @@ export default function App() {
             syncedRem.notified !== rem.notified ||
             syncedRem.kickoffNotified !== rem.kickoffNotified ||
             syncedRem.halfTimeNotified !== rem.halfTimeNotified ||
+            syncedRem.secondHalfNotified !== rem.secondHalfNotified ||
             syncedRem.lastScore !== rem.lastScore ||
             syncedRem.kickoffAt !== rem.kickoffAt
           ) {
@@ -1101,19 +1159,22 @@ export default function App() {
           !activeAndUpcomingMatches.some(
             (m) =>
               m.id === rem.matchId ||
-              (m.homeTeam.toLowerCase() === rem.homeTeam.toLowerCase() &&
+              ((!rem.leagueSlug || !m.leagueSlug || m.leagueSlug === rem.leagueSlug) &&
+                (!rem.leagueName || !m.leagueName || m.leagueName === rem.leagueName) &&
+                m.homeTeam.toLowerCase() === rem.homeTeam.toLowerCase() &&
                 m.awayTeam.toLowerCase() === rem.awayTeam.toLowerCase())
           ) &&
           !isNowLive &&
           isPlausibleClientFullTime
         ) {
           if (rem.kickoffNotified && !rem.finishedNotified) {
+            const htLabel = matchedItem?.halfTimeScore ? `İY: ${matchedItem.halfTimeScore}` : 'Maç Sonucu';
             pushMatchAlert(
               {
                 matchId: rem.matchId,
                 type: 'fulltime',
                 title: `Maç Sonucu (${rem.leagueName || 'KTFF'})`,
-                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\n${htLabel}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1151,9 +1212,9 @@ export default function App() {
             : 'Maç Başlamak Üzere!';
           const alertBody = isThirtyMinAlert
             ? minsLeft >= 25
-              ? `Maç 30 dakikaya başlayacak${timeLabel} · ${rem.leagueName || 'KTFF'}`
-              : `Maç ${minsLeft} dakikaya başlayacak${timeLabel} · ${rem.leagueName || 'KTFF'}`
-            : `${rem.homeTeam} - ${rem.awayTeam}${timeLabel} karşılaşmasının başlamasına az kaldı.`;
+              ? `Maç 30 dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'KTFF'}`
+              : `Maç ${minsLeft} dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'KTFF'}`
+            : `${rem.homeTeam} - ${rem.awayTeam}${timeLabel}\n${rem.leagueName || 'KTFF'}`;
           pushMatchAlert(
             {
               matchId: rem.matchId,
@@ -1182,7 +1243,7 @@ export default function App() {
               matchId: rem.matchId,
               type: 'kickoff',
               title: `Maç Başladı (${rem.leagueName || 'KTFF'})`,
-              body: `${rem.homeTeam} - ${rem.awayTeam}`,
+              body: `${rem.homeTeam} - ${rem.awayTeam}\nKarşılaşma başladı`,
               homeTeam: rem.homeTeam,
               awayTeam: rem.awayTeam,
               homeLogo: nextRem.homeLogo,
@@ -1202,12 +1263,13 @@ export default function App() {
           };
         } else if (isPlausibleClientFullTime) {
           if (!rem.finishedNotified && rem.kickoffNotified) {
+            const htLabel = matchedItem?.halfTimeScore ? `İY: ${matchedItem.halfTimeScore}` : 'Maç Sonucu';
             pushMatchAlert(
               {
                 matchId: rem.matchId,
                 type: 'fulltime',
                 title: `Maç Sonucu (${rem.leagueName || 'KTFF'})`,
-                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\n${htLabel}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1239,15 +1301,17 @@ export default function App() {
               matchGoals.length > 0
                 ? [...matchGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
                 : undefined;
-            const scorerSuffix = latestGoal?.player
-              ? ` · ${latestGoal.minute ? `${latestGoal.minute} ` : ''}${latestGoal.player}`
-              : '';
+            const scorerLine = latestGoal?.player
+              ? `${latestGoal.minute ? `${latestGoal.minute} ` : ''}${latestGoal.player} · Canlı`
+              : matchedItem?.minute
+                ? `${matchedItem.minute} · Canlı`
+                : 'Canlı';
             pushMatchAlert(
               {
                 matchId: rem.matchId,
                 type: 'goal',
                 title: `GOL! (${rem.leagueName || 'KTFF'})`,
-                body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam}${scorerSuffix}`,
+                body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam}\n${scorerLine}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1268,7 +1332,7 @@ export default function App() {
                 matchId: rem.matchId,
                 type: 'halftime',
                 title: `İlk Yarı Sona Erdi (${rem.leagueName || 'KTFF'})`,
-                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nDevre Arası`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
@@ -1280,6 +1344,27 @@ export default function App() {
               `${rem.matchId}:halftime`
             );
             nextRem = { ...nextRem, halfTimeNotified: true };
+          }
+
+          if (rem.halfTimeNotified && isNowLive && !isNowHalfTime && !rem.secondHalfNotified) {
+            changed = true;
+            pushMatchAlert(
+              {
+                matchId: rem.matchId,
+                type: 'secondhalf',
+                title: `2. Yarı Başladı (${rem.leagueName || 'KTFF'})`,
+                body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nİkinci yarı başladı`,
+                homeTeam: rem.homeTeam,
+                awayTeam: rem.awayTeam,
+                homeLogo: nextRem.homeLogo,
+                awayLogo: nextRem.awayLogo,
+                scoreText: currentScore || 'CANLI',
+                leagueName: rem.leagueName,
+              },
+              'secondhalf',
+              `${rem.matchId}:secondhalf`
+            );
+            nextRem = { ...nextRem, secondHalfNotified: true };
           }
         }
 
@@ -1433,7 +1518,13 @@ export default function App() {
 
     const matchStatusUpdates = new Map<
       string,
-      { reminder?: boolean; kickoff?: boolean; halftime?: boolean; fulltime?: boolean }
+      {
+        reminder?: boolean;
+        kickoff?: boolean;
+        halftime?: boolean;
+        secondhalf?: boolean;
+        fulltime?: boolean;
+      }
     >();
     const firedBatchKeys: string[] = [];
     for (const log of logs) {
@@ -1442,6 +1533,7 @@ export default function App() {
       if (log.eventType === 'reminder') entry.reminder = true;
       if (log.eventType === 'kickoff') entry.kickoff = true;
       if (log.eventType === 'halftime') entry.halftime = true;
+      if (log.eventType === 'secondhalf') entry.secondhalf = true;
       if (log.eventType === 'fulltime') entry.fulltime = true;
       matchStatusUpdates.set(log.matchId, entry);
     }
@@ -1455,11 +1547,13 @@ export default function App() {
         const nextNotified = rem.notified || Boolean(flags.reminder) || Boolean(flags.kickoff);
         const nextKickoff = rem.kickoffNotified || Boolean(flags.kickoff);
         const nextHT = rem.halfTimeNotified || Boolean(flags.halftime);
+        const next2H = rem.secondHalfNotified || Boolean(flags.secondhalf);
         const nextFT = rem.finishedNotified || Boolean(flags.fulltime);
         if (
           nextNotified !== rem.notified ||
           nextKickoff !== rem.kickoffNotified ||
           nextHT !== rem.halfTimeNotified ||
+          next2H !== rem.secondHalfNotified ||
           nextFT !== rem.finishedNotified
         ) {
           updated = true;
@@ -1468,6 +1562,7 @@ export default function App() {
             notified: nextNotified,
             kickoffNotified: nextKickoff,
             halfTimeNotified: nextHT,
+            secondHalfNotified: next2H,
             finishedNotified: nextFT,
           };
         }

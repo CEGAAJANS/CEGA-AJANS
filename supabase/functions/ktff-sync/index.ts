@@ -1279,7 +1279,14 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   return { wasLive, wasPlayed, wasHT };
 }
 
-type PushMatchPhase = 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'fulltime' | 'test';
+type PushMatchPhase =
+  | 'reminder'
+  | 'kickoff'
+  | 'goal'
+  | 'halftime'
+  | 'secondhalf'
+  | 'fulltime'
+  | 'test';
 
 const BRAND_PUSH_ICON = 'https://cegaajansphoto.com/assets/aistudio/app-icon-192-v3.png';
 
@@ -1291,6 +1298,7 @@ const PUSH_PHASE_STYLE: Record<
   kickoff: { symbol: '🔴', badgeTr: 'CANLI', badgeEn: 'LIVE' },
   goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE' },
   halftime: { symbol: '⏱️', badgeTr: 'İY', badgeEn: 'HT' },
+  secondhalf: { symbol: '🔴', badgeTr: '2. YARI BAŞLADI', badgeEn: '2ND HALF' },
   fulltime: { symbol: '⏱️', badgeTr: 'MS', badgeEn: 'FT' },
   test: { symbol: '🔔', badgeTr: 'TEST', badgeEn: 'TEST' },
 };
@@ -1693,6 +1701,8 @@ async function sendNativeWebPushForMatchEvent(
   contentEn: string,
   meta?: {
     iconUrl?: string | null;
+    homeLogo?: string | null;
+    awayLogo?: string | null;
     league?: string;
     scoreText?: string;
     homeTeam?: string;
@@ -1737,6 +1747,10 @@ async function sendNativeWebPushForMatchEvent(
       statusSymbol: style.symbol,
       league: meta?.league || '',
       scoreText: meta?.scoreText || '',
+      homeTeam: meta?.homeTeam || '',
+      awayTeam: meta?.awayTeam || '',
+      homeLogo: meta?.homeLogo || '',
+      awayLogo: meta?.awayLogo || '',
     },
   });
 
@@ -1754,6 +1768,10 @@ async function sendNativeWebPushForMatchEvent(
       statusSymbol: style.symbol,
       league: meta?.league || '',
       scoreText: meta?.scoreText || '',
+      homeTeam: meta?.homeTeam || '',
+      awayTeam: meta?.awayTeam || '',
+      homeLogo: meta?.homeLogo || '',
+      awayLogo: meta?.awayLogo || '',
     },
   });
 
@@ -1865,8 +1883,8 @@ Deno.serve(async (req) => {
       const isEn = (bodyJson.lang || subRow.lang) === 'en';
       const testPayload = JSON.stringify({
         title: isEn
-          ? '🎉 CegaAjans Lock Screen Test!'
-          : '🎉 CegaAjans Kilit Ekranı Testi!',
+          ? '🎉 Lock Screen Test!'
+          : '🎉 Kilit Ekranı Testi!',
         body: isEn
           ? 'Background Web Push works! Live goals, kickoff, HT and FT alerts will arrive even when locked.'
           : 'Arka plan Web Push çalışıyor! Telefon kilitliyken bile gol, başlangıç, İY ve MS bildirimleri gelecektir.',
@@ -2655,6 +2673,8 @@ Deno.serve(async (req) => {
       contentEn: string,
       meta?: {
         iconUrl?: string | null;
+        homeLogo?: string | null;
+        awayLogo?: string | null;
         league?: string;
         scoreText?: string;
         homeTeam?: string;
@@ -2720,6 +2740,8 @@ Deno.serve(async (req) => {
         slug.startsWith('u17-bolgesel-lig') ||
         slug.includes('u17-bolgesel') ||
         slug.includes('u17-elit') ||
+        slug.includes('-a2-') ||
+        slug.startsWith('a2-') ||
         slug.includes('a2-super') ||
         slug.includes('a2-1lig') ||
         slug.includes('btm-1lig-kirmizi') ||
@@ -2728,6 +2750,8 @@ Deno.serve(async (req) => {
         return true;
       }
       return (
+        name.startsWith('a2 ') ||
+        name.includes(' a2 ') ||
         name.includes('a2 super') ||
         name.includes('a2 1.') ||
         name.includes('a2 1 ') ||
@@ -2788,6 +2812,8 @@ Deno.serve(async (req) => {
           msgEn,
           {
             iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
             league: next.league,
             scoreText: hhmm,
             homeTeam: next.home_team,
@@ -2813,6 +2839,8 @@ Deno.serve(async (req) => {
           `${next.home_team} vs ${next.away_team}\nMatch underway`,
           {
             iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
             league: next.league,
             scoreText: '0 - 0',
             homeTeam: next.home_team,
@@ -2848,19 +2876,24 @@ Deno.serve(async (req) => {
           candidateGoals.length > 0
             ? [...candidateGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
             : undefined;
-        const scorerPart = latestGoal?.player
-          ? ` · ${latestGoal.minute || minuteLabel} ${latestGoal.player}`
-          : ` · ${minuteLabel}`;
+        const goalDetailTr = latestGoal?.player
+          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · Canlı`
+          : `${minuteLabel} · Canlı`;
+        const goalDetailEn = latestGoal?.player
+          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · Live`
+          : `${minuteLabel} · Live`;
         await dispatchOnce(
           `${next.id}:goal:${next.home_score}-${next.away_score}`,
           next.id,
           'goal',
           `⚽ GOL! (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}\n🔴 CANLI${scorerPart}`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\n${goalDetailTr}`,
           `⚽ GOAL! (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}\n🔴 LIVE${scorerPart}`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\n${goalDetailEn}`,
           {
             iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
             league: next.league,
             scoreText: scoreStr,
             homeTeam: next.home_team,
@@ -2876,11 +2909,35 @@ Deno.serve(async (req) => {
           next.id,
           'halftime',
           `⏱️ İY · İlk Yarı Sona Erdi (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nDevre Arası`,
           `⏱️ HT · Half Time (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nHalf Time`,
           {
             iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
+        );
+      }
+
+      // C2) Second Half Kickoff (2. Yarı Başladı)
+      if (wasHT && next._isLive && !next.is_half_time && !next._isPlayed) {
+        await dispatchOnce(
+          `${next.id}:secondhalf`,
+          next.id,
+          'secondhalf',
+          `🔴 CANLI · 2. Yarı Başladı (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nİkinci yarı başladı`,
+          `🔴 LIVE · 2nd Half Underway (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nSecond half has started`,
+          {
+            iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
             league: next.league,
             scoreText: scoreStr,
             homeTeam: next.home_team,
@@ -2900,8 +2957,8 @@ Deno.serve(async (req) => {
       const isPlausibleFullTime =
         !Number.isFinite(elapsedSinceKickoffMin) || elapsedSinceKickoffMin >= 92;
       if (!wasPlayed && next._isPlayed && !next.is_half_time && isRecentMatch && isPlausibleFullTime) {
-        const htSuffixTr = next.half_time_score ? `\nİY: ${next.half_time_score}` : '';
-        const htSuffixEn = next.half_time_score ? `\nHT: ${next.half_time_score}` : '';
+        const htSuffixTr = next.half_time_score ? `\nİY: ${next.half_time_score}` : '\nMaç Sonucu';
+        const htSuffixEn = next.half_time_score ? `\nHT: ${next.half_time_score}` : '\nFull Time';
         await dispatchOnce(
           `${next.id}:fulltime`,
           next.id,
@@ -2912,6 +2969,8 @@ Deno.serve(async (req) => {
           `${next.home_team} ${scoreStr} ${next.away_team}${htSuffixEn}`,
           {
             iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
             league: next.league,
             scoreText: scoreStr,
             homeTeam: next.home_team,

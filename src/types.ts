@@ -301,6 +301,7 @@ export interface MatchReminder {
   notified: boolean;
   kickoffNotified?: boolean;
   halfTimeNotified?: boolean;
+  secondHalfNotified?: boolean;
   finishedNotified?: boolean;
   lastScore?: string;
   source?: 'manual' | 'favorite' | 'all';
@@ -310,7 +311,7 @@ export interface MatchReminder {
 export interface MatchAlertNotification {
   id: string;
   matchId: string;
-  type: 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'fulltime' | 'test';
+  type: 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'secondhalf' | 'fulltime' | 'test';
   title: string;
   body: string;
   leagueName?: string;

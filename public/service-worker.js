@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v62';
+const CACHE_NAME = 'cegaajans-pwa-v64';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -66,6 +66,132 @@ function buildFiredKeySet(list) {
   return out;
 }
 
+function slugifySwClubName(raw) {
+  return String(raw || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function buildSwLogoCandidates(explicitUrl, teamName) {
+  const candidates = [];
+  if (explicitUrl && typeof explicitUrl === 'string') {
+    const clean = explicitUrl.trim();
+    if (clean.startsWith('/')) {
+      candidates.push(`${self.location.origin}${clean}`);
+    } else if (/^https?:\/\//i.test(clean) && clean.startsWith(self.location.origin)) {
+      candidates.push(clean);
+    }
+  }
+  const slug = slugifySwClubName(teamName);
+  if (slug) {
+    candidates.push(`${self.location.origin}/assets/teams/${slug}.webp`);
+  }
+  if (explicitUrl && typeof explicitUrl === 'string' && /^https?:\/\//i.test(explicitUrl.trim())) {
+    if (!candidates.includes(explicitUrl.trim())) {
+      candidates.push(explicitUrl.trim());
+    }
+  }
+  return candidates;
+}
+
+async function fetchBitmapWithFallback(urls) {
+  if (typeof createImageBitmap !== 'function') return null;
+  for (const url of urls) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1800);
+      const res = await fetch(url, { mode: 'cors', signal: controller.signal });
+      clearTimeout(timer);
+      if (!res || !res.ok) continue;
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) continue;
+      return await createImageBitmap(blob);
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
+}
+
+async function buildSwDualTeamBadgeDataUrl(homeLogo, awayLogo, homeTeam, awayTeam) {
+  if (typeof OffscreenCanvas === 'undefined') return null;
+  const homeUrls = buildSwLogoCandidates(homeLogo, homeTeam);
+  const awayUrls = buildSwLogoCandidates(awayLogo, awayTeam);
+  if (homeUrls.length === 0 && awayUrls.length === 0) return null;
+
+  try {
+    const [bmpHome, bmpAway] = await Promise.all([
+      fetchBitmapWithFallback(homeUrls),
+      fetchBitmapWithFallback(awayUrls),
+    ]);
+    if (!bmpHome && !bmpAway) return null;
+
+    const size = 192;
+    const canvas = new OffscreenCanvas(size, size);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const radius = 36;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(radius, 0);
+    ctx.lineTo(size - radius, 0);
+    ctx.quadraticCurveTo(size, 0, size, radius);
+    ctx.lineTo(size, size - radius);
+    ctx.quadraticCurveTo(size, size, size - radius, size);
+    ctx.lineTo(radius, size);
+    ctx.quadraticCurveTo(0, size, 0, size - radius);
+    ctx.lineTo(0, radius);
+    ctx.quadraticCurveTo(0, 0, radius, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#E4E4E7';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const drawFit = (bmp, x, y, w, h) => {
+      const scale = Math.min(w / (bmp.width || 1), h / (bmp.height || 1));
+      const dw = (bmp.width || 1) * scale;
+      const dh = (bmp.height || 1) * scale;
+      ctx.drawImage(bmp, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    };
+
+    if (bmpHome && bmpAway) {
+      drawFit(bmpHome, 14, 52, 76, 88);
+      drawFit(bmpAway, 102, 52, 76, 88);
+    } else if (bmpHome) {
+      drawFit(bmpHome, 36, 36, 120, 120);
+    } else if (bmpAway) {
+      drawFit(bmpAway, 36, 36, 120, 120);
+    }
+
+    if (typeof bmpHome?.close === 'function') bmpHome.close();
+    if (typeof bmpAway?.close === 'function') bmpAway.close();
+
+    const pngBlob = await canvas.convertToBlob({ type: 'image/png' });
+    const bytes = new Uint8Array(await pngBlob.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return `data:image/png;base64,${btoa(binary)}`;
+  } catch {
+    return null;
+  }
+}
+
 async function runSwBackgroundNotificationSync() {
   const state = await readSwSyncState();
   if (!state || !state.supabaseUrl || !state.supabaseAnonKey) return;
@@ -86,7 +212,7 @@ async function runSwBackgroundNotificationSync() {
       ).catch(() => null),
       tracked.length > 0 && tracked.length <= 40
         ? fetch(
-            `${state.supabaseUrl}/rest/v1/matches?select=id,home_team,away_team,home_score,away_score,status,minute,is_half_time,match_time,league&id=in.(${tracked.map((t) => encodeURIComponent(t.matchId)).join(',')})`,
+            `${state.supabaseUrl}/rest/v1/matches?select=id,home_team,away_team,home_logo,away_logo,home_score,away_score,status,minute,is_half_time,half_time_score,match_time,league,events&id=in.(${tracked.map((t) => encodeURIComponent(t.matchId)).join(',')})`,
             { headers }
           ).catch(() => null)
         : Promise.resolve(null),
@@ -129,9 +255,15 @@ async function runSwBackgroundNotificationSync() {
             if (firedSet.has(eventKey)) return;
             firedSet.add(eventKey);
             if (self.registration && self.registration.showNotification) {
+              const dualIcon = await buildSwDualTeamBadgeDataUrl(
+                snap.homeLogo || row.home_logo,
+                snap.awayLogo || row.away_logo,
+                row.home_team,
+                row.away_team
+              );
               await self.registration.showNotification(title, {
                 body,
-                icon: '/assets/aistudio/app-icon-192-v3.png',
+                icon: dualIcon || '/assets/aistudio/app-icon-192-v3.png',
                 badge: '/assets/aistudio/app-icon-192-v3.png',
                 tag,
               });
@@ -169,8 +301,8 @@ async function runSwBackgroundNotificationSync() {
             const roundedLeft = Math.max(1, Math.round(minsUntilKickoff));
             const reminderBody =
               notifyBeforeMin >= 25 && roundedLeft >= 25
-                ? `Maç 30 dakikaya başlayacak · ${row.league || 'KTFF'}`
-                : `Maç ${roundedLeft} dakikaya başlayacak · ${row.league || 'KTFF'}`;
+                ? `Maç 30 dakikaya başlayacak\n${row.league || 'KTFF'}`
+                : `Maç ${roundedLeft} dakikaya başlayacak\n${row.league || 'KTFF'}`;
             await pushLocalIfMissing(
               `${id}:reminder`,
               `⏰ ${row.home_team} - ${row.away_team}`,
@@ -184,7 +316,7 @@ async function runSwBackgroundNotificationSync() {
             await pushLocalIfMissing(
               `${id}:kickoff`,
               `🔴 CANLI · Maç Başladı (${row.league || 'KTFF'})`,
-              `${row.home_team} - ${row.away_team}`,
+              `${row.home_team} - ${row.away_team}\nKarşılaşma başladı`,
               `cegaajans-sync-${id}-kickoff`
             );
             snap.kickoffNotified = true;
@@ -203,8 +335,8 @@ async function runSwBackgroundNotificationSync() {
                 : null;
             const goalDetail =
               latestGoal && latestGoal.player
-                ? `🔴 CANLI · ${latestGoal.minute || row.minute || ''} ${latestGoal.player}`
-                : `🔴 CANLI · ${row.minute || 'CANLI'}`;
+                ? `${latestGoal.minute || row.minute || ''} ${latestGoal.player} · Canlı`
+                : `${row.minute ? `${row.minute} · ` : ''}Canlı`;
             await pushLocalIfMissing(
               `${id}:goal:${scoreStr}`,
               `⚽ GOL! (${row.league || 'KTFF'})`,
@@ -217,10 +349,20 @@ async function runSwBackgroundNotificationSync() {
             await pushLocalIfMissing(
               `${id}:halftime`,
               `⏱️ İY · İlk Yarı Sona Erdi (${row.league || 'KTFF'})`,
-              `${row.home_team} ${scoreStr} ${row.away_team}`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\nDevre Arası`,
               `cegaajans-sync-${id}-ht`
             );
             snap.halfTimeNotified = true;
+          }
+
+          if (snap.halfTimeNotified && isLive && !isHT && !isPlayed && !snap.secondHalfNotified) {
+            await pushLocalIfMissing(
+              `${id}:secondhalf`,
+              `🔴 CANLI · 2. Yarı Başladı (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\nİkinci yarı başladı`,
+              `cegaajans-sync-${id}-2h`
+            );
+            snap.secondHalfNotified = true;
           }
 
           const elapsedMin = Number.isFinite(kickoffMs) ? (now - kickoffMs) / 60000 : NaN;
@@ -231,10 +373,11 @@ async function runSwBackgroundNotificationSync() {
             snap.kickoffNotified &&
             (!Number.isFinite(elapsedMin) || elapsedMin >= 96)
           ) {
+            const htText = row.half_time_score ? `İY: ${row.half_time_score}` : 'Maç Sonucu';
             await pushLocalIfMissing(
               `${id}:fulltime`,
               `⏱️ MS · Maç Sonucu (${row.league || 'KTFF'})`,
-              `${row.home_team} ${scoreStr} ${row.away_team}`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\n${htText}`,
               `cegaajans-sync-${id}-ft`
             );
             snap.finishedNotified = true;
@@ -329,7 +472,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
-      let title = 'CegaAjans Canlı Skor';
+      let title = 'Canlı Skor Bildirimi';
       let body = 'Takip ettiğiniz karşılaşmada yeni bir gelişme var.';
       let icon = '/assets/aistudio/app-icon-192-v3.png';
       let badge = '/assets/aistudio/app-icon-192-v3.png';
@@ -359,17 +502,22 @@ self.addEventListener('push', (event) => {
         }
       }
 
+      let trackedMatchSnapshot = null;
       try {
         const matchId = customData.matchId ? String(customData.matchId) : '';
         const phase = customData.statusPhase ? String(customData.statusPhase) : '';
         const scoreText = customData.scoreText ? String(customData.scoreText) : '';
+        const state = await readSwSyncState();
+        if (state && Array.isArray(state.trackedMatches) && matchId) {
+          trackedMatchSnapshot =
+            state.trackedMatches.find((m) => m.matchId === matchId) || null;
+        }
         if (matchId && phase && phase !== 'test') {
           const eventKey =
             phase === 'goal' && scoreText
               ? `${matchId}:goal:${scoreText}`
               : `${matchId}:${phase}`;
 
-          const state = await readSwSyncState();
           if (state) {
             const fired = buildFiredKeySet(state.firedKeys);
             fired.add(eventKey);
@@ -386,9 +534,32 @@ self.addEventListener('push', (event) => {
         // Non-blocking sync state update
       }
 
+      const pushHomeLogo =
+        (typeof customData.homeLogo === 'string' && customData.homeLogo) ||
+        trackedMatchSnapshot?.homeLogo ||
+        '';
+      const pushAwayLogo =
+        (typeof customData.awayLogo === 'string' && customData.awayLogo) ||
+        trackedMatchSnapshot?.awayLogo ||
+        '';
+      const pushHomeTeam =
+        (typeof customData.homeTeam === 'string' && customData.homeTeam) ||
+        trackedMatchSnapshot?.homeTeam ||
+        '';
+      const pushAwayTeam =
+        (typeof customData.awayTeam === 'string' && customData.awayTeam) ||
+        trackedMatchSnapshot?.awayTeam ||
+        '';
+      const dualBadgeIcon = await buildSwDualTeamBadgeDataUrl(
+        pushHomeLogo,
+        pushAwayLogo,
+        pushHomeTeam,
+        pushAwayTeam
+      );
+
       await self.registration.showNotification(title, {
         body,
-        icon,
+        icon: dualBadgeIcon || icon,
         badge,
         tag,
         renotify: true,
