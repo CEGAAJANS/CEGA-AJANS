@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v64';
+const CACHE_NAME = 'cegaajans-pwa-v66';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -56,11 +56,22 @@ async function writeSwSyncState(state) {
   }
 }
 
+function normalizeSwEventKey(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const goalMatch = trimmed.match(/^([^:]+):goal:(.+)$/i);
+  if (goalMatch) {
+    return `${goalMatch[1]}:goal:${goalMatch[2].replace(/\s+/g, '')}`;
+  }
+  return trimmed;
+}
+
 function buildFiredKeySet(list) {
   const out = new Set();
   if (Array.isArray(list)) {
     for (const item of list) {
-      if (typeof item === 'string' && item) out.add(item);
+      const normalized = normalizeSwEventKey(item);
+      if (normalized) out.add(normalized);
     }
   }
   return out;
@@ -252,8 +263,9 @@ async function runSwBackgroundNotificationSync() {
           const kickoffMs = row.match_time ? Date.parse(row.match_time) : snap.kickoffAt || NaN;
 
           const pushLocalIfMissing = async (eventKey, title, body, tag) => {
-            if (firedSet.has(eventKey)) return;
-            firedSet.add(eventKey);
+            const canonicalKey = normalizeSwEventKey(eventKey);
+            if (!canonicalKey || firedSet.has(canonicalKey)) return;
+            firedSet.add(canonicalKey);
             if (self.registration && self.registration.showNotification) {
               const dualIcon = await buildSwDualTeamBadgeDataUrl(
                 snap.homeLogo || row.home_logo,
@@ -338,7 +350,7 @@ async function runSwBackgroundNotificationSync() {
                 ? `${latestGoal.minute || row.minute || ''} ${latestGoal.player} · Canlı`
                 : `${row.minute ? `${row.minute} · ` : ''}Canlı`;
             await pushLocalIfMissing(
-              `${id}:goal:${scoreStr}`,
+              `${id}:goal:${scoreStr.replace(/\s+/g, '')}`,
               `⚽ GOL! (${row.league || 'KTFF'})`,
               `${row.home_team} ${scoreStr} ${row.away_team}\n${goalDetail}`,
               `cegaajans-sync-${id}-goal-${scoreStr.replace(/\s+/g, '')}`
@@ -448,16 +460,22 @@ self.addEventListener('message', (event) => {
       (async () => {
         const existing = await readSwSyncState();
         const incoming = event.data.payload;
-        const mergedFired = Array.from(
-          new Set([
-            ...(Array.isArray(existing?.firedKeys) ? existing.firedKeys : []),
-            ...(Array.isArray(incoming.firedKeys) ? incoming.firedKeys : []),
-          ])
-        ).slice(-250);
+        const mergedSet = buildFiredKeySet([
+          ...(Array.isArray(existing?.firedKeys) ? existing.firedKeys : []),
+          ...(Array.isArray(incoming.firedKeys) ? incoming.firedKeys : []),
+        ]);
+        const mergedFired = Array.from(mergedSet).slice(-350);
         await writeSwSyncState({
           ...incoming,
           firedKeys: mergedFired,
         });
+        const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clients) {
+          client.postMessage({
+            type: 'SW_MATCH_STATE_UPDATED',
+            firedKeys: mergedFired,
+          });
+        }
       })()
     );
     return;
@@ -513,21 +531,28 @@ self.addEventListener('push', (event) => {
             state.trackedMatches.find((m) => m.matchId === matchId) || null;
         }
         if (matchId && phase && phase !== 'test') {
-          const eventKey =
+          const eventKey = normalizeSwEventKey(
             phase === 'goal' && scoreText
-              ? `${matchId}:goal:${scoreText}`
-              : `${matchId}:${phase}`;
+              ? `${matchId}:goal:${scoreText.replace(/\s+/g, '')}`
+              : `${matchId}:${phase}`
+          );
 
-          if (state) {
-            const fired = buildFiredKeySet(state.firedKeys);
-            fired.add(eventKey);
-            const firedKeys = Array.from(fired).slice(-250);
-            await writeSwSyncState({ ...state, firedKeys, lastPushAt: Date.now() });
-          }
+          const baseState =
+            state && typeof state === 'object' ? state : { trackedMatches: [], firedKeys: [] };
+          const fired = buildFiredKeySet(baseState.firedKeys);
+          fired.add(eventKey);
+          const firedKeys = Array.from(fired).slice(-350);
+          await writeSwSyncState({ ...baseState, firedKeys, lastPushAt: Date.now() });
 
           const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
           for (const client of clients) {
-            client.postMessage({ type: 'PUSH_STATE_SYNCED', eventKey });
+            client.postMessage({
+              type: 'PUSH_STATE_SYNCED',
+              eventKey,
+              matchId,
+              phase,
+              scoreText,
+            });
           }
         }
       } catch {

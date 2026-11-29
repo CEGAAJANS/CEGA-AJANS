@@ -2395,33 +2395,55 @@ export async function fetchRecentNotificationLogsFromSupabase(
 ): Promise<ServerMatchNotificationLog[]> {
   try {
     const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    let query = supabase
+    const cleanIds = Array.from(new Set((matchIds || []).filter(Boolean)));
+
+    const mapRows = (data: unknown): ServerMatchNotificationLog[] => {
+      if (!Array.isArray(data)) return [];
+      return data
+        .map((row) => {
+          const r = row as RawRow;
+          const eventKey = readString(r, ['event_key', 'eventKey']);
+          const matchId = readString(r, ['match_id', 'matchId']);
+          const eventType = readString(r, ['event_type', 'eventType']) || '';
+          const sentAt = readString(r, ['sent_at', 'sentAt']) || '';
+          if (!eventKey || !matchId) return null;
+          return { eventKey, matchId, eventType, sentAt };
+        })
+        .filter((x): x is ServerMatchNotificationLog => x !== null);
+    };
+
+    if (cleanIds.length > 0 && cleanIds.length <= 160) {
+      const chunks: string[][] = [];
+      for (let i = 0; i < cleanIds.length; i += 40) {
+        chunks.push(cleanIds.slice(i, i + 40));
+      }
+      const results = await Promise.all(
+        chunks.map(async (chunk) => {
+          const { data, error } = await supabase
+            .from('match_notification_logs')
+            .select('event_key, match_id, event_type, sent_at')
+            .gte('sent_at', sinceIso)
+            .in('match_id', chunk)
+            .order('sent_at', { ascending: false })
+            .limit(200);
+          return error ? [] : mapRows(data);
+        })
+      );
+      return results.flat();
+    }
+
+    const { data, error } = await supabase
       .from('match_notification_logs')
       .select('event_key, match_id, event_type, sent_at')
       .gte('sent_at', sinceIso)
       .order('sent_at', { ascending: false })
-      .limit(120);
+      .limit(500);
 
-    if (matchIds && matchIds.length > 0 && matchIds.length <= 40) {
-      query = query.in('match_id', matchIds);
-    }
-
-    const { data, error } = await query;
-    if (error || !Array.isArray(data)) {
+    if (error) {
       return [];
     }
 
-    return data
-      .map((row) => {
-        const r = row as RawRow;
-        const eventKey = readString(r, ['event_key', 'eventKey']);
-        const matchId = readString(r, ['match_id', 'matchId']);
-        const eventType = readString(r, ['event_type', 'eventType']) || '';
-        const sentAt = readString(r, ['sent_at', 'sentAt']) || '';
-        if (!eventKey || !matchId) return null;
-        return { eventKey, matchId, eventType, sentAt };
-      })
-      .filter((x): x is ServerMatchNotificationLog => x !== null);
+    return mapRows(data);
   } catch {
     return [];
   }

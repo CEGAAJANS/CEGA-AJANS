@@ -107,16 +107,19 @@ import {
   writeCachedTopScorers,
 } from './lib/swrCache';
 import {
+  buildMatchAlertEventKey,
   getFiredMatchAlertKeys,
   hasFiredMatchAlertKey,
   isReminderDisabledLeague,
   loadMatchReminders,
   markMatchAlertKeyFired,
   markMatchAlertKeysFired,
+  normalizeMatchAlertEventKey,
   parseTurkishMatchDateTime,
   playMatchAlertSound,
   saveMatchReminders,
   sendBrowserMatchNotification,
+  syncFiredKeysFromServiceWorkerCache,
   syncMatchStateToServiceWorker,
   type MatchAlertSoundKind,
 } from './utils/matchReminders';
@@ -229,6 +232,7 @@ export default function App() {
   const [supabaseMatchesLoaded, setSupabaseMatchesLoaded] = useState<boolean>(
     () => (initialCachedMatchesRef.current?.length ?? 0) > 0
   );
+  const [hasFreshServerMatches, setHasFreshServerMatches] = useState<boolean>(false);
   const [ktffLiveLoading, setKtffLiveLoading] = useState<boolean>(
     () => (initialCachedMatchesRef.current?.length ?? 0) === 0
   );
@@ -363,6 +367,8 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const reminderOpSeqRef = useRef<Record<string, number>>({});
   const hasHydratedLiveSnapshotRef = useRef<boolean>(false);
+  const resumeSyncPendingRef = useRef<boolean>(false);
+  const hiddenAtRef = useRef<number | null>(null);
   const livePollInFlightRef = useRef<boolean>(false);
   const lastLivePollAtRef = useRef<number>(0);
 
@@ -458,12 +464,13 @@ export default function App() {
       soundType: MatchAlertSoundKind = 'reminder',
       dedupeKey?: string
     ) => {
-      if (dedupeKey) {
-        if (hasFiredMatchAlertKey(dedupeKey)) return;
-        markMatchAlertKeyFired(dedupeKey);
+      const canonicalKey = dedupeKey ? normalizeMatchAlertEventKey(dedupeKey) : undefined;
+      if (canonicalKey) {
+        if (hasFiredMatchAlertKey(canonicalKey)) return;
+        markMatchAlertKeyFired(canonicalKey);
       }
-      const stableTag = dedupeKey
-        ? `alert-${dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+      const stableTag = canonicalKey
+        ? `alert-${canonicalKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`
         : `alert-${alertData.matchId}-${Date.now()}`;
       const newAlert: MatchAlertNotification = {
         ...alertData,
@@ -1007,9 +1014,10 @@ export default function App() {
   // Check active match reminders every 8 seconds and whenever live matches update
   useEffect(() => {
     if (matchReminders.length === 0) return;
-    if (!ktffLive || !supabaseMatchesLoaded) return;
+    if (!ktffLive || !supabaseMatchesLoaded || !hasFreshServerMatches) return;
 
     const checkReminders = () => {
+      if (resumeSyncPendingRef.current) return;
       const now = Date.now();
       const activeAndUpcomingMatches: KtffMatchItem[] = [
         ...(ktffLive?.liveMatches || []),
@@ -1128,7 +1136,7 @@ export default function App() {
           if (isNowHalfTime) markMatchAlertKeyFired(`${rem.matchId}:halftime`);
           if (syncedRem.secondHalfNotified) markMatchAlertKeyFired(`${rem.matchId}:secondhalf`);
           if (isNowLive && currentScore && currentScore !== 'vs') {
-            markMatchAlertKeyFired(`${rem.matchId}:goal:${currentScore}`);
+            markMatchAlertKeyFired(buildMatchAlertEventKey(rem.matchId, 'goal', currentScore));
           }
           if (
             syncedRem.notified !== rem.notified ||
@@ -1320,7 +1328,7 @@ export default function App() {
                 leagueName: rem.leagueName,
               },
               'goal',
-              `${rem.matchId}:goal:${currentScore}`
+              buildMatchAlertEventKey(rem.matchId, 'goal', currentScore)
             );
             nextRem = { ...nextRem, lastScore: currentScore };
           }
@@ -1379,7 +1387,7 @@ export default function App() {
     checkReminders();
     const timer = window.setInterval(checkReminders, 8_000);
     return () => window.clearInterval(timer);
-  }, [matchReminders, ktffLive, supabaseMatchesLoaded, pushMatchAlert]);
+  }, [matchReminders, ktffLive, supabaseMatchesLoaded, hasFreshServerMatches, pushMatchAlert]);
 
   const publishedAlbums = useMemo(
     () => cmsAlbums.filter((a) => a.status !== 'draft'),
@@ -1580,14 +1588,18 @@ export default function App() {
       const [rows] = await Promise.all([
         fetchMatchesFromSupabase(),
         fetchKtffExtraTables(),
+        syncFiredKeysFromServiceWorkerCache(),
         syncServerNotificationLogs(trackedIds.length > 0 ? trackedIds : undefined),
       ]);
       lastLivePollAtRef.current = Date.now();
+      resumeSyncPendingRef.current = false;
       setSupabaseMatches(rows);
       setSupabaseMatchesLoaded(true);
+      setHasFreshServerMatches(true);
       setKtffLiveError('');
       writeCachedMatches(rows);
     } catch (err) {
+      resumeSyncPendingRef.current = false;
       if (!hasCached) {
         setKtffLiveError(
           err instanceof Error
@@ -1608,14 +1620,18 @@ export default function App() {
       const trackedIds = loadMatchReminders().map((r) => r.matchId);
       const [rows] = await Promise.all([
         fetchMatchesFromSupabase(),
+        syncFiredKeysFromServiceWorkerCache(),
         syncServerNotificationLogs(trackedIds.length > 0 ? trackedIds : undefined),
       ]);
       lastLivePollAtRef.current = Date.now();
+      resumeSyncPendingRef.current = false;
       setSupabaseMatches(rows);
       setSupabaseMatchesLoaded(true);
+      setHasFreshServerMatches(true);
       setKtffLiveError('');
       writeCachedMatches(rows);
     } catch {
+      resumeSyncPendingRef.current = false;
       // Non-blocking background poll error; Realtime or next cycle retries
     } finally {
       livePollInFlightRef.current = false;
@@ -1661,10 +1677,54 @@ export default function App() {
     });
 
     const handleSwMessage = (event: MessageEvent) => {
-      const data = event.data as { eventKey?: string; firedKeys?: string[]; type?: string } | null;
+      const data = event.data as {
+        eventKey?: string;
+        firedKeys?: string[];
+        type?: string;
+        matchId?: string;
+        phase?: string;
+        scoreText?: string;
+      } | null;
       if (!data) return;
       if (data.type === 'PUSH_STATE_SYNCED' && data.eventKey) {
         markMatchAlertKeyFired(data.eventKey);
+        if (data.matchId && data.phase) {
+          setMatchReminders((prev) => {
+            let changed = false;
+            const next = prev.map((rem) => {
+              if (rem.matchId !== data.matchId) return rem;
+              const nextNotified =
+                rem.notified || data.phase === 'reminder' || data.phase === 'kickoff';
+              const nextKickoff = rem.kickoffNotified || data.phase === 'kickoff';
+              const nextHT = rem.halfTimeNotified || data.phase === 'halftime';
+              const next2H = rem.secondHalfNotified || data.phase === 'secondhalf';
+              const nextFT = rem.finishedNotified || data.phase === 'fulltime';
+              const nextScore =
+                data.phase === 'goal' && data.scoreText ? data.scoreText : rem.lastScore;
+              if (
+                nextNotified !== rem.notified ||
+                nextKickoff !== rem.kickoffNotified ||
+                nextHT !== rem.halfTimeNotified ||
+                next2H !== rem.secondHalfNotified ||
+                nextFT !== rem.finishedNotified ||
+                nextScore !== rem.lastScore
+              ) {
+                changed = true;
+                return {
+                  ...rem,
+                  notified: nextNotified,
+                  kickoffNotified: nextKickoff,
+                  halfTimeNotified: nextHT,
+                  secondHalfNotified: next2H,
+                  finishedNotified: nextFT,
+                  lastScore: nextScore,
+                };
+              }
+              return rem;
+            });
+            return changed ? next : prev;
+          });
+        }
       } else if (data.type === 'SW_MATCH_STATE_UPDATED' && Array.isArray(data.firedKeys)) {
         markMatchAlertKeysFired(data.firedKeys);
       }
@@ -1705,10 +1765,19 @@ export default function App() {
     }, intervalMs);
 
     const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
       if (document.visibilityState === 'visible') {
+        const hiddenMs = hiddenAtRef.current !== null ? Date.now() - hiddenAtRef.current : 0;
+        hiddenAtRef.current = null;
         // 4s debounce on tab/app return so rapid switching never hammers Supabase
-        if (Date.now() - lastLivePollAtRef.current >= 4_000) {
+        if (hiddenMs >= 4_000 || Date.now() - lastLivePollAtRef.current >= 4_000) {
+          resumeSyncPendingRef.current = true;
           void pollLiveMatchesLightweight();
+        } else {
+          void syncFiredKeysFromServiceWorkerCache();
         }
       }
     };

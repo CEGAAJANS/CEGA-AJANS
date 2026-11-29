@@ -93,7 +93,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   };
 
   const handlePreviewSound = (kind: MatchAlertSoundKind) => {
-    playMatchAlertSound(kind, soundPack === 'muted' ? 'cega-stadium' : soundPack);
+    playMatchAlertSound(kind, soundPack === 'muted' ? 'premier-goal' : soundPack);
   };
 
   useEffect(() => {
@@ -496,34 +496,52 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             <div className="grid grid-cols-1 gap-1.5">
               {MATCH_SOUND_PACKS.map((opt) => {
                 const active = soundPack === opt.id;
+                const badgeText = lang === 'en' ? opt.badgeEn : opt.badgeTr;
+                const descText = lang === 'en' ? opt.descEn : opt.descTr;
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => handleSelectSoundPack(opt.id)}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       active
                         ? 'border-accent bg-accent/10 dark:bg-accent/18'
                         : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] hover:border-zinc-300 dark:hover:border-zinc-600'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <p
-                        className={`text-xs font-bold truncate ${
-                          active ? 'text-zinc-950 dark:text-white' : 'text-zinc-800 dark:text-zinc-100'
-                        }`}
-                      >
-                        {lang === 'en' ? opt.nameEn : opt.nameTr}
-                      </p>
-                      <p className="text-[10.5px] text-zinc-500 dark:text-zinc-300 leading-snug">
-                        {lang === 'en' ? opt.descEn : opt.descTr}
-                      </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p
+                          className={`text-xs font-bold truncate ${
+                            active ? 'text-zinc-950 dark:text-white' : 'text-zinc-800 dark:text-zinc-100'
+                          }`}
+                        >
+                          {lang === 'en' ? opt.nameEn : opt.nameTr}
+                        </p>
+                        {badgeText && (
+                          <span className="px-1.5 py-0.5 rounded bg-accent/15 text-accent text-[9.5px] font-bold shrink-0">
+                            {badgeText}
+                          </span>
+                        )}
+                      </div>
+                      {descText && (
+                        <p className="text-[10.5px] text-zinc-500 dark:text-zinc-300 leading-snug mt-0.5">
+                          {descText}
+                        </p>
+                      )}
                     </div>
-                    {active && (
-                      <span className="w-5 h-5 rounded-full bg-accent text-accent-fg flex items-center justify-center shrink-0">
-                        <Check className="w-3 h-3" strokeWidth={3} />
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {opt.id !== 'muted' && (
+                        <span className="px-2 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-600/80 bg-white dark:bg-[#191C24] text-[10px] font-bold text-zinc-700 dark:text-zinc-200">
+                          {lang === 'en' ? '▶ Try' : '▶ Dene'}
+                        </span>
+                      )}
+                      {active && (
+                        <span className="w-5 h-5 rounded-full bg-accent text-accent-fg flex items-center justify-center shrink-0">
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}

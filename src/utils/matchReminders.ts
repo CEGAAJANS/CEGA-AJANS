@@ -231,37 +231,37 @@ export type MatchAlertSoundKind =
   | 'fulltime'
   | 'test';
 
-export type MatchSoundPackId = 'cega-stadium' | 'referee-classic' | 'broadcast-chime' | 'muted';
+export type MatchSoundPackId =
+  | 'premier-goal'
+  | 'mackolik-classic'
+  | 'referee-classic'
+  | 'muted';
 
 export interface MatchSoundPackOption {
   id: MatchSoundPackId;
+  badgeTr?: string;
+  badgeEn?: string;
   nameTr: string;
   nameEn: string;
-  descTr: string;
-  descEn: string;
+  descTr?: string;
+  descEn?: string;
 }
 
 export const MATCH_SOUND_PACKS: MatchSoundPackOption[] = [
   {
-    id: 'cega-stadium',
-    nameTr: 'Stadyum Tribün & Gol',
-    nameEn: 'Stadium Crowd & Goal',
-    descTr: 'Gerçek maç düdüğü, topa vuruş ve stadyum gol coşkusu kayıtları',
-    descEn: 'Real recorded referee whistle, ball kick & roaring stadium goal crowd',
+    id: 'premier-goal',
+    nameTr: 'CEGAAJANS BİLDİRİM PAKETİ 1',
+    nameEn: 'CEGAAJANS NOTIFICATION PACK 1',
+  },
+  {
+    id: 'mackolik-classic',
+    nameTr: 'CEGAAJANS BİLDİRİM PAKETİ 2',
+    nameEn: 'CEGAAJANS NOTIFICATION PACK 2',
   },
   {
     id: 'referee-classic',
-    nameTr: 'Maç Hakem Düdüğü',
-    nameEn: 'Match Referee Whistle',
-    descTr: 'Başlangıç, devre arası ikili ve maç sonu üçlü gerçek hakem düdüğü kayıtları',
-    descEn: 'Authentic kickoff, halftime double & fulltime triple referee whistle recordings',
-  },
-  {
-    id: 'broadcast-chime',
-    nameTr: 'Canlı Skor Zili (Net Ton)',
-    nameEn: 'Live Score Bell (Clean Tone)',
-    descTr: 'Yalnızca gol, başlangıç ve bitiş anlarına özel keskin bildirim zilleri',
-    descEn: 'Crisp live-score notification chimes dedicated to goals & match phases',
+    nameTr: 'CEGAAJANS BİLDİRİM PAKETİ 3',
+    nameEn: 'CEGAAJANS NOTIFICATION PACK 3',
   },
   {
     id: 'muted',
@@ -275,13 +275,13 @@ export const MATCH_SOUND_PACKS: MatchSoundPackOption[] = [
 const SOUND_PACK_STORAGE_KEY = 'cegaajans_match_sound_pack_v1';
 
 export function loadMatchSoundPack(): MatchSoundPackId {
-  if (typeof window === 'undefined') return 'cega-stadium';
+  if (typeof window === 'undefined') return 'premier-goal';
   try {
     const saved = localStorage.getItem(SOUND_PACK_STORAGE_KEY);
     if (
-      saved === 'cega-stadium' ||
+      saved === 'premier-goal' ||
+      saved === 'mackolik-classic' ||
       saved === 'referee-classic' ||
-      saved === 'broadcast-chime' ||
       saved === 'muted'
     ) {
       return saved;
@@ -289,7 +289,7 @@ export function loadMatchSoundPack(): MatchSoundPackId {
   } catch {
     // Ignore storage errors
   }
-  return 'cega-stadium';
+  return 'premier-goal';
 }
 
 export function saveMatchSoundPack(pack: MatchSoundPackId): void {
@@ -305,12 +305,19 @@ type ActiveSoundPackId = Exclude<MatchSoundPackId, 'muted'>;
 type CanonicalSoundEvent = 'kickoff' | 'goal' | 'halftime' | 'fulltime' | 'reminder';
 
 const SOUND_ASSET_MAP: Record<ActiveSoundPackId, Record<CanonicalSoundEvent, string>> = {
-  'cega-stadium': {
-    kickoff: '/assets/sounds/stadium-kickoff.mp3',
-    goal: '/assets/sounds/stadium-goal.mp3',
-    halftime: '/assets/sounds/stadium-halftime.mp3',
-    fulltime: '/assets/sounds/stadium-fulltime.mp3',
-    reminder: '/assets/sounds/stadium-reminder.mp3',
+  'premier-goal': {
+    kickoff: '/assets/sounds/premier-kickoff.mp3',
+    goal: '/assets/sounds/premier-goal.mp3',
+    halftime: '/assets/sounds/premier-halftime.mp3',
+    fulltime: '/assets/sounds/premier-fulltime.mp3',
+    reminder: '/assets/sounds/premier-reminder.mp3',
+  },
+  'mackolik-classic': {
+    kickoff: '/assets/sounds/mackolik-kickoff.mp3',
+    goal: '/assets/sounds/mackolik-goal.mp3',
+    halftime: '/assets/sounds/mackolik-halftime.mp3',
+    fulltime: '/assets/sounds/mackolik-fulltime.mp3',
+    reminder: '/assets/sounds/mackolik-reminder.mp3',
   },
   'referee-classic': {
     kickoff: '/assets/sounds/whistle-kickoff.mp3',
@@ -318,13 +325,6 @@ const SOUND_ASSET_MAP: Record<ActiveSoundPackId, Record<CanonicalSoundEvent, str
     halftime: '/assets/sounds/whistle-halftime.mp3',
     fulltime: '/assets/sounds/whistle-fulltime.mp3',
     reminder: '/assets/sounds/whistle-reminder.mp3',
-  },
-  'broadcast-chime': {
-    kickoff: '/assets/sounds/bell-kickoff.mp3',
-    goal: '/assets/sounds/bell-goal.mp3',
-    halftime: '/assets/sounds/bell-halftime.mp3',
-    fulltime: '/assets/sounds/bell-fulltime.mp3',
-    reminder: '/assets/sounds/bell-reminder.mp3',
   },
 };
 
@@ -380,7 +380,7 @@ async function fetchAndDecodeSound(url: string, ctx: AudioContext): Promise<Audi
 
   const promise = (async (): Promise<AudioBuffer | null> => {
     try {
-      const response = await fetch(url, { cache: 'force-cache' });
+      const response = await fetch(url, { cache: 'no-cache' });
       if (!response.ok) return null;
       const arrayBuf = await response.arrayBuffer();
       const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
@@ -414,7 +414,7 @@ function playHtmlAudioFallback(url: string): void {
   try {
     stopCurrentPlayback();
     const audio = new Audio(url);
-    audio.volume = 0.9;
+    audio.volume = 1.0;
     activeHtmlAudio = audio;
     audio.onended = () => {
       if (activeHtmlAudio === audio) {
@@ -472,9 +472,21 @@ export function playMatchAlertSound(
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.95, ctx.currentTime);
-      source.connect(gain);
-      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(1.15, ctx.currentTime);
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-10, ctx.currentTime);
+        comp.knee.setValueAtTime(4, ctx.currentTime);
+        comp.ratio.setValueAtTime(6, ctx.currentTime);
+        comp.attack.setValueAtTime(0.002, ctx.currentTime);
+        comp.release.setValueAtTime(0.08, ctx.currentTime);
+        source.connect(gain);
+        gain.connect(comp);
+        comp.connect(ctx.destination);
+      } else {
+        source.connect(gain);
+        gain.connect(ctx.destination);
+      }
       source.onended = () => {
         if (activeBufferSource === source) {
           activeBufferSource = null;
@@ -535,6 +547,30 @@ const BROWSER_PHASE_PREFIX: Record<string, string> = {
 
 const FIRED_ALERTS_STORAGE_KEY = 'cegaajans_fired_match_alerts_v1';
 const FIRED_ALERT_TTL_MS = 36 * 60 * 60 * 1000;
+const SW_SYNC_STATE_CACHE_NAME = 'cegaajans-notif-sync-v1';
+const SW_SYNC_STATE_CACHE_URL = '/_cega_sync_state.json';
+
+export function normalizeMatchAlertEventKey(eventKey: string): string {
+  const trimmed = (eventKey || '').trim();
+  if (!trimmed) return '';
+  const goalMatch = trimmed.match(/^([^:]+):goal:(.+)$/i);
+  if (goalMatch) {
+    const cleanScore = goalMatch[2].replace(/\s+/g, '');
+    return `${goalMatch[1]}:goal:${cleanScore}`;
+  }
+  return trimmed;
+}
+
+export function buildMatchAlertEventKey(
+  matchId: string,
+  phase: string,
+  scoreText?: string
+): string {
+  if (phase === 'goal' && scoreText) {
+    return `${matchId}:goal:${scoreText.replace(/\s+/g, '')}`;
+  }
+  return `${matchId}:${phase}`;
+}
 
 let firedAlertMapCache: Record<string, number> | null = null;
 let firedAlertsPersistTimer: number | null = null;
@@ -558,12 +594,17 @@ function scheduleFiredAlertPersist(): void {
   if (!firedAlertsUnloadAttached) {
     firedAlertsUnloadAttached = true;
     window.addEventListener('pagehide', flushFiredAlertMap);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushFiredAlertMap();
+      }
+    });
   }
   if (firedAlertsPersistTimer !== null) return;
   firedAlertsPersistTimer = window.setTimeout(() => {
     firedAlertsPersistTimer = null;
     flushFiredAlertMap();
-  }, 150);
+  }, 80);
 }
 
 function readFiredAlertMap(): Record<string, number> {
@@ -584,7 +625,10 @@ function readFiredAlertMap(): Record<string, number> {
     const cleaned: Record<string, number> = {};
     for (const [k, ts] of Object.entries(parsed)) {
       if (typeof ts === 'number' && now - ts < FIRED_ALERT_TTL_MS) {
-        cleaned[k] = ts;
+        const canonical = normalizeMatchAlertEventKey(k);
+        if (canonical) {
+          cleaned[canonical] = Math.max(cleaned[canonical] || 0, ts);
+        }
       }
     }
     firedAlertMapCache = cleaned;
@@ -596,9 +640,10 @@ function readFiredAlertMap(): Record<string, number> {
 }
 
 export function hasFiredMatchAlertKey(eventKey: string): boolean {
-  if (!eventKey) return false;
+  const canonical = normalizeMatchAlertEventKey(eventKey);
+  if (!canonical) return false;
   const map = readFiredAlertMap();
-  const ts = map[eventKey];
+  const ts = map[canonical];
   return typeof ts === 'number' && Date.now() - ts < FIRED_ALERT_TTL_MS;
 }
 
@@ -608,9 +653,10 @@ export function markMatchAlertKeysFired(eventKeys: string[]): void {
   const now = Date.now();
   let changed = false;
   for (const key of eventKeys) {
-    if (!key) continue;
-    if (map[key] === undefined) changed = true;
-    map[key] = now;
+    const canonical = normalizeMatchAlertEventKey(key);
+    if (!canonical) continue;
+    if (map[canonical] === undefined) changed = true;
+    map[canonical] = now;
   }
   if (changed) {
     scheduleFiredAlertPersist();
@@ -618,9 +664,10 @@ export function markMatchAlertKeysFired(eventKeys: string[]): void {
 }
 
 export function markMatchAlertKeyFired(eventKey: string): void {
-  if (!eventKey || typeof window === 'undefined') return;
+  const canonical = normalizeMatchAlertEventKey(eventKey);
+  if (!canonical || typeof window === 'undefined') return;
   const map = readFiredAlertMap();
-  map[eventKey] = Date.now();
+  map[canonical] = Date.now();
   scheduleFiredAlertPersist();
 }
 
@@ -799,6 +846,26 @@ export function sendBrowserMatchNotification(
 
 export function getFiredMatchAlertKeys(): string[] {
   return Object.keys(readFiredAlertMap());
+}
+
+export async function syncFiredKeysFromServiceWorkerCache(): Promise<string[]> {
+  if (typeof window === 'undefined' || !('caches' in window)) return [];
+  try {
+    const cache = await window.caches.open(SW_SYNC_STATE_CACHE_NAME);
+    const res = await cache.match(SW_SYNC_STATE_CACHE_URL);
+    if (!res) return [];
+    const json = (await res.json()) as { firedKeys?: unknown };
+    if (!json || !Array.isArray(json.firedKeys)) return [];
+    const normalized = json.firedKeys
+      .filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
+      .map((k) => normalizeMatchAlertEventKey(k));
+    if (normalized.length > 0) {
+      markMatchAlertKeysFired(normalized);
+    }
+    return normalized;
+  } catch {
+    return [];
+  }
 }
 
 export interface ServiceWorkerSyncPayload {
