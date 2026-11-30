@@ -1198,8 +1198,13 @@ const BroadcastMatchCard = React.memo<{
     (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
   );
   const hasScoreline = isLive || isHalfTime || isFinished || match.isPlayed;
-  const hasGoalsInScore =
-    (Number(match.homeScore) || 0) + (Number(match.awayScore) || 0) > 0;
+  const homeScoreNum = Math.max(0, Number(match.homeScore) || 0);
+  const awayScoreNum = Math.max(0, Number(match.awayScore) || 0);
+  const hasGoalsInScore = homeScoreNum + awayScoreNum > 0;
+  const rawHomeGoals = goals.filter((e) => e.side === 'home');
+  const rawAwayGoals = goals.filter((e) => e.side === 'away');
+  const homeGoals = hasScoreline && homeScoreNum === 0 ? [] : rawHomeGoals;
+  const awayGoals = hasScoreline && awayScoreNum === 0 ? [] : rawAwayGoals;
 
   const canRemind =
     !match.isPlayed && !isReminderDisabledLeague(match.leagueSlug, match.leagueName);
@@ -1352,11 +1357,9 @@ const BroadcastMatchCard = React.memo<{
       </div>
 
       {/* B1 Event Summary Footer / K1 Minimalist Empty-State Footer */}
-      {goals.length > 0 || reds.length > 0 ? (
+      {homeGoals.length > 0 || awayGoals.length > 0 || reds.length > 0 ? (
         (() => {
-          const homeGoals = goals.filter((g) => g.side !== 'away');
-          const awayGoals = goals.filter((g) => g.side === 'away');
-          const homeReds = reds.filter((r) => r.side !== 'away');
+          const homeReds = reds.filter((r) => r.side === 'home');
           const awayReds = reds.filter((r) => r.side === 'away');
 
           const renderEventList = (

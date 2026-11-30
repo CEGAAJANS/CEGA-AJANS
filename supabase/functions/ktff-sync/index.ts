@@ -1143,7 +1143,15 @@ function countGoalEvents(events: ParsedMatchEvent[]): number {
 }
 
 function hasMissingGoalEvents(m: ScrapedMatch): boolean {
-  const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
+  const goalEvents = m.events.filter((e) => e.type === 'goal');
+  const homeScore = Math.max(0, m.home_score);
+  const awayScore = Math.max(0, m.away_score);
+  const totalGoals = homeScore + awayScore;
+  const homeGoalEvents = goalEvents.filter((e) => e.side === 'home').length;
+  const awayGoalEvents = goalEvents.filter((e) => e.side === 'away').length;
+  if (homeGoalEvents > homeScore || awayGoalEvents > awayScore) {
+    return true;
+  }
   return totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
 }
 
@@ -2413,7 +2421,7 @@ Deno.serve(async (req) => {
 
       if (detailRes.html) {
         const parsed = parseMatchDetailHtml(detailRes.html);
-        if (parsed.events.length > 0 && parsed.events.length >= match.events.length) {
+        if (parsed.events.length > 0) {
           match.events = parsed.events;
         }
         if (parsed.stadium) match.stadium = parsed.stadium;
