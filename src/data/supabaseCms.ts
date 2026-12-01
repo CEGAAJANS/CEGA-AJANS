@@ -1,4 +1,12 @@
-import { supabase } from '../lib/supabaseClient';
+import {
+  supabase,
+  SupabaseQuotaError,
+  getSupabaseQuotaErrorMessage,
+  isSupabaseQuotaCoolingDown,
+  isSupabaseQuotaError,
+  reportSupabaseQuotaExceeded,
+  resetSupabaseQuotaCooldown,
+} from '../lib/supabaseClient';
 import { deleteR2Keys, extractR2KeyFromUrl } from '../lib/r2Client';
 import { INITIAL_WATERMARK } from './studioStore';
 import type { Album, ContentStatus, NewsArticle, PhotoItem } from '../types';
@@ -226,16 +234,25 @@ export function mapNewsRowToArticle(row: SupabaseNewsRow): NewsArticle {
 export async function fetchAlbumsFromSupabase(options?: {
   includeDrafts?: boolean;
 }): Promise<Album[]> {
+  if (isSupabaseQuotaCoolingDown()) {
+    throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+  }
+
   const { data, error } = await supabase
     .from('albums')
     .select('*')
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error('[Supabase albums] Okuma hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('albums');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase albums] Okuma uyarısı:', error.message);
     throw new Error(`Albümler yüklenemedi: ${error.message}`);
   }
 
+  resetSupabaseQuotaCooldown();
   const mapped = ((data || []) as SupabaseAlbumRow[]).map(mapAlbumRowToAlbum);
   return options?.includeDrafts ? mapped : mapped.filter((alb) => alb.status !== 'draft');
 }
@@ -298,7 +315,11 @@ export async function createAlbumInSupabase(payload: AlbumMutationPayload): Prom
   }
 
   if (error || !data) {
-    console.error('[Supabase albums] Oluşturma hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('albums');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase albums] Oluşturma hatası:', error);
     throw new Error(`Albüm oluşturulamadı: ${error?.message || 'Bilinmeyen hata'}`);
   }
 
@@ -351,7 +372,11 @@ export async function updateAlbumInSupabase(
   }
 
   if (error || !data) {
-    console.error('[Supabase albums] Güncelleme hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('albums');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase albums] Güncelleme hatası:', error);
     throw new Error(`Albüm güncellenemedi: ${error?.message || 'Bilinmeyen hata'}`);
   }
 
@@ -396,13 +421,21 @@ export async function deleteAlbumFromSupabase(albumId: string): Promise<{
   // 3. Delete photos rows then album row in Supabase
   const { error: photosErr } = await supabase.from('photos').delete().eq('album_id', albumId);
   if (photosErr) {
-    console.error('[Supabase photos] Toplu silme hatası:', photosErr);
+    if (isSupabaseQuotaError(photosErr)) {
+      reportSupabaseQuotaExceeded('photos');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase photos] Toplu silme hatası:', photosErr);
     throw new Error(`Albüm fotoğrafları silinemedi: ${photosErr.message}`);
   }
 
   const { error: albumErr } = await supabase.from('albums').delete().eq('id', albumId);
   if (albumErr) {
-    console.error('[Supabase albums] Silme hatası:', albumErr);
+    if (isSupabaseQuotaError(albumErr)) {
+      reportSupabaseQuotaExceeded('albums');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase albums] Silme hatası:', albumErr);
     throw new Error(`Albüm silinemedi: ${albumErr.message}`);
   }
 
@@ -426,7 +459,11 @@ export async function getNextPhotoSeqNum(albumId?: string | null): Promise<numbe
     .limit(1);
 
   if (error) {
-    console.error('[Supabase photos] Albüm sıra numarası okuma hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('photos');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase photos] Albüm sıra numarası okuma hatası:', error);
     throw new Error(`Sıra numarası alınamadı: ${error.message}`);
   }
 
@@ -442,6 +479,10 @@ export async function fetchPhotosByAlbumFromSupabase(
   albumId: string,
   defaultPrice = 100
 ): Promise<PhotoItem[]> {
+  if (isSupabaseQuotaCoolingDown()) {
+    throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+  }
+
   const allRows: SupabasePhotoRow[] = [];
   const pageSize = 1000;
   let from = 0;
@@ -455,7 +496,11 @@ export async function fetchPhotosByAlbumFromSupabase(
       .range(from, from + pageSize - 1);
 
     if (error) {
-      console.error('[Supabase photos] Albüm fotoğrafları okuma hatası:', error);
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('photos');
+        throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+      }
+      console.warn('[Supabase photos] Albüm fotoğrafları okuma uyarısı:', error.message);
       throw new Error(`Fotoğraflar yüklenemedi: ${error.message}`);
     }
 
@@ -465,12 +510,14 @@ export async function fetchPhotosByAlbumFromSupabase(
     from += pageSize;
   }
 
+  resetSupabaseQuotaCooldown();
   return allRows.map((row) => mapPhotoRowToPhotoItem(row, defaultPrice));
 }
 
 export async function searchPhotosAcrossSupabase(query: string): Promise<PhotoItem[]> {
   const cleaned = query.trim();
   if (!cleaned) return [];
+  if (isSupabaseQuotaCoolingDown()) return [];
 
   const withoutHash = cleaned.replace(/^#+/, '').trim();
   const isPureNumber = /^\d+$/.test(withoutHash);
@@ -491,10 +538,15 @@ export async function searchPhotosAcrossSupabase(query: string): Promise<PhotoIt
 
   const { data, error } = await builder;
   if (error) {
-    console.error('[Supabase photos] Arama hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('photos');
+      return [];
+    }
+    console.warn('[Supabase photos] Arama uyarısı:', error.message);
     return [];
   }
 
+  resetSupabaseQuotaCooldown();
   return ((data || []) as SupabasePhotoRow[]).map((row) => mapPhotoRowToPhotoItem(row));
 }
 
@@ -514,7 +566,11 @@ export async function insertPhotosBatchInSupabase(rows: NewPhotoInsertRow[]): Pr
     const chunk = rows.slice(i, i + chunkSize);
     const { error } = await supabase.from('photos').insert(chunk);
     if (error) {
-      console.error('[Supabase photos] Toplu kayıt hatası:', error);
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('photos');
+        throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+      }
+      console.warn('[Supabase photos] Toplu kayıt hatası:', error);
       throw new Error(`Fotoğraf kaydı başarısız: ${error.message}`);
     }
   }
@@ -552,16 +608,25 @@ export async function deletePhotoFromSupabase(
 export async function fetchNewsFromSupabase(options?: {
   includeDrafts?: boolean;
 }): Promise<NewsArticle[]> {
+  if (isSupabaseQuotaCoolingDown()) {
+    throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+  }
+
   const { data, error } = await supabase
     .from('news')
     .select('*')
     .order('published_at', { ascending: false });
 
   if (error) {
-    console.error('[Supabase news] Okuma hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('news');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase news] Okuma uyarısı:', error.message);
     throw new Error(`Haberler yüklenemedi: ${error.message}`);
   }
 
+  resetSupabaseQuotaCooldown();
   const mapped = ((data || []) as SupabaseNewsRow[]).map(mapNewsRowToArticle);
   return options?.includeDrafts ? mapped : mapped.filter((item) => item.status !== 'draft');
 }
@@ -605,7 +670,11 @@ export async function createNewsInSupabase(payload: NewsMutationPayload): Promis
   }
 
   if (error || !data) {
-    console.error('[Supabase news] Oluşturma hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('news');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase news] Oluşturma hatası:', error);
     throw new Error(`Haber kaydedilemedi: ${error?.message || 'Bilinmeyen hata'}`);
   }
 
@@ -655,7 +724,11 @@ export async function updateNewsInSupabase(
   }
 
   if (error || !data) {
-    console.error('[Supabase news] Güncelleme hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('news');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase news] Güncelleme hatası:', error);
     throw new Error(`Haber güncellenemedi: ${error?.message || 'Bilinmeyen hata'}`);
   }
 
@@ -680,7 +753,11 @@ export async function updateNewsStatusInSupabase(
         `${MISSING_STATUS_COLUMN_PREFIX} Yayın durumunu değiştirmek için Supabase 'albums' ve 'news' tablolarına 'status' sütunu eklenmelidir.`
       );
     }
-    console.error('[Supabase news] Durum güncelleme hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('news');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase news] Durum güncelleme hatası:', error);
     throw new Error(`Haber yayın durumu güncellenemedi: ${error.message}`);
   }
 
@@ -703,7 +780,11 @@ export async function deleteNewsFromSupabase(newsId: string, coverUrl?: string):
 
   const { error } = await supabase.from('news').delete().eq('id', newsId);
   if (error) {
-    console.error('[Supabase news] Silme hatası:', error);
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('news');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    console.warn('[Supabase news] Silme hatası:', error);
     throw new Error(`Haber silinemedi: ${error.message}`);
   }
 }

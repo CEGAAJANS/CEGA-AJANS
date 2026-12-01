@@ -61,6 +61,7 @@ import {
 import {
   applyRealtimeMatchBatch,
   buildKtffLivePayloadFromMatches,
+  fetchActiveWindowMatchesFromSupabase,
   fetchLeaguesFromSupabase,
   fetchMatchesFromSupabase,
   fetchRecentNotificationLogsFromSupabase,
@@ -68,10 +69,17 @@ import {
   fetchTopScorersFromSupabase,
   getSupabaseConnectionConfig,
   isUnknownMatchTime,
+  mergeMatchesById,
   subscribeToKtffExtraTablesRealtime,
   subscribeToMatchesRealtime,
   subscribeToNotificationLogsRealtime,
 } from './data/supabaseMatches';
+import {
+  getSupabaseQuotaErrorMessage,
+  isSupabaseQuotaCoolingDown,
+  isSupabaseQuotaError,
+  reportSupabaseQuotaExceeded,
+} from './lib/supabaseClient';
 import { KTFF_LEAGUES, findKtffTeamLogo } from './data/ktffStaticData';
 import {
   initWebPush,
@@ -371,6 +379,8 @@ export default function App() {
   const hiddenAtRef = useRef<number | null>(null);
   const livePollInFlightRef = useRef<boolean>(false);
   const lastLivePollAtRef = useRef<number>(0);
+  const supabaseMatchesRef = useRef<KtffMatchItem[]>(supabaseMatches);
+  supabaseMatchesRef.current = supabaseMatches;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -1400,6 +1410,10 @@ export default function App() {
 
   // Live Supabase CMS (albums & news) background revalidation + SWR cache sync
   const refreshSupabaseCms = useCallback(async (showSpinner = false, includeDrafts?: boolean) => {
+    if (isSupabaseQuotaCoolingDown()) {
+      setCmsLoading(false);
+      return;
+    }
     if (showSpinner) setCmsLoading(true);
     try {
       const shouldIncludeDrafts =
@@ -1407,21 +1421,39 @@ export default function App() {
           ? includeDrafts
           : Boolean(getAdminSession());
 
-      const [fetchedAlbums, fetchedNews] = await Promise.all([
+      const [albumsRes, newsRes] = await Promise.allSettled([
         fetchAlbumsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
         fetchNewsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
       ]);
-      const publicAlbumsOnly = fetchedAlbums.filter((a) => a.status !== 'draft');
-      const publicNewsOnly = fetchedNews.filter((n) => n.status !== 'draft');
 
-      setCmsAlbums(fetchedAlbums);
-      setCmsNews(fetchedNews);
-      // Only published items enter public SWR localStorage cache (zero draft leakage)
-      writeCachedAlbums(publicAlbumsOnly);
-      writeCachedNews(publicNewsOnly);
-      setPhotosByAlbum({});
+      if (albumsRes.status === 'fulfilled') {
+        const fetchedAlbums = albumsRes.value;
+        const publicAlbumsOnly = fetchedAlbums.filter((a) => a.status !== 'draft');
+        setCmsAlbums(fetchedAlbums);
+        writeCachedAlbums(publicAlbumsOnly);
+        setPhotosByAlbum({});
+      } else if (isSupabaseQuotaError(albumsRes.reason)) {
+        reportSupabaseQuotaExceeded('albums');
+      } else {
+        console.warn('[Supabase CMS] Albümler yenilenemedi:', albumsRes.reason);
+      }
+
+      if (newsRes.status === 'fulfilled') {
+        const fetchedNews = newsRes.value;
+        const publicNewsOnly = fetchedNews.filter((n) => n.status !== 'draft');
+        setCmsNews(fetchedNews);
+        writeCachedNews(publicNewsOnly);
+      } else if (isSupabaseQuotaError(newsRes.reason)) {
+        reportSupabaseQuotaExceeded('news');
+      } else {
+        console.warn('[Supabase CMS] Haberler yenilenemedi:', newsRes.reason);
+      }
     } catch (err) {
-      console.error('[Supabase CMS] Veri yükleme hatası:', err);
+      if (isSupabaseQuotaError(err)) {
+        reportSupabaseQuotaExceeded('cms');
+      } else {
+        console.warn('[Supabase CMS] Veri yükleme uyarısı:', err);
+      }
     } finally {
       setCmsLoading(false);
     }
@@ -1581,7 +1613,15 @@ export default function App() {
   }, []);
 
   const fetchKtffLive = useCallback(async () => {
-    const hasCached = (readCachedMatches()?.length || 0) > 0;
+    const hasCached = (readCachedMatches()?.length || 0) > 0 || supabaseMatchesRef.current.length > 0;
+    if (isSupabaseQuotaCoolingDown()) {
+      resumeSyncPendingRef.current = false;
+      setKtffLiveLoading(false);
+      if (!hasCached) {
+        setKtffLiveError(getSupabaseQuotaErrorMessage());
+      }
+      return;
+    }
     if (!hasCached) setKtffLiveLoading(true);
     try {
       const trackedIds = loadMatchReminders().map((r) => r.matchId);
@@ -1589,7 +1629,7 @@ export default function App() {
         fetchMatchesFromSupabase(),
         fetchKtffExtraTables(),
         syncFiredKeysFromServiceWorkerCache(),
-        syncServerNotificationLogs(trackedIds.length > 0 ? trackedIds : undefined),
+        trackedIds.length > 0 ? syncServerNotificationLogs(trackedIds) : Promise.resolve(),
       ]);
       lastLivePollAtRef.current = Date.now();
       resumeSyncPendingRef.current = false;
@@ -1600,11 +1640,16 @@ export default function App() {
       writeCachedMatches(rows);
     } catch (err) {
       resumeSyncPendingRef.current = false;
+      if (isSupabaseQuotaError(err)) {
+        reportSupabaseQuotaExceeded('matches');
+      }
       if (!hasCached) {
         setKtffLiveError(
-          err instanceof Error
-            ? err.message
-            : 'Supabase canlı maç verileri yüklenemedi.'
+          isSupabaseQuotaError(err)
+            ? getSupabaseQuotaErrorMessage()
+            : err instanceof Error
+              ? err.message
+              : 'Supabase canlı maç verileri yüklenemedi.'
         );
       }
     } finally {
@@ -1612,26 +1657,42 @@ export default function App() {
     }
   }, [fetchKtffExtraTables, syncServerNotificationLogs]);
 
-  // Lightweight live-only poll (fetches only `matches` + recent notification logs, deduplicated)
+  // Lightweight live-only poll: fetches only active-window matches (~10-40 slim rows) when season cache exists
   const pollLiveMatchesLightweight = useCallback(async () => {
     if (livePollInFlightRef.current) return;
+    if (isSupabaseQuotaCoolingDown()) {
+      resumeSyncPendingRef.current = false;
+      return;
+    }
     livePollInFlightRef.current = true;
     try {
+      const hasSeasonPool = supabaseMatchesRef.current.length > 0;
       const trackedIds = loadMatchReminders().map((r) => r.matchId);
       const [rows] = await Promise.all([
-        fetchMatchesFromSupabase(),
+        hasSeasonPool ? fetchActiveWindowMatchesFromSupabase() : fetchMatchesFromSupabase(),
         syncFiredKeysFromServiceWorkerCache(),
-        syncServerNotificationLogs(trackedIds.length > 0 ? trackedIds : undefined),
+        trackedIds.length > 0 ? syncServerNotificationLogs(trackedIds) : Promise.resolve(),
       ]);
       lastLivePollAtRef.current = Date.now();
       resumeSyncPendingRef.current = false;
-      setSupabaseMatches(rows);
+      if (hasSeasonPool) {
+        setSupabaseMatches((prev) => {
+          const merged = mergeMatchesById(prev, rows);
+          writeCachedMatches(merged);
+          return merged;
+        });
+      } else {
+        setSupabaseMatches(rows);
+        writeCachedMatches(rows);
+      }
       setSupabaseMatchesLoaded(true);
       setHasFreshServerMatches(true);
       setKtffLiveError('');
-      writeCachedMatches(rows);
-    } catch {
+    } catch (err) {
       resumeSyncPendingRef.current = false;
+      if (isSupabaseQuotaError(err)) {
+        reportSupabaseQuotaExceeded('matches');
+      }
       // Non-blocking background poll error; Realtime or next cycle retries
     } finally {
       livePollInFlightRef.current = false;
@@ -2022,7 +2083,12 @@ export default function App() {
         }
       })
       .catch((err) => {
-        console.error('[Supabase photos] Albüm fotoğrafları yüklenemedi:', err);
+        if (isSupabaseQuotaError(err)) {
+          reportSupabaseQuotaExceeded('photos');
+          if (!cancelled) showToast(getSupabaseQuotaErrorMessage());
+        } else {
+          console.warn('[Supabase photos] Albüm fotoğrafları yüklenemedi:', err);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingAlbumPhotos(false);
@@ -2354,6 +2420,8 @@ export default function App() {
             albums={cmsAlbums}
             news={cmsNews}
             supabaseMatches={supabaseMatches}
+            supabaseLeagues={supabaseLeagues}
+            supabaseStandings={supabaseStandings}
             onRefreshCms={refreshSupabaseCms}
             onOpenAlbum={handleSelectAlbum}
             onOpenNews={handleOpenNewsArticle}

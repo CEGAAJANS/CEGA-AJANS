@@ -30,9 +30,18 @@ BEGIN
   IF existing_job_id IS NOT NULL THEN
     PERFORM cron.unschedule(existing_job_id);
   END IF;
+
+  SELECT jobid INTO existing_job_id
+  FROM cron.job
+  WHERE jobname = 'ktff-full-sync-20m'
+  LIMIT 1;
+
+  IF existing_job_id IS NOT NULL THEN
+    PERFORM cron.unschedule(existing_job_id);
+  END IF;
 END $$;
 
--- 3) Her 20 saniyede bir hafif canlı skor & bildirim kontrolü (?mode=live)
+-- 3) Her 20 saniyede bir SADECE 3 canlı lig (AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası) için hafif canlı skor kontrolü (?mode=live)
 --    Canlı/yaklaşan maç yoksa ~30 ms içinde erken çıkar; maç varsa ~1 sn'de skor/gol/kart/İY/MS günceller.
 SELECT cron.schedule(
   'ktff-live-sync-20s',
@@ -51,11 +60,10 @@ SELECT cron.schedule(
   $$
 );
 
--- 4) Her 1 dakikada bir tam lig/fikstür/puan durumu/gol krallığı senkronizasyonu
---    (cron-job.org ile çakışsa da güvenlidir; isterseniz cron-job.org'u açık bırakabilir veya kapatabilirsiniz)
+-- 4) Her 20 dakikada bir tüm diğer ligler + 48 saatlik sonradan girilen maç detayları + puan durumu + gol krallığı senkronizasyonu
 SELECT cron.schedule(
-  'ktff-full-sync-1m',
-  '* * * * *',
+  'ktff-full-sync-20m',
+  '*/20 * * * *',
   $$
   SELECT net.http_post(
     url := 'https://vgnwzczkskytuozuducz.supabase.co/functions/v1/ktff-sync',
@@ -69,3 +77,4 @@ SELECT cron.schedule(
   );
   $$
 );
+

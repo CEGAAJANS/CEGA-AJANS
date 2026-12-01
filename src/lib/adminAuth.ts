@@ -1,5 +1,5 @@
 import type { Session, User } from '@supabase/supabase-js';
-import { supabase } from './supabaseClient';
+import { isSupabaseQuotaError, supabase } from './supabaseClient';
 
 export interface AdminSession {
   userId: string;
@@ -72,6 +72,9 @@ async function verifyAdminAllowlist(user: User | null | undefined): Promise<{
     .maybeSingle();
 
   if (error) {
+    if (isSupabaseQuotaError(error)) {
+      return { allowed: false, role: 'guest' };
+    }
     if (isMissingAdminUsersTableError(error)) {
       return { allowed: false, role: 'guest', schemaMissing: true };
     }
@@ -89,6 +92,9 @@ async function verifyAdminAllowlist(user: User | null | undefined): Promise<{
 }
 
 function translateAuthError(message: string): string {
+  if (isSupabaseQuotaError(message)) {
+    return 'Supabase proje kotası (exceed_egress_quota) dolduğu için giriş dahil tüm sunucu servisleri geçici olarak durdurulmuş. $25 Pro planı aktif ettiğiniz anda panel girişi otomatik olarak açılacaktır.';
+  }
   const lower = message.toLowerCase();
   if (lower.includes('invalid login credentials')) {
     return 'E-posta adresi veya şifre hatalı.';

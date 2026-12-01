@@ -1,5 +1,13 @@
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabaseClient';
+import {
+  supabase,
+  SupabaseQuotaError,
+  getSupabaseQuotaErrorMessage,
+  isSupabaseQuotaCoolingDown,
+  isSupabaseQuotaError,
+  reportSupabaseQuotaExceeded,
+  resetSupabaseQuotaCooldown,
+} from '../lib/supabaseClient';
 import type {
   KtffLeagueOption,
   KtffLineupPlayer,
@@ -1983,18 +1991,55 @@ export function computeStandingsFromMatches(matches: KtffMatchItem[]): KtffStand
     });
 }
 
+// Omit heavy JSON blobs (`lineups`, `referees`) from list & live poll queries;
+// `KtffMatchDetailModal` fetches them on demand via `fetchMatchByIdFromSupabase(id)`.
+const MATCH_LIST_SELECT_COLUMNS =
+  'id,league,league_slug,home_team,away_team,home_logo,away_logo,home_score,away_score,status,minute,is_half_time,half_time_score,match_time,stadium,match_url,events,manual_override,updated_at';
+const MATCH_LIST_SELECT_COLUMNS_LEGACY =
+  'id,league,league_slug,home_team,away_team,home_logo,away_logo,home_score,away_score,status,minute,is_half_time,half_time_score,match_time,stadium,match_url,events,updated_at';
+
+function isUnknownColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toUpperCase();
+  const msg = (error.message || '').toLowerCase();
+  return code === '42703' || code === 'PGRST204' || msg.includes('column') || msg.includes('schema cache');
+}
+
 export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
+  if (isSupabaseQuotaCoolingDown()) {
+    throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+  }
+
   const PAGE_SIZE = 1000;
   const allRows: RawRow[] = [];
+  let selectCols = MATCH_LIST_SELECT_COLUMNS;
 
   for (let from = 0; from < 10000; from += PAGE_SIZE) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('matches')
-      .select('*')
+      .select(selectCols)
       .order('id', { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
 
+    if (error && selectCols !== '*' && isUnknownColumnError(error)) {
+      selectCols =
+        selectCols === MATCH_LIST_SELECT_COLUMNS && /manual_override/i.test(error.message || '')
+          ? MATCH_LIST_SELECT_COLUMNS_LEGACY
+          : '*';
+      const retry = await supabase
+        .from('matches')
+        .select(selectCols)
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('matches');
+        throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+      }
       console.warn('[Supabase matches] Okuma hatası:', error);
       if (error.code === '42501') {
         throw new Error(
@@ -2013,6 +2058,7 @@ export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
     if (data.length < PAGE_SIZE) break;
   }
 
+  resetSupabaseQuotaCooldown();
   const mapped: KtffMatchItem[] = [];
   for (const row of allRows) {
     const item = mapSupabaseRowToMatch(row);
@@ -2022,7 +2068,94 @@ export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
   return mapped;
 }
 
+/**
+ * Lightweight active-window poll: downloads only matches updated recently, currently live,
+ * or within a +/- 18-hour kickoff window (~10-40 slim rows instead of ~2,000 full-season rows).
+ */
+export async function fetchActiveWindowMatchesFromSupabase(): Promise<KtffMatchItem[]> {
+  if (isSupabaseQuotaCoolingDown()) {
+    throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+  }
+
+  const now = Date.now();
+  const updatedSinceIso = new Date(now - 6 * 60 * 60 * 1000).toISOString();
+  const windowStartIso = new Date(now - 18 * 60 * 60 * 1000).toISOString();
+  const windowEndIso = new Date(now + 18 * 60 * 60 * 1000).toISOString();
+  const filterExpr = `updated_at.gte.${updatedSinceIso},and(match_time.gte.${windowStartIso},match_time.lte.${windowEndIso}),status.eq.Canlı,status.eq.Devre Arası`;
+
+  let selectCols = MATCH_LIST_SELECT_COLUMNS;
+  let { data, error } = await supabase
+    .from('matches')
+    .select(selectCols)
+    .or(filterExpr)
+    .order('id', { ascending: true })
+    .limit(400);
+
+  if (error && selectCols !== '*' && isUnknownColumnError(error)) {
+    selectCols =
+      selectCols === MATCH_LIST_SELECT_COLUMNS && /manual_override/i.test(error.message || '')
+        ? MATCH_LIST_SELECT_COLUMNS_LEGACY
+        : '*';
+    const retry = await supabase
+      .from('matches')
+      .select(selectCols)
+      .or(filterExpr)
+      .order('id', { ascending: true })
+      .limit(400);
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('matches');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    throw new Error(error.message || 'Aktif maç verisi okunamadı.');
+  }
+
+  resetSupabaseQuotaCooldown();
+  const mapped: KtffMatchItem[] = [];
+  for (const row of data || []) {
+    if (row && typeof row === 'object') {
+      const item = mapSupabaseRowToMatch(row as RawRow);
+      if (item) mapped.push(item);
+    }
+  }
+  return mapped;
+}
+
+export function mergeMatchesById(
+  current: KtffMatchItem[],
+  updates: KtffMatchItem[]
+): KtffMatchItem[] {
+  if (updates.length === 0) return current;
+  const next = [...current];
+  const indexById = new Map<string, number>();
+  for (let i = 0; i < next.length; i += 1) {
+    indexById.set(next[i].id, i);
+  }
+  for (const item of updates) {
+    const idx = indexById.get(item.id);
+    if (idx !== undefined) {
+      const prev = next[idx];
+      next[idx] = {
+        ...item,
+        // Preserve already-fetched detail blobs in memory if present
+        lineups: item.lineups ?? prev.lineups,
+        referees: item.referees ?? prev.referees,
+        officials: item.officials ?? prev.officials,
+      };
+    } else {
+      indexById.set(item.id, next.length);
+      next.push(item);
+    }
+  }
+  return next;
+}
+
 export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffMatchItem | null> {
+  if (isSupabaseQuotaCoolingDown()) return null;
   try {
     const { data, error } = await supabase
       .from('matches')
@@ -2031,14 +2164,23 @@ export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffM
       .maybeSingle();
 
     if (error) {
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('matches');
+        return null;
+      }
       console.warn(`[Supabase matches] Maç #${matchId} okuma hatası:`, error);
       return null;
     }
     if (!data || typeof data !== 'object') {
       return null;
     }
+    resetSupabaseQuotaCooldown();
     return mapSupabaseRowToMatch(data as RawRow);
   } catch (err) {
+    if (isSupabaseQuotaError(err)) {
+      reportSupabaseQuotaExceeded('matches');
+      return null;
+    }
     console.warn(`[Supabase matches] Maç #${matchId} beklenmeyen hata:`, err);
     return null;
   }
@@ -2166,6 +2308,7 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
 }
 
 export async function fetchLeaguesFromSupabase(): Promise<KtffLeagueOption[]> {
+  if (isSupabaseQuotaCoolingDown()) return [];
   try {
     const { data, error } = await supabase
       .from('leagues')
@@ -2173,12 +2316,17 @@ export async function fetchLeaguesFromSupabase(): Promise<KtffLeagueOption[]> {
       .order('display_order', { ascending: true });
 
     if (error) {
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('leagues');
+        return [];
+      }
       if (!isMissingTableError(error)) {
         console.warn('[Supabase leagues] Okuma hatası:', error);
       }
       return [];
     }
     if (!Array.isArray(data)) return [];
+    resetSupabaseQuotaCooldown();
 
     const result: KtffLeagueOption[] = [];
     for (const raw of data) {
@@ -2195,12 +2343,17 @@ export async function fetchLeaguesFromSupabase(): Promise<KtffLeagueOption[]> {
     }
     return result;
   } catch (err) {
+    if (isSupabaseQuotaError(err)) {
+      reportSupabaseQuotaExceeded('leagues');
+      return [];
+    }
     console.warn('[Supabase leagues] Beklenmeyen hata:', err);
     return [];
   }
 }
 
 export async function fetchStandingsFromSupabase(): Promise<Record<string, KtffStandingRow[]>> {
+  if (isSupabaseQuotaCoolingDown()) return {};
   try {
     const { data, error } = await supabase
       .from('standings')
@@ -2208,12 +2361,17 @@ export async function fetchStandingsFromSupabase(): Promise<Record<string, KtffS
       .order('rank', { ascending: true });
 
     if (error) {
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('standings');
+        return {};
+      }
       if (!isMissingTableError(error)) {
         console.warn('[Supabase standings] Okuma hatası:', error);
       }
       return {};
     }
     if (!Array.isArray(data)) return {};
+    resetSupabaseQuotaCooldown();
 
     const grouped: Record<string, KtffStandingRow[]> = {};
     for (const raw of data) {
@@ -2267,12 +2425,17 @@ export async function fetchStandingsFromSupabase(): Promise<Record<string, KtffS
 
     return grouped;
   } catch (err) {
+    if (isSupabaseQuotaError(err)) {
+      reportSupabaseQuotaExceeded('standings');
+      return {};
+    }
     console.warn('[Supabase standings] Beklenmeyen hata:', err);
     return {};
   }
 }
 
 export async function fetchTopScorersFromSupabase(): Promise<Record<string, KtffTopScorerRow[]>> {
+  if (isSupabaseQuotaCoolingDown()) return {};
   try {
     const { data, error } = await supabase
       .from('top_scorers')
@@ -2281,12 +2444,17 @@ export async function fetchTopScorersFromSupabase(): Promise<Record<string, Ktff
       .order('rank', { ascending: true });
 
     if (error) {
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('top_scorers');
+        return {};
+      }
       if (!isMissingTableError(error)) {
         console.warn('[Supabase top_scorers] Okuma hatası:', error);
       }
       return {};
     }
     if (!Array.isArray(data)) return {};
+    resetSupabaseQuotaCooldown();
 
     const grouped: Record<string, KtffTopScorerRow[]> = {};
     for (const raw of data) {
@@ -2336,6 +2504,10 @@ export async function fetchTopScorersFromSupabase(): Promise<Record<string, Ktff
 
     return grouped;
   } catch (err) {
+    if (isSupabaseQuotaError(err)) {
+      reportSupabaseQuotaExceeded('top_scorers');
+      return {};
+    }
     console.warn('[Supabase top_scorers] Beklenmeyen hata:', err);
     return {};
   }
@@ -2393,6 +2565,7 @@ export function getSupabaseConnectionConfig(): { url: string; anonKey: string } 
 export async function fetchRecentNotificationLogsFromSupabase(
   matchIds?: string[]
 ): Promise<ServerMatchNotificationLog[]> {
+  if (isSupabaseQuotaCoolingDown()) return [];
   try {
     const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const cleanIds = Array.from(new Set((matchIds || []).filter(Boolean)));
@@ -2523,6 +2696,10 @@ export async function saveManualMatchOverrideInSupabase(params: {
   }
 
   if (error) {
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('matches');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
     const msg = error.message || '';
     if (/permission|policy|rls|denied|42501/i.test(msg)) {
       throw new Error(
@@ -2545,6 +2722,10 @@ export async function clearManualMatchOverrideInSupabase(matchId: string): Promi
     .eq('id', matchId);
 
   if (error && !/manual_override/i.test(error.message || '')) {
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('matches');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
     const msg = error.message || '';
     if (/permission|policy|rls|denied|42501/i.test(msg)) {
       throw new Error(

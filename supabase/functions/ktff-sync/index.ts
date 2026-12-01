@@ -173,6 +173,39 @@ function normalizeTr(raw: string): string {
     .trim();
 }
 
+/**
+ * Canlı skor (20 saniyelik döngü) yalnızca şu 3 organizasyon için aktiftir:
+ * 1) AKSA Süper Lig
+ * 2) AKSA 1. Lig
+ * 3) Kıbrıs Kupası
+ * Diğer ligler (A2, BTM, U17 vb.) canlı skor olarak takip edilmez; 15-30 dakikalık tam senkronla 48 saat güncellenir.
+ */
+function isLiveTrackedLeague(slug?: string | null, name?: string | null): boolean {
+  const s = normalizeTr(slug || '');
+  const n = normalizeTr(name || '');
+  const combined = `${s} ${n}`.trim();
+  if (!combined) return false;
+  if (
+    combined.includes('a2') ||
+    combined.includes('btm') ||
+    combined.includes('u17') ||
+    combined.includes('u15') ||
+    combined.includes('kadin') ||
+    combined.includes('super kupa')
+  ) {
+    return false;
+  }
+  const isSuperLig = combined.includes('super lig') || combined.includes('super-lig');
+  const isBirinciLig =
+    combined.includes('1. lig') ||
+    combined.includes('1 lig') ||
+    combined.includes('1lig') ||
+    combined.includes('1-lig');
+  const isKibrisKupasi =
+    combined.includes('kibris kupasi') || combined.includes('kibris-kupasi');
+  return isSuperLig || isBirinciLig || isKibrisKupasi;
+}
+
 function slugifyTr(raw: string): string {
   return normalizeTr(raw)
     .replace(/[^a-z0-9]+/g, '-')
@@ -638,18 +671,21 @@ function parseFixturesFromHtml(
       const awayScore = scoreParts ? Number.parseInt(scoreParts[2], 10) : 0;
 
       const combinedStatusHint = `${timeText} ${scoreText}`;
-      const isHalfTime = /devre\s*arası|\biy\b|\bht\b/i.test(combinedStatusHint);
+      const liveAllowed = isLiveTrackedLeague(league.slug, league.name);
+      const rawHalfTime = /devre\s*arası|\biy\b|\bht\b/i.test(combinedStatusHint);
       const minuteMatch = combinedStatusHint.match(/\b(\d{1,3}(?:\+\d{1,2})?)\s*['’]/);
-      const isMarkedLive =
+      const rawMarkedLive =
         (matchId !== null && liveMatchIds.has(matchId)) ||
-        isHalfTime ||
+        rawHalfTime ||
         Boolean(minuteMatch) ||
         /canlı|oynanıyor|live/i.test(combinedStatusHint) ||
         /league-fixture-result__score--live|is-live/i.test(card);
 
       const isPostponed = /ertelendi|iptal/i.test(combinedStatusHint);
-      const isLive = isMarkedLive;
-      const isPlayed = !isLive && !isPostponed && hasScore;
+      const isHalfTime = liveAllowed && rawHalfTime;
+      const isLive = liveAllowed && rawMarkedLive;
+      // Non-live leagues must never mark an in-progress match as final while KTFF still shows live hints
+      const isPlayed = !rawMarkedLive && !isPostponed && hasScore;
 
       const status = isHalfTime
         ? 'Devre Arası'
@@ -1930,24 +1966,40 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 1. Load existing matches (paginated beyond 1000 rows) for transition detection, cached details & synced weeks
+    // 1. Load existing matches for transition detection, cached details & synced weeks
+    //    In ?mode=live (every 20s), fetch ONLY active-window / recent rows instead of all ~2,000 season rows
+    //    to avoid unnecessary Supabase DB egress.
     const prevRows: Record<string, unknown>[] = [];
     let selectCols =
       'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, manual_override, updated_at';
+    const nowCheckMs = Date.now();
+    const livePrevWindowStartIso = new Date(nowCheckMs - 36 * 60 * 60 * 1000).toISOString();
+    const livePrevWindowEndIso = new Date(nowCheckMs + 24 * 60 * 60 * 1000).toISOString();
+    const livePrevUpdatedSinceIso = new Date(nowCheckMs - 12 * 60 * 60 * 1000).toISOString();
+    const livePrevFilter = `updated_at.gte.${livePrevUpdatedSinceIso},and(match_time.gte.${livePrevWindowStartIso},match_time.lte.${livePrevWindowEndIso}),status.eq.Canlı,status.eq.Devre Arası`;
+
     for (let from = 0; from < 10000; from += 1000) {
-      let { data: chunk, error: prevErr } = await supabase
+      let query = supabase
         .from('matches')
         .select(selectCols)
         .order('id', { ascending: true })
         .range(from, from + 999);
+      if (liveOnlyMode) {
+        query = query.or(livePrevFilter);
+      }
+      let { data: chunk, error: prevErr } = await query;
       if (prevErr && /manual_override/i.test(prevErr.message || '')) {
         selectCols =
           'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, updated_at';
-        const retry = await supabase
+        let retryQuery = supabase
           .from('matches')
           .select(selectCols)
           .order('id', { ascending: true })
           .range(from, from + 999);
+        if (liveOnlyMode) {
+          retryQuery = retryQuery.or(livePrevFilter);
+        }
+        const retry = await retryQuery;
         chunk = retry.data;
         prevErr = retry.error;
       }
@@ -1966,7 +2018,6 @@ Deno.serve(async (req) => {
     const storedWeeksByLeague = new Map<string, Set<number>>();
     const incompleteLeagueWeeks = new Set<string>();
     const activeWindowLeagueSlugs = new Set<string>();
-    const nowCheckMs = Date.now();
     let latestUpdatedAtMs = 0;
 
     for (const row of prevRows) {
@@ -1989,7 +2040,7 @@ Deno.serve(async (req) => {
         latestUpdatedAtMs = updMs;
       }
 
-      if (liveOnlyMode && slug) {
+      if (liveOnlyMode && slug && isLiveTrackedLeague(slug)) {
         const prevPhase = derivePrevPhase(row);
         if (prevPhase.wasLive || prevPhase.wasHT) {
           activeWindowLeagueSlugs.add(slug);
@@ -2038,22 +2089,14 @@ Deno.serve(async (req) => {
 
       for (const liveId of liveMatchIds) {
         const existing = prevById.get(liveId);
-        if (existing && typeof existing.league_slug === 'string' && existing.league_slug) {
+        if (
+          existing &&
+          typeof existing.league_slug === 'string' &&
+          existing.league_slug &&
+          isLiveTrackedLeague(existing.league_slug)
+        ) {
           activeWindowLeagueSlugs.add(existing.league_slug);
         }
-      }
-
-      if (activeWindowLeagueSlugs.size === 0 && liveMatchIds.size === 0) {
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            mode: 'live-idle-checked',
-            skipped: true,
-            liveNowCount: 0,
-            elapsedMs: Date.now() - startedAt,
-          }),
-          { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
-        );
       }
 
       const { data: cachedLeagues } = await supabase
@@ -2078,10 +2121,27 @@ Deno.serve(async (req) => {
             }))
           : FALLBACK_LEAGUES;
 
-      const hasUnmappedLiveId = Array.from(liveMatchIds).some((id) => !prevById.has(id));
+      // Strictly filter live polling to the 3 live competitions: AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası
+      const liveEligiblePool = leaguePool.filter((lg) => isLiveTrackedLeague(lg.slug, lg.name));
+      const hasUnmappedLiveId =
+        liveMatchIds.size > 0 && Array.from(liveMatchIds).some((id) => !prevById.has(id));
+
       discoveredLeagues = hasUnmappedLiveId
-        ? leaguePool
-        : leaguePool.filter((lg) => activeWindowLeagueSlugs.has(lg.slug));
+        ? liveEligiblePool
+        : liveEligiblePool.filter((lg) => activeWindowLeagueSlugs.has(lg.slug));
+
+      if (discoveredLeagues.length === 0) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            mode: 'live-idle-checked',
+            skipped: true,
+            liveNowCount: 0,
+            elapsedMs: Date.now() - startedAt,
+          }),
+          { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
     } else {
       // 2. Full sync: Fetch /sezon-ligleri, /kupalar, and /canli-maclar in parallel
       const [sezonRes, kupalarRes, liveRes] = await Promise.all([
@@ -2117,19 +2177,9 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Sync Standings & Top Scorers every 30 min (minute 0 or 30 for 1-min cron) OR when force=true OR if tables are empty
+    // Full sync runs every 15-30 min (ktff-full-sync-20m): always refresh Standings & Top Scorers on full runs
     const minuteNow = new Date().getUTCMinutes();
-    let shouldSyncTables = false;
-    if (!liveOnlyMode) {
-      const { count: standingsCount } = await supabase
-        .from('standings')
-        .select('id', { count: 'exact', head: true });
-      shouldSyncTables =
-        forceFull ||
-        (standingsCount ?? 0) === 0 ||
-        minuteNow === 0 ||
-        minuteNow === 30;
-    }
+    const shouldSyncTables = !liveOnlyMode;
 
     const matchesById = new Map<string, ScrapedMatch>();
     const standingsById = new Map<string, ScrapedStanding>();
@@ -2173,7 +2223,7 @@ Deno.serve(async (req) => {
               const isImmediatePrev = idx === effActiveIdx - 1;
               const isMissingInDb = !storedWeeks || !storedWeeks.has(r.weekNumber);
               const isIncomplete = incompleteLeagueWeeks.has(`${league.slug}:${r.weekNumber}`);
-              const isHourlySweep = minuteNow === 5;
+              const isHourlySweep = minuteNow < 20;
               if (forceFull || isImmediatePrev || isMissingInDb || isIncomplete || isHourlySweep) {
                 extraRoundTasks.push({ league, round: r });
               }
@@ -2371,7 +2421,7 @@ Deno.serve(async (req) => {
         const updB = typeof prevB?.updated_at === 'string' ? Date.parse(prevB.updated_at) || 0 : 0;
         return updA - updB;
       })
-      .slice(0, 10);
+      .slice(0, 15);
 
     const detailTargetsMap = new Map<string, ScrapedMatch>();
     const recentAuditIds = new Set(recentPlayedAuditTargets.map((m) => m.id));
@@ -2463,22 +2513,40 @@ Deno.serve(async (req) => {
           hsNorm.includes('2. devre') ||
           hsNorm.includes('uzatma');
 
+        const liveAllowed = isLiveTrackedLeague(match.league_slug, match.league);
         if (isHeroHalfTime) {
-          match.status = 'Devre Arası';
-          match.minute = 'İY';
-          match.is_half_time = true;
-          match.half_time_score = `${match.home_score} - ${match.away_score}`;
-          match._isLive = true;
-          match._isPlayed = false;
+          if (liveAllowed) {
+            match.status = 'Devre Arası';
+            match.minute = 'İY';
+            match.is_half_time = true;
+            match.half_time_score = `${match.home_score} - ${match.away_score}`;
+            match._isLive = true;
+            match._isPlayed = false;
+          } else {
+            match.status = 'Programda';
+            match.minute = '';
+            match.is_half_time = false;
+            match._isLive = false;
+            match._isPlayed = false;
+          }
         } else if (isHeroLiveText) {
-          match.status = 'Canlı';
-          match.minute = minM ? `${minM[1]}'` : match.minute || 'CANLI';
-          match.is_half_time = false;
-          match._isLive = true;
-          match._isPlayed = false;
+          if (liveAllowed) {
+            match.status = 'Canlı';
+            match.minute = minM ? `${minM[1]}'` : match.minute || 'CANLI';
+            match.is_half_time = false;
+            match._isLive = true;
+            match._isPlayed = false;
+          } else {
+            match.status = 'Programda';
+            match.minute = '';
+            match.is_half_time = false;
+            match._isLive = false;
+            match._isPlayed = false;
+          }
         } else if (isHeroFullTime || parsed.hasTimelineFullTime) {
           // Guard against premature Full Time during Half Time or 2nd half (< 100 min elapsed without explicit timeline MS banner)
           const isTooEarlyForFullTime =
+            liveAllowed &&
             !prevPhase?.wasPlayed &&
             !parsed.hasTimelineFullTime &&
             Number.isFinite(elapsedMin) &&
@@ -2502,6 +2570,7 @@ Deno.serve(async (req) => {
             match._isPlayed = true;
           }
         } else if (
+          liveAllowed &&
           (prevPhase?.wasLive || prevPhase?.wasHT || parsed.hasTimelineHalfTime) &&
           Number.isFinite(elapsedMin) &&
           elapsedMin >= 0 &&

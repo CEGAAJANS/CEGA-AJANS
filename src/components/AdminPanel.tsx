@@ -13,6 +13,7 @@ import {
   FileText,
   FolderOpen,
   Globe,
+  ImageDown,
   ImagePlus,
   KeyRound,
   Layers,
@@ -36,7 +37,14 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { Album, ContentStatus, KtffMatchItem, NewsArticle } from '../types';
+import type {
+  Album,
+  ContentStatus,
+  KtffLeagueOption,
+  KtffMatchItem,
+  KtffStandingRow,
+  NewsArticle,
+} from '../types';
 import {
   changeAdminPassword,
   clearAdminSession,
@@ -87,11 +95,14 @@ import {
   supportsWebpEncoding,
 } from '../utils/watermark';
 import { TeamLogo } from './TeamLogo';
+import { AdminExportPosterTab } from './AdminExportPosterTab';
 
 interface AdminPanelProps {
   albums: Album[];
   news: NewsArticle[];
   supabaseMatches: KtffMatchItem[];
+  supabaseLeagues?: KtffLeagueOption[];
+  supabaseStandings?: Record<string, KtffStandingRow[]>;
   onRefreshCms: (showSpinner?: boolean, includeDrafts?: boolean) => Promise<void>;
   onOpenAlbum: (album: Album) => void;
   onOpenNews: (article: NewsArticle) => void;
@@ -99,7 +110,7 @@ interface AdminPanelProps {
   onNotify: (msg: string) => void;
 }
 
-type AdminTab = 'albums' | 'news' | 'matches';
+type AdminTab = 'albums' | 'news' | 'matches' | 'exports';
 type StatusFilter = 'all' | 'published' | 'draft';
 
 const DRAFT_STATUS_MIGRATION_SQL = `ALTER TABLE public.albums ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';
@@ -167,6 +178,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   albums,
   news,
   supabaseMatches,
+  supabaseLeagues = [],
+  supabaseStandings = {},
   onRefreshCms,
   onOpenAlbum,
   onOpenNews,
@@ -1364,9 +1377,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       )}
 
-      {/* 2 Primary Tabs */}
+      {/* Primary Admin Tabs */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
+        <div className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <button
             type="button"
             onClick={() => setActiveTab('albums')}
@@ -1426,6 +1439,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           >
             <Trophy className="w-4 h-4" />
             <span>Canlı Maçlar (İY / MS)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('exports')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'exports'
+                ? 'bg-accent text-accent-fg'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+            }`}
+          >
+            <ImageDown className="w-4 h-4" />
+            <span>Puan &amp; Sonuç JPG</span>
           </button>
         </div>
 
@@ -2929,6 +2955,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 4: PUAN DURUMU & SONUÇLAR JPG İNDİR (YÖNETİCİ ÖZEL)               */}
+      {/* ===================================================================== */}
+      {activeTab === 'exports' && (
+        <AdminExportPosterTab
+          supabaseMatches={supabaseMatches}
+          supabaseLeagues={supabaseLeagues}
+          supabaseStandings={supabaseStandings}
+          onNotify={onNotify}
+        />
       )}
 
       {/* ===================================================================== */}
