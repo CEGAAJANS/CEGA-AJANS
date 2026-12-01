@@ -19,6 +19,10 @@ const HERO_BOTTOM_AD_SLIM_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_slim_
 const HERO_BOTTOM_AD_LINK_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_link_v4';
 const HERO_BOTTOM_AD_OPT_MIGRATION_KEY = 'cegaajans_seed_ad_emel_shipping_opt_v5';
 const AD_RESTORE_ORIGINAL_ORDER_MIGRATION_KEY = 'cegaajans_seed_ad_restore_original_v7';
+const RADYO_FUTBOL_AD_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_futbol_v1';
+const RADYO_FUTBOL_HD_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_futbol_hd_v2';
+const TOP_LEADERBOARD_ADA_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v1';
+const NEW_ADS_LINKS_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_ada_links_v1';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
@@ -64,11 +68,28 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     objectFit: 'contain',
   },
   {
+    id: 'ad-radyo-futbol',
+    name: 'EMEL Altı Banner (Radyo Futbol)',
+    sizeLabel: '728 × 90',
+    width: 728,
+    height: 90,
+    imageUrl: '/assets/aistudio/ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0.png',
+    sponsorTitle: 'Radyo Futbol',
+    linkUrl: 'https://radyofutbol.net/',
+    backgroundColor: '#12080A',
+    objectFit: 'contain',
+  },
+  {
     id: 'ad-top-leaderboard',
     name: 'Üst Leaderboard Banner',
     sizeLabel: '728 × 90',
     width: 728,
     height: 90,
+    imageUrl: '/assets/aistudio/ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER___1__4bcf7bce.png',
+    sponsorTitle: 'ADA North Cyprus — Kuzey Kıbrıs Rehberi',
+    linkUrl: 'https://www.instagram.com/adanorthcyprus/',
+    backgroundColor: '#E8F4F2',
+    objectFit: 'contain',
   },
   {
     id: 'ad-mid-rect-1',
@@ -520,6 +541,83 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
         });
 
         localStorage.setItem(AD_RESTORE_ORIGINAL_ORDER_MIGRATION_KEY, '1');
+      }
+
+      const alreadySeededRadyoFutbol =
+        localStorage.getItem(RADYO_FUTBOL_AD_MIGRATION_KEY) === '1';
+      const defaultRadyoFutbolAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-radyo-futbol');
+      if (defaultRadyoFutbolAd && !alreadySeededRadyoFutbol) {
+        const hasRadyoSlot = adSlots.some((slot) => slot.id === 'ad-radyo-futbol');
+        if (!hasRadyoSlot) {
+          const heroBottomIdx = adSlots.findIndex((slot) => slot.id === 'ad-hero-bottom');
+          const nextSlots = [...adSlots];
+          nextSlots.splice(heroBottomIdx >= 0 ? heroBottomIdx + 1 : 2, 0, { ...defaultRadyoFutbolAd });
+          adSlots = nextSlots;
+          migratedHeroAd = true;
+        }
+        localStorage.setItem(RADYO_FUTBOL_AD_MIGRATION_KEY, '1');
+      }
+
+      const alreadyUpgradedRadyoHd =
+        localStorage.getItem(RADYO_FUTBOL_HD_MIGRATION_KEY) === '1';
+      if (defaultRadyoFutbolAd && !alreadyUpgradedRadyoHd) {
+        adSlots = adSlots.map((slot) => {
+          if (
+            slot.id === 'ad-radyo-futbol' &&
+            (!slot.imageUrl || slot.imageUrl.includes('Ads_z_Tasar_m__17__f9d25260'))
+          ) {
+            migratedHeroAd = true;
+            return {
+              ...slot,
+              imageUrl: defaultRadyoFutbolAd.imageUrl,
+            };
+          }
+          return slot;
+        });
+        localStorage.setItem(RADYO_FUTBOL_HD_MIGRATION_KEY, '1');
+      }
+
+      const alreadySeededTopLeaderboardAda =
+        localStorage.getItem(TOP_LEADERBOARD_ADA_MIGRATION_KEY) === '1';
+      const defaultTopLeaderboardAd = INITIAL_AD_SLOTS.find((s) => s.id === 'ad-top-leaderboard');
+      if (defaultTopLeaderboardAd && !alreadySeededTopLeaderboardAda) {
+        adSlots = adSlots.map((slot) => {
+          if (slot.id === 'ad-top-leaderboard' && !slot.imageUrl) {
+            migratedHeroAd = true;
+            return {
+              ...slot,
+              imageUrl: defaultTopLeaderboardAd.imageUrl,
+              sponsorTitle: defaultTopLeaderboardAd.sponsorTitle,
+              backgroundColor: defaultTopLeaderboardAd.backgroundColor,
+              objectFit: defaultTopLeaderboardAd.objectFit,
+            };
+          }
+          return slot;
+        });
+        localStorage.setItem(TOP_LEADERBOARD_ADA_MIGRATION_KEY, '1');
+      }
+
+      const alreadySeededNewAdLinks =
+        localStorage.getItem(NEW_ADS_LINKS_MIGRATION_KEY) === '1';
+      if (!alreadySeededNewAdLinks) {
+        adSlots = adSlots.map((slot) => {
+          if (slot.id === 'ad-radyo-futbol' && !slot.linkUrl?.trim()) {
+            migratedHeroAd = true;
+            return {
+              ...slot,
+              linkUrl: 'https://radyofutbol.net/',
+            };
+          }
+          if (slot.id === 'ad-top-leaderboard' && !slot.linkUrl?.trim()) {
+            migratedHeroAd = true;
+            return {
+              ...slot,
+              linkUrl: 'https://www.instagram.com/adanorthcyprus/',
+            };
+          }
+          return slot;
+        });
+        localStorage.setItem(NEW_ADS_LINKS_MIGRATION_KEY, '1');
       }
     } catch {
       // Ignore storage access errors

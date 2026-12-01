@@ -54,15 +54,27 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
   const displayHost = cleanLinkUrl ? getDisplayHost(cleanLinkUrl) : '';
   const useNaturalFullWidth = naturalFullWidth && hasCreative;
   const useDesktopWide = !useNaturalFullWidth && desktopWide && hasCreative;
+  const isRadyoFutbolMobileFit =
+    useNaturalFullWidth &&
+    (slot.id === 'ad-radyo-futbol' ||
+      Boolean(slot.imageUrl?.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')));
   const defaultNaturalRatio = slot.imageUrl?.includes('EMEL_REKLAM_INCE_OPT')
     ? '1440 / 253'
-    : `${slot.width || 728} / ${slot.height || 90}`;
+    : slot.imageUrl?.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')
+      ? '2273 / 281'
+      : `${slot.width || 728} / ${slot.height || 90}`;
   const reservedNaturalRatio = measuredRatio || defaultNaturalRatio;
 
   const imageClassName = useNaturalFullWidth
-    ? `w-full h-full object-contain block${
-        cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''
-      }`
+    ? isRadyoFutbolMobileFit
+      ? `w-full h-full object-cover md:object-contain object-center block scale-[1.18] md:scale-100${
+          cleanLinkUrl
+            ? ' transition-transform duration-300 group-hover:scale-[1.2] md:group-hover:scale-[1.01]'
+            : ''
+        }`
+      : `w-full h-full object-contain block${
+          cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''
+        }`
     : `w-full h-full ${
         slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
       }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
@@ -107,10 +119,15 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
       <div
         style={
           useNaturalFullWidth
-            ? {
-                aspectRatio: reservedNaturalRatio,
-                backgroundColor: slot.backgroundColor || undefined,
-              }
+            ? isRadyoFutbolMobileFit
+              ? ({
+                  ['--ad-ratio' as string]: reservedNaturalRatio,
+                  backgroundColor: slot.backgroundColor || undefined,
+                } as React.CSSProperties)
+              : {
+                  aspectRatio: reservedNaturalRatio,
+                  backgroundColor: slot.backgroundColor || undefined,
+                }
             : useDesktopWide
               ? {
                   backgroundColor: slot.backgroundColor || undefined,
@@ -125,7 +142,9 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
         }
         className={`relative rounded-xl overflow-hidden transition-colors ${
           useNaturalFullWidth
-            ? 'block w-full'
+            ? isRadyoFutbolMobileFit
+              ? 'block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
+              : 'block w-full'
             : useDesktopWide
               ? `flex items-center justify-center w-full max-w-[728px] h-[78px] sm:h-[90px] md:max-w-none md:h-[156px] lg:h-[190px]${
                   slot.objectFit === 'contain' ? ' py-1 md:py-2' : ''
@@ -146,7 +165,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
                 aria-label={`${slot.sponsorTitle || slot.name} — ${displayHost}`}
                 className={`${
                   useNaturalFullWidth
-                    ? 'block w-full'
+                    ? 'block w-full h-full'
                     : 'flex items-center justify-center w-full h-full'
                 } group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
               >
@@ -160,7 +179,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
                 aria-label={slot.sponsorTitle || slot.name}
                 className={
                   useNaturalFullWidth
-                    ? 'block w-full group'
+                    ? 'block w-full h-full group'
                     : 'flex items-center justify-center w-full h-full group'
                 }
               >
@@ -173,7 +192,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
               aria-label={slot.sponsorTitle || slot.name}
               className={
                 useNaturalFullWidth
-                  ? 'block w-full'
+                  ? 'block w-full h-full'
                   : 'flex items-center justify-center w-full h-full'
               }
             >

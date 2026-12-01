@@ -2488,6 +2488,7 @@ export default function App() {
           (() => {
             const heroTopAd = state.adSlots.find((s) => s.id === 'ad-hero-top');
             const heroBottomAd = state.adSlots.find((s) => s.id === 'ad-hero-bottom');
+            const radyoFutbolAd = state.adSlots.find((s) => s.id === 'ad-radyo-futbol');
             const topLeaderboardAd = state.adSlots.find((s) => s.id === 'ad-top-leaderboard');
             const midRect1Ad = state.adSlots.find((s) => s.id === 'ad-mid-rect-1');
             const midRect2Ad = state.adSlots.find((s) => s.id === 'ad-mid-rect-2');
@@ -2533,17 +2534,28 @@ export default function App() {
                   onSelectAlbum={handleSelectAlbum}
                 />
 
-                {/* Albümler ile Haberler Arası Reklam Alanı (EMEL Shipping) */}
-                {heroBottomAd && (
+                {/* Albümler ile Haberler Arası Reklam Alanı (EMEL Shipping & Radyo Futbol) */}
+                {(heroBottomAd || radyoFutbolAd) && (
                   <div className="l4-surface-primary dark:bg-[#050505]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-                      <AdBanner
-                        slot={heroBottomAd}
-                        contactSettings={state.contactSettings}
-                        naturalFullWidth
-                        confirmBeforeRedirect
-                        priority
-                      />
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-3 sm:space-y-4">
+                      {heroBottomAd && (
+                        <AdBanner
+                          slot={heroBottomAd}
+                          contactSettings={state.contactSettings}
+                          naturalFullWidth
+                          confirmBeforeRedirect
+                          priority
+                        />
+                      )}
+                      {radyoFutbolAd && (
+                        <AdBanner
+                          slot={radyoFutbolAd}
+                          contactSettings={state.contactSettings}
+                          naturalFullWidth
+                          confirmBeforeRedirect
+                          priority
+                        />
+                      )}
                     </div>
                   </div>
                 )}
@@ -2591,7 +2603,11 @@ export default function App() {
                   {/* Reklam Alanı 1: Standart 728 × 90 Üst Leaderboard */}
                   {topLeaderboardAd && (
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
-                      <AdBanner slot={topLeaderboardAd} contactSettings={state.contactSettings} />
+                      <AdBanner
+                        slot={topLeaderboardAd}
+                        contactSettings={state.contactSettings}
+                        confirmBeforeRedirect
+                      />
                     </div>
                   )}
 
