@@ -1,7 +1,7 @@
 import { findKtffTeamLogo } from '../data/ktffStaticData';
 import type { KtffMatchItem, KtffStandingRow } from '../types';
 
-export type PosterTemplateId = 'G1' | 'G2' | 'G3' | 'G4' | 'G5';
+export type PosterTemplateId = 'D1_DARK' | 'D1_LIGHT';
 export type PosterContentMode = 'both_week' | 'both_day' | 'standings' | 'weekly' | 'daily';
 
 export interface PosterTemplateOption {
@@ -13,48 +13,87 @@ export interface PosterTemplateOption {
   height: number;
 }
 
+export interface PosterCanvasSpec {
+  width: number;
+  height: number;
+  aspectLabel: string;
+}
+
 export const POSTER_TEMPLATES: PosterTemplateOption[] = [
   {
-    id: 'G1',
-    name: 'G1 · Siyah-Altın Resmi Yayın',
-    subtitle: 'Sosyal medya ve WhatsApp paylaşımı için yüksek kontrastlı koyu altın pano',
-    aspectLabel: '3:4 Dikey (1080×1440)',
+    id: 'D1_DARK',
+    name: 'D1 · Koyu Tema (Sarı-Siyah Broadcast)',
+    subtitle: 'Siyah zemin üzerinde altın skor kapsülleri ve sarı başlıklı gece yayını',
+    aspectLabel: 'Koyu Mod · Facebook',
     width: 1080,
-    height: 1440,
+    height: 1350,
   },
   {
-    id: 'G2',
-    name: 'G2 · Aydınlık Spor Bülteni',
-    subtitle: 'Temiz kırık beyaz zeminli editoryal spor gazetesi düzeni',
-    aspectLabel: '3:4 Dikey (1080×1440)',
+    id: 'D1_LIGHT',
+    name: 'D1 · Aydınlık Tema (Beyaz-Sarı Broadcast)',
+    subtitle: 'Ferah beyaz zemin üzerinde sarı-siyah vurgulu yüksek okunabilir gündüz yayını',
+    aspectLabel: 'Aydınlık Mod · Facebook',
     width: 1080,
-    height: 1440,
-  },
-  {
-    id: 'G3',
-    name: 'G3 · Gece Stadyumu TV Afişi',
-    subtitle: 'Stadyum atmosferli gece yayını skor kartları ve cam puan tablosu',
-    aspectLabel: '3:4 Dikey (1080×1440)',
-    width: 1080,
-    height: 1440,
-  },
-  {
-    id: 'G4',
-    name: 'G4 · Çift Sütun Geniş Bülten',
-    subtitle: 'Solda sonuçlar sağda puan durumu yan yana yatay pano',
-    aspectLabel: '4:3 Yatay (1440×1080)',
-    width: 1440,
-    height: 1080,
-  },
-  {
-    id: 'G5',
-    name: 'G5 · Hikaye & Durum Posteri',
-    subtitle: 'Instagram Hikaye ve WhatsApp Durum için altın çerçeveli tam ekran format',
-    aspectLabel: '9:16 Story (1080×1920)',
-    width: 1080,
-    height: 1920,
+    height: 1350,
   },
 ];
+
+export function getPosterCanvasSpec(
+  mode: PosterContentMode,
+  matchCount: number,
+  standingsCount: number
+): PosterCanvasSpec {
+  if (mode === 'weekly' || mode === 'daily') {
+    const count = Math.min(12, Math.max(0, matchCount));
+    if (count <= 3) {
+      return {
+        width: 1200,
+        height: 675,
+        aspectLabel: 'Facebook 16:9 Yatay (1200×675)',
+      };
+    }
+    if (count <= 6) {
+      return {
+        width: 1200,
+        height: 900,
+        aspectLabel: 'Facebook 4:3 Yatay (1200×900)',
+      };
+    }
+    return {
+      width: 1080,
+      height: 1080,
+      aspectLabel: 'Facebook 1:1 Kare (1080×1080)',
+    };
+  }
+
+  if (mode === 'standings') {
+    if (standingsCount > 0 && standingsCount <= 6) {
+      return {
+        width: 1200,
+        height: 900,
+        aspectLabel: 'Facebook 4:3 Yatay (1200×900)',
+      };
+    }
+    if (standingsCount >= 7 && standingsCount <= 10) {
+      return {
+        width: 1080,
+        height: 1080,
+        aspectLabel: 'Facebook 1:1 Kare (1080×1080)',
+      };
+    }
+    return {
+      width: 1080,
+      height: 1350,
+      aspectLabel: 'Facebook 4:5 Dikey (1080×1350)',
+    };
+  }
+
+  return {
+    width: 1080,
+    height: 1350,
+    aspectLabel: 'Facebook 4:5 Dikey (1080×1350)',
+  };
+}
 
 export interface RenderPosterParams {
   template: PosterTemplateId;
@@ -103,7 +142,6 @@ function loadSafeImage(url: string, allowCrossOrigin = false): Promise<HTMLImage
 }
 
 async function loadTeamCrestImage(teamName: string, fallbackUrl?: string): Promise<HTMLImageElement | null> {
-  // Prefer local same-origin /assets/teams/*.webp so canvas NEVER gets tainted by third-party CORS
   const localLogo = findKtffTeamLogo(teamName);
   if (localLogo && localLogo.startsWith('/')) {
     const img = await loadSafeImage(localLogo, false);
@@ -113,7 +151,6 @@ async function loadTeamCrestImage(teamName: string, fallbackUrl?: string): Promi
     const img = await loadSafeImage(fallbackUrl, false);
     if (img) return img;
   }
-  // Try CORS load for external URLs if same-origin wasn't available
   const candidate = fallbackUrl || localLogo;
   if (candidate && /^https?:\/\//i.test(candidate)) {
     return loadSafeImage(candidate, true);
@@ -153,6 +190,43 @@ function truncateText(
   return `${cut.trimEnd()}…`;
 }
 
+function wrapTeamLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 2
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let current = '';
+
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) {
+        lines.push(current);
+        current = word;
+      } else {
+        lines.push(truncateText(ctx, word, maxWidth));
+        current = '';
+      }
+      if (lines.length === maxLines - 1 && current) {
+        const rest = words.slice(i).join(' ');
+        lines.push(truncateText(ctx, rest, maxWidth));
+        return lines;
+      }
+    }
+  }
+  if (current) {
+    lines.push(truncateText(ctx, current, maxWidth));
+  }
+  return lines.slice(0, maxLines);
+}
+
 function getTeamMonogramColor(name: string): string {
   const palette = ['#D97706', '#2563EB', '#DC2626', '#059669', '#7C3AED', '#0891B2', '#DB2777'];
   let hash = 0;
@@ -169,7 +243,7 @@ function drawCrest(
   cx: number,
   cy: number,
   size: number,
-  isLightTheme: boolean
+  ringColor: string
 ): void {
   const r = size / 2;
   ctx.save();
@@ -178,8 +252,8 @@ function drawCrest(
   ctx.closePath();
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = isLightTheme ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = size >= 44 ? 2 : 1.5;
+  ctx.strokeStyle = ringColor;
   ctx.stroke();
 
   if (img) {
@@ -218,114 +292,104 @@ interface ThemeTokens {
   isLight: boolean;
   bgTop: string;
   bgBottom: string;
+  headerLeftBg: string;
+  headerRightTop: string;
+  headerRightMid: string;
+  headerRightBot: string;
+  headerTitleColor: string;
+  headerSubtitleColor: string;
   cardBg: string;
   cardBorder: string;
-  tableHeaderBg: string;
+  metaBg: string;
+  metaBorder: string;
   tableStripeBg: string;
+  rowDivider: string;
+  leaderRowBg: string;
+  leaderTextColor: string;
   textPrimary: string;
+  textStat: string;
   textMuted: string;
   accent: string;
+  accentText: string;
   accentFg: string;
-  scoreBg: string;
   scoreFg: string;
+  unplayedBg: string;
   divider: string;
+  crestRing: string;
+  summaryBg: string;
+  summaryBorder: string;
 }
 
-function getThemeTokens(template: PosterTemplateId): ThemeTokens {
-  if (template === 'G2') {
+function getD1ThemeTokens(template: PosterTemplateId): ThemeTokens {
+  if (template === 'D1_LIGHT') {
     return {
       isLight: true,
       bgTop: '#F8FAFC',
-      bgBottom: '#EEF2F6',
+      bgBottom: '#EAEFF6',
+      headerLeftBg: '#FFFFFF',
+      headerRightTop: '#F1F5F9',
+      headerRightMid: '#E9EEF5',
+      headerRightBot: '#E2E8F0',
+      headerTitleColor: '#0F172A',
+      headerSubtitleColor: '#B45309',
       cardBg: '#FFFFFF',
-      cardBorder: 'rgba(15, 23, 42, 0.12)',
-      tableHeaderBg: '#E2E8F0',
-      tableStripeBg: 'rgba(15, 23, 42, 0.03)',
+      cardBorder: 'rgba(202, 138, 4, 0.44)',
+      metaBg: '#F1F5F9',
+      metaBorder: 'rgba(15, 23, 42, 0.08)',
+      tableStripeBg: '#F8FAFC',
+      rowDivider: 'rgba(15, 23, 42, 0.06)',
+      leaderRowBg: 'rgba(242, 183, 5, 0.16)',
+      leaderTextColor: '#92400E',
       textPrimary: '#0F172A',
+      textStat: '#334155',
       textMuted: '#475569',
-      accent: '#D99B00',
-      accentFg: '#0F172A',
-      scoreBg: '#0F172A',
-      scoreFg: '#F8FAFC',
-      divider: 'rgba(15, 23, 42, 0.1)',
+      accent: '#EAB308',
+      accentText: '#B45309',
+      accentFg: '#08090C',
+      scoreFg: '#08090C',
+      unplayedBg: '#E2E8F0',
+      divider: 'rgba(15, 23, 42, 0.14)',
+      crestRing: 'rgba(15, 23, 42, 0.16)',
+      summaryBg: 'rgba(242, 183, 5, 0.16)',
+      summaryBorder: 'rgba(202, 138, 4, 0.45)',
     };
   }
-  if (template === 'G3') {
-    return {
-      isLight: false,
-      bgTop: '#081022',
-      bgBottom: '#050811',
-      cardBg: 'rgba(14, 22, 42, 0.84)',
-      cardBorder: 'rgba(242, 183, 5, 0.32)',
-      tableHeaderBg: 'rgba(22, 34, 62, 0.92)',
-      tableStripeBg: 'rgba(255, 255, 255, 0.04)',
-      textPrimary: '#F8FAFC',
-      textMuted: '#94A3B8',
-      accent: '#F2B705',
-      accentFg: '#090D18',
-      scoreBg: '#FFFFFF',
-      scoreFg: '#090D18',
-      divider: 'rgba(255, 255, 255, 0.1)',
-    };
-  }
-  if (template === 'G4') {
-    return {
-      isLight: false,
-      bgTop: '#0D111C',
-      bgBottom: '#070A12',
-      cardBg: '#131826',
-      cardBorder: 'rgba(255, 255, 255, 0.1)',
-      tableHeaderBg: '#1B2235',
-      tableStripeBg: 'rgba(255, 255, 255, 0.03)',
-      textPrimary: '#F8FAFC',
-      textMuted: '#94A3B8',
-      accent: '#F2B705',
-      accentFg: '#0B0E16',
-      scoreBg: '#F2B705',
-      scoreFg: '#0B0E16',
-      divider: 'rgba(255, 255, 255, 0.1)',
-    };
-  }
-  if (template === 'G5') {
-    return {
-      isLight: false,
-      bgTop: '#101420',
-      bgBottom: '#06080E',
-      cardBg: '#151A28',
-      cardBorder: 'rgba(242, 183, 5, 0.25)',
-      tableHeaderBg: '#1C2338',
-      tableStripeBg: 'rgba(255, 255, 255, 0.03)',
-      textPrimary: '#F8FAFC',
-      textMuted: '#94A3B8',
-      accent: '#F2B705',
-      accentFg: '#0B0E16',
-      scoreBg: '#F2B705',
-      scoreFg: '#0B0E16',
-      divider: 'rgba(255, 255, 255, 0.1)',
-    };
-  }
-  // G1 Default: Obsidian Broadcast Gold
+
   return {
     isLight: false,
-    bgTop: '#0B0E16',
-    bgBottom: '#06080E',
-    cardBg: '#131824',
-    cardBorder: 'rgba(255, 255, 255, 0.1)',
-    tableHeaderBg: '#1A2030',
-    tableStripeBg: 'rgba(255, 255, 255, 0.03)',
+    bgTop: '#0A0C10',
+    bgBottom: '#040507',
+    headerLeftBg: '#07080B',
+    headerRightTop: '#161A23',
+    headerRightMid: '#10131B',
+    headerRightBot: '#090B10',
+    headerTitleColor: '#FFFFFF',
+    headerSubtitleColor: '#FACC15',
+    cardBg: 'rgba(16, 19, 27, 0.94)',
+    cardBorder: 'rgba(242, 183, 5, 0.42)',
+    metaBg: 'rgba(255, 255, 255, 0.035)',
+    metaBorder: 'rgba(242, 183, 5, 0.16)',
+    tableStripeBg: 'rgba(255, 255, 255, 0.032)',
+    rowDivider: 'rgba(255, 255, 255, 0.05)',
+    leaderRowBg: 'rgba(242, 183, 5, 0.14)',
+    leaderTextColor: '#FACC15',
     textPrimary: '#F8FAFC',
+    textStat: '#CBD5E1',
     textMuted: '#94A3B8',
     accent: '#F2B705',
-    accentFg: '#0B0E16',
-    scoreBg: '#F2B705',
-    scoreFg: '#0B0E16',
-    divider: 'rgba(255, 255, 255, 0.1)',
+    accentText: '#FACC15',
+    accentFg: '#08090C',
+    scoreFg: '#08090C',
+    unplayedBg: 'rgba(255, 255, 255, 0.1)',
+    divider: 'rgba(242, 183, 5, 0.25)',
+    crestRing: 'rgba(242, 183, 5, 0.38)',
+    summaryBg: 'rgba(242, 183, 5, 0.08)',
+    summaryBorder: 'rgba(242, 183, 5, 0.32)',
   };
 }
 
 function drawBackground(
   ctx: CanvasRenderingContext2D,
-  template: PosterTemplateId,
   width: number,
   height: number,
   tokens: ThemeTokens
@@ -336,52 +400,38 @@ function drawBackground(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  if (!tokens.isLight) {
-    // Subtle stadium floodlight ambient glow
-    const glow = ctx.createRadialGradient(width * 0.5, height * 0.14, 20, width * 0.5, height * 0.14, width * 0.72);
-    glow.addColorStop(0, template === 'G3' ? 'rgba(242, 183, 5, 0.2)' : 'rgba(242, 183, 5, 0.12)');
-    glow.addColorStop(1, 'rgba(242, 183, 5, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
-  }
+  const glow = ctx.createRadialGradient(width * 0.5, height * 0.14, 20, width * 0.5, height * 0.14, width * 0.72);
+  glow.addColorStop(0, tokens.isLight ? 'rgba(242, 183, 5, 0.1)' : 'rgba(242, 183, 5, 0.14)');
+  glow.addColorStop(1, 'rgba(242, 183, 5, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
 
-  if (template === 'G3') {
-    // Subtle stadium pitch floodlight beams & grass glow at bottom
-    const pitchGlow = ctx.createRadialGradient(width * 0.5, height * 0.92, 40, width * 0.5, height * 0.92, width * 0.75);
-    pitchGlow.addColorStop(0, 'rgba(16, 185, 129, 0.16)');
-    pitchGlow.addColorStop(1, 'rgba(16, 185, 129, 0)');
-    ctx.fillStyle = pitchGlow;
-    ctx.fillRect(0, 0, width, height);
+  const topRightGlow = ctx.createRadialGradient(width * 0.88, height * 0.28, 10, width * 0.88, height * 0.28, width * 0.62);
+  topRightGlow.addColorStop(0, tokens.isLight ? 'rgba(242, 183, 5, 0.09)' : 'rgba(242, 183, 5, 0.16)');
+  topRightGlow.addColorStop(1, 'rgba(242, 183, 5, 0)');
+  ctx.fillStyle = topRightGlow;
+  ctx.fillRect(0, 0, width, height);
 
-    ctx.save();
-    ctx.strokeStyle = 'rgba(242, 183, 5, 0.12)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 4; i += 1) {
-      ctx.beginPath();
-      ctx.moveTo(0, 180 + i * 95);
-      ctx.lineTo(width, 90 + i * 95);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  const lowerLeftGlow = ctx.createRadialGradient(width * 0.12, height * 0.86, 10, width * 0.12, height * 0.86, width * 0.52);
+  lowerLeftGlow.addColorStop(0, tokens.isLight ? 'rgba(242, 183, 5, 0.06)' : 'rgba(242, 183, 5, 0.1)');
+  lowerLeftGlow.addColorStop(1, 'rgba(242, 183, 5, 0)');
+  ctx.fillStyle = lowerLeftGlow;
+  ctx.fillRect(0, 0, width, height);
 
-  if (template === 'G5') {
-    ctx.save();
-    drawRoundedRect(ctx, 28, 28, width - 56, height - 56, 28);
-    ctx.strokeStyle = 'rgba(242, 183, 5, 0.45)';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if (template === 'G2') {
-    ctx.save();
-    drawRoundedRect(ctx, 24, 24, width - 48, height - 48, 18);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.12)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
+  ctx.save();
+  const beamGrad = ctx.createLinearGradient(width * 0.58, 130, width, height * 0.55);
+  beamGrad.addColorStop(0, 'rgba(242, 183, 5, 0)');
+  beamGrad.addColorStop(0.5, tokens.isLight ? 'rgba(242, 183, 5, 0.06)' : 'rgba(242, 183, 5, 0.08)');
+  beamGrad.addColorStop(1, 'rgba(242, 183, 5, 0)');
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(width * 0.68, 110);
+  ctx.lineTo(width, 250);
+  ctx.lineTo(width, 390);
+  ctx.lineTo(width * 0.56, 180);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function getSectionLabelForMode(mode: PosterContentMode): string {
@@ -396,17 +446,55 @@ function getSectionLabelForMode(mode: PosterContentMode): string {
   }
 }
 
-function formatMatchScoreBadge(m: KtffMatchItem): { text: string; isPlayedOrLive: boolean; sub?: string } {
+function drawCenteredSectionTitle(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  centerX: number,
+  y: number,
+  tokens: ThemeTokens,
+  fontSize = 25
+): void {
+  ctx.save();
+  ctx.fillStyle = tokens.textPrimary;
+  ctx.font = `800 ${fontSize}px ${FONT_DISPLAY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(title, centerX, y);
+  const titleW = Math.min(280, ctx.measureText(title).width + 44);
+  const barGrad = ctx.createLinearGradient(centerX - titleW / 2, 0, centerX + titleW / 2, 0);
+  barGrad.addColorStop(0, 'rgba(242, 183, 5, 0)');
+  barGrad.addColorStop(0.5, tokens.accent);
+  barGrad.addColorStop(1, 'rgba(242, 183, 5, 0)');
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(centerX - titleW / 2, y + fontSize + 4, titleW, 2.5);
+  ctx.restore();
+}
+
+function formatMatchScoreBadge(m: KtffMatchItem): { text: string; isPlayedOrLive: boolean; sub: string; statusText: string } {
   if (m.isPlayed || m.isLive || m.isHalfTime) {
     const hs = m.homeScore !== '' ? m.homeScore : '0';
     const as = m.awayScore !== '' ? m.awayScore : '0';
-    const sub = m.isHalfTime ? 'İY' : m.isLive ? (m.minute || 'CANLI') : m.halfTimeScore ? `İY ${m.halfTimeScore}` : undefined;
-    return { text: `${hs} - ${as}`, isPlayedOrLive: true, sub };
+    const statusText = m.isHalfTime
+      ? 'DEVRE ARASI'
+      : m.isLive
+        ? `CANLI · ${m.minute || ''}`.trim()
+        : 'MAÇ SONU';
+    const sub = m.halfTimeScore ? `İY ${m.halfTimeScore}` : statusText;
+    return { text: `${hs} - ${as}`, isPlayedOrLive: true, sub, statusText };
   }
-  return { text: m.time && m.time !== '00:00' ? m.time : 'VS', isPlayedOrLive: false, sub: m.shortDate };
+  const timeText = m.time && m.time !== '00:00' ? m.time : 'VS';
+  return {
+    text: timeText,
+    isPlayedOrLive: false,
+    sub: m.shortDate || 'BAŞLAMADI',
+    statusText: m.shortDate ? `${m.shortDate} · ${timeText}` : 'YAKLAŞAN MAÇ',
+  };
 }
 
-function drawMatchRowsSection(
+/**
+ * Compact 2-col match grid used when combined with Standings (both_week / both_day)
+ */
+function drawCompactMatchRowsSection(
   ctx: CanvasRenderingContext2D,
   matches: KtffMatchItem[],
   crestMap: Map<string, HTMLImageElement | null>,
@@ -415,20 +503,13 @@ function drawMatchRowsSection(
   y: number,
   w: number,
   maxH: number,
-  sectionTitle: string,
-  forceSingleColumn: boolean
+  sectionTitle: string
 ): number {
-  // Title
-  ctx.save();
-  ctx.fillStyle = tokens.accent;
-  ctx.font = `800 22px ${FONT_DISPLAY}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(sectionTitle, x, y);
-  ctx.restore();
+  drawCenteredSectionTitle(ctx, sectionTitle, x + w / 2, y, tokens, 24);
 
-  const listY = y + 34;
-  const availH = Math.max(80, maxH - 34);
+  const headerOffset = 38;
+  const listY = y + headerOffset;
+  const availH = Math.max(80, maxH - headerOffset);
 
   if (matches.length === 0) {
     ctx.save();
@@ -447,60 +528,74 @@ function drawMatchRowsSection(
     return listY + Math.min(110, availH);
   }
 
-  const useTwoCols = !forceSingleColumn && matches.length > 4 && w >= 860;
+  const useTwoCols = matches.length >= 4 && w >= 860;
   const cols = useTwoCols ? 2 : 1;
   const gapX = useTwoCols ? 16 : 0;
-  const maxVisible = useTwoCols ? 12 : 8;
+  const maxVisible = useTwoCols ? 10 : 6;
   const visibleMatches = matches.slice(0, maxVisible);
   const rowCount = Math.ceil(visibleMatches.length / cols);
-  const gapY = rowCount > 5 ? 8 : 12;
-  const rowH = Math.max(48, Math.min(82, Math.floor((availH - (rowCount - 1) * gapY) / rowCount)));
+  const gapY = rowCount > 4 ? 8 : 11;
+  const rowH = Math.max(48, Math.min(70, Math.floor((availH - (rowCount - 1) * gapY) / rowCount)));
   const cardW = (w - gapX * (cols - 1)) / cols;
 
   visibleMatches.forEach((m, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
-    const rx = x + col * (cardW + gapX);
+    const isLastOdd = cols === 2 && visibleMatches.length % 2 === 1 && idx === visibleMatches.length - 1;
+    const drawW = isLastOdd ? w : cardW;
+    const rx = isLastOdd ? x : x + col * (cardW + gapX);
     const ry = listY + row * (rowH + gapY);
 
     ctx.save();
-    drawRoundedRect(ctx, rx, ry, cardW, rowH, rowH >= 64 ? 14 : 11);
+    drawRoundedRect(ctx, rx, ry, drawW, rowH, 12);
     ctx.fillStyle = tokens.cardBg;
     ctx.fill();
     ctx.strokeStyle = tokens.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    if (!tokens.isLight) {
+      drawRoundedRect(ctx, rx + 1, ry + 1, drawW - 2, rowH * 0.45, 11);
+      const sheen = ctx.createLinearGradient(rx, ry, rx, ry + rowH * 0.45);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+      sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheen;
+      ctx.fill();
+    }
+
     const badge = formatMatchScoreBadge(m);
-    const scoreW = useTwoCols ? 94 : 118;
-    const scoreH = Math.min(44, Math.max(32, rowH - 18));
-    const scoreX = rx + cardW / 2 - scoreW / 2;
+    const scoreW = isLastOdd || !useTwoCols ? 114 : 88;
+    const scoreH = Math.min(44, Math.max(30, rowH - 16));
+    const scoreX = rx + drawW / 2 - scoreW / 2;
     const scoreY = ry + (rowH - scoreH) / 2;
 
-    drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
-    ctx.fillStyle = badge.isPlayedOrLive
-      ? tokens.scoreBg
-      : tokens.isLight
-        ? '#E2E8F0'
-        : 'rgba(255,255,255,0.1)';
+    drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 8);
+    if (badge.isPlayedOrLive) {
+      const scoreGrad = ctx.createLinearGradient(scoreX, scoreY, scoreX, scoreY + scoreH);
+      scoreGrad.addColorStop(0, '#FACC15');
+      scoreGrad.addColorStop(1, '#EAB308');
+      ctx.fillStyle = scoreGrad;
+    } else {
+      ctx.fillStyle = tokens.unplayedBg;
+    }
     ctx.fill();
 
     ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
-    ctx.font = `800 ${useTwoCols ? 20 : 24}px ${FONT_MONO}`;
+    ctx.font = `800 ${isLastOdd || !useTwoCols ? 23 : 20}px ${FONT_MONO}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(badge.text, rx + cardW / 2, scoreY + scoreH / 2 + 1);
+    ctx.fillText(badge.text, rx + drawW / 2, scoreY + scoreH / 2 + 1);
 
-    const crestSize = Math.min(34, Math.max(24, rowH - 22));
+    const crestSize = Math.min(34, Math.max(24, rowH - 20));
     const padSide = 12;
     const homeCrestX = rx + padSide + crestSize / 2;
-    const awayCrestX = rx + cardW - padSide - crestSize / 2;
+    const awayCrestX = rx + drawW - padSide - crestSize / 2;
     const centerY = ry + rowH / 2;
 
-    drawCrest(ctx, crestMap.get(m.homeTeam) || null, m.homeTeam, homeCrestX, centerY, crestSize, tokens.isLight);
-    drawCrest(ctx, crestMap.get(m.awayTeam) || null, m.awayTeam, awayCrestX, centerY, crestSize, tokens.isLight);
+    drawCrest(ctx, crestMap.get(m.homeTeam) || null, m.homeTeam, homeCrestX, centerY, crestSize, tokens.crestRing);
+    drawCrest(ctx, crestMap.get(m.awayTeam) || null, m.awayTeam, awayCrestX, centerY, crestSize, tokens.crestRing);
 
-    const nameFontSize = useTwoCols ? 15 : rowH >= 66 ? 19 : 17;
+    const nameFontSize = isLastOdd || !useTwoCols ? 18 : 15;
     ctx.fillStyle = tokens.textPrimary;
     ctx.font = `700 ${nameFontSize}px ${FONT_BODY}`;
     ctx.textBaseline = 'middle';
@@ -519,6 +614,323 @@ function drawMatchRowsSection(
   return listY + rowCount * rowH + Math.max(0, rowCount - 1) * gapY;
 }
 
+/**
+ * Full-canvas Showcase Match Cards for "Sadece Haftanın Sonuçları" & "Sadece Günün Sonuçları"
+ */
+function drawShowcaseMatchesSection(
+  ctx: CanvasRenderingContext2D,
+  matches: KtffMatchItem[],
+  crestMap: Map<string, HTMLImageElement | null>,
+  tokens: ThemeTokens,
+  x: number,
+  y: number,
+  w: number,
+  maxH: number,
+  sectionTitle: string
+): void {
+  drawCenteredSectionTitle(ctx, sectionTitle, x + w / 2, y, tokens, 27);
+
+  const titleOffset = 44;
+  const summaryH = 50;
+  const summaryGap = 16;
+  const listY = y + titleOffset;
+  const availH = Math.max(120, maxH - titleOffset - summaryH - summaryGap);
+
+  if (matches.length === 0) {
+    ctx.save();
+    drawRoundedRect(ctx, x, listY, w, Math.min(220, availH), 16);
+    ctx.fillStyle = tokens.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = tokens.cardBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = tokens.textMuted;
+    ctx.font = `600 20px ${FONT_BODY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Seçili lig ve dönem için karşılaşma bulunamadı.', x + w / 2, listY + Math.min(220, availH) / 2);
+    ctx.restore();
+    return;
+  }
+
+  const visibleMatches = matches.slice(0, 12);
+  const useTwoCols = visibleMatches.length >= 4;
+  const cols = useTwoCols ? 2 : 1;
+  const gapX = useTwoCols ? 18 : 0;
+  const rowCount = Math.ceil(visibleMatches.length / cols);
+  const gapY = rowCount >= 5 ? 12 : 16;
+  const rowH = Math.max(82, Math.floor((availH - (rowCount - 1) * gapY) / rowCount));
+  const cardW = (w - gapX * (cols - 1)) / cols;
+
+  visibleMatches.forEach((m, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const isLastOdd = cols === 2 && visibleMatches.length % 2 === 1 && idx === visibleMatches.length - 1;
+    const drawW = isLastOdd ? w : cardW;
+    const rx = isLastOdd ? x : x + col * (cardW + gapX);
+    const ry = listY + row * (rowH + gapY);
+
+    ctx.save();
+    drawRoundedRect(ctx, rx, ry, drawW, rowH, 14);
+    ctx.fillStyle = tokens.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = tokens.cardBorder;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    const metaH = Math.min(34, Math.max(24, Math.round(rowH * 0.2)));
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(rx + 14, ry + 1);
+    ctx.lineTo(rx + drawW - 14, ry + 1);
+    ctx.quadraticCurveTo(rx + drawW - 1, ry + 1, rx + drawW - 1, ry + 14);
+    ctx.lineTo(rx + drawW - 1, ry + metaH);
+    ctx.lineTo(rx + 1, ry + metaH);
+    ctx.lineTo(rx + 1, ry + 14);
+    ctx.quadraticCurveTo(rx + 1, ry + 1, rx + 14, ry + 1);
+    ctx.closePath();
+    ctx.fillStyle = tokens.metaBg;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = tokens.metaBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rx + 12, ry + metaH);
+    ctx.lineTo(rx + drawW - 12, ry + metaH);
+    ctx.stroke();
+
+    const badge = formatMatchScoreBadge(m);
+    const metaMidY = ry + metaH / 2 + 1;
+
+    ctx.fillStyle = m.isLive ? '#DC2626' : badge.isPlayedOrLive ? tokens.accentText : tokens.textMuted;
+    ctx.font = `800 12px ${FONT_BODY}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const leftMeta = m.shortDate && badge.isPlayedOrLive
+      ? `${badge.statusText} · ${m.shortDate}`
+      : badge.statusText;
+    ctx.fillText(leftMeta, rx + 16, metaMidY);
+
+    const rightMeta = m.stadium || (m.city ? `${m.city} Sahası` : '');
+    if (rightMeta) {
+      ctx.fillStyle = tokens.textMuted;
+      ctx.font = `600 12px ${FONT_BODY}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(truncateText(ctx, rightMeta, drawW * 0.48), rx + drawW - 16, metaMidY);
+    }
+
+    const bodyAreaY = ry + metaH;
+    const bodyAreaH = rowH - metaH;
+    const useHorizontalInside = drawW >= 780 || bodyAreaH < 105;
+
+    if (useHorizontalInside) {
+      const midY = bodyAreaY + bodyAreaH / 2;
+      const scoreW = drawW >= 780 ? 156 : 106;
+      const scoreH = Math.min(62, Math.max(38, bodyAreaH - 36));
+      const scoreX = rx + drawW / 2 - scoreW / 2;
+      const hasSub = Boolean(badge.isPlayedOrLive && m.halfTimeScore);
+      const scoreY = midY - scoreH / 2 - (hasSub ? 8 : 0);
+
+      drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
+      if (badge.isPlayedOrLive) {
+        const scoreGrad = ctx.createLinearGradient(scoreX, scoreY, scoreX, scoreY + scoreH);
+        scoreGrad.addColorStop(0, '#FACC15');
+        scoreGrad.addColorStop(1, '#EAB308');
+        ctx.fillStyle = scoreGrad;
+      } else {
+        ctx.fillStyle = tokens.unplayedBg;
+      }
+      ctx.fill();
+
+      ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
+      ctx.font = `800 ${drawW >= 780 ? 34 : 24}px ${FONT_MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge.text, rx + drawW / 2, scoreY + scoreH / 2 + 2);
+
+      if (hasSub) {
+        ctx.fillStyle = tokens.textMuted;
+        ctx.font = `700 13px ${FONT_BODY}`;
+        ctx.fillText(`İY ${m.halfTimeScore}`, rx + drawW / 2, scoreY + scoreH + 15);
+      }
+
+      const crestSize = Math.min(66, Math.max(36, bodyAreaH - 32));
+      const crestPad = drawW >= 780 ? 34 : 16;
+      const homeCrestX = rx + crestPad + crestSize / 2;
+      const awayCrestX = rx + drawW - crestPad - crestSize / 2;
+
+      drawCrest(ctx, crestMap.get(m.homeTeam) || null, m.homeTeam, homeCrestX, midY, crestSize, tokens.crestRing);
+      drawCrest(ctx, crestMap.get(m.awayTeam) || null, m.awayTeam, awayCrestX, midY, crestSize, tokens.crestRing);
+
+      const fontSize = drawW >= 780 ? 24 : 17;
+      ctx.fillStyle = tokens.textPrimary;
+      ctx.font = `800 ${fontSize}px ${FONT_BODY}`;
+      ctx.textBaseline = 'middle';
+
+      const homeMaxW = scoreX - (homeCrestX + crestSize / 2 + 18) - 14;
+      ctx.textAlign = 'left';
+      ctx.fillText(truncateText(ctx, m.homeTeam, homeMaxW), homeCrestX + crestSize / 2 + 18, midY + 1);
+
+      const awayMaxW = awayCrestX - crestSize / 2 - 18 - (scoreX + scoreW + 14);
+      ctx.textAlign = 'right';
+      ctx.fillText(truncateText(ctx, m.awayTeam, awayMaxW), awayCrestX - crestSize / 2 - 18, midY + 1);
+    } else {
+      const centerX = rx + drawW / 2;
+      const scoreW = 122;
+      const scoreH = Math.min(62, Math.max(46, Math.round(bodyAreaH * 0.42)));
+      const scoreX = centerX - scoreW / 2;
+      const scoreY = bodyAreaY + (bodyAreaH - scoreH) / 2 - (m.halfTimeScore ? 9 : 0);
+
+      drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
+      if (badge.isPlayedOrLive) {
+        const scoreGrad = ctx.createLinearGradient(scoreX, scoreY, scoreX, scoreY + scoreH);
+        scoreGrad.addColorStop(0, '#FACC15');
+        scoreGrad.addColorStop(1, '#EAB308');
+        ctx.fillStyle = scoreGrad;
+      } else {
+        ctx.fillStyle = tokens.unplayedBg;
+      }
+      ctx.fill();
+
+      ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
+      ctx.font = `800 ${scoreH >= 54 ? 32 : 26}px ${FONT_MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge.text, centerX, scoreY + scoreH / 2 + 2);
+
+      if (badge.isPlayedOrLive && m.halfTimeScore) {
+        ctx.fillStyle = tokens.textMuted;
+        ctx.font = `700 13px ${FONT_BODY}`;
+        ctx.fillText(`İY ${m.halfTimeScore}`, centerX, scoreY + scoreH + 16);
+      }
+
+      const sideW = (drawW - scoreW - 36) / 2;
+      const homeCenterX = rx + 14 + sideW / 2;
+      const awayCenterX = rx + drawW - 14 - sideW / 2;
+
+      const crestSize = Math.min(60, Math.max(42, Math.round(bodyAreaH * 0.38)));
+      const crestY = bodyAreaY + Math.round(bodyAreaH * 0.34);
+
+      drawCrest(ctx, crestMap.get(m.homeTeam) || null, m.homeTeam, homeCenterX, crestY, crestSize, tokens.crestRing);
+      drawCrest(ctx, crestMap.get(m.awayTeam) || null, m.awayTeam, awayCenterX, crestY, crestSize, tokens.crestRing);
+
+      const teamFontSz = bodyAreaH >= 145 ? 15.5 : 14;
+      ctx.fillStyle = tokens.textPrimary;
+      ctx.font = `700 ${teamFontSz}px ${FONT_BODY}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      const nameTopY = crestY + crestSize / 2 + 10;
+      const homeLines = wrapTeamLines(ctx, m.homeTeam, sideW - 8, 2);
+      homeLines.forEach((line, lIdx) => {
+        ctx.fillText(line, homeCenterX, nameTopY + lIdx * (teamFontSz + 4));
+      });
+
+      const awayLines = wrapTeamLines(ctx, m.awayTeam, sideW - 8, 2);
+      awayLines.forEach((line, lIdx) => {
+        ctx.fillText(line, awayCenterX, nameTopY + lIdx * (teamFontSz + 4));
+      });
+    }
+
+    ctx.restore();
+  });
+
+  const playedMatches = matches.filter((m) => m.isPlayed || m.isLive || m.isHalfTime);
+  const totalGoals = playedMatches.reduce((sum, m) => {
+    const hs = Number.parseInt(m.homeScore || '0', 10) || 0;
+    const as = Number.parseInt(m.awayScore || '0', 10) || 0;
+    return sum + hs + as;
+  }, 0);
+  const avgGoals = playedMatches.length > 0 ? (totalGoals / playedMatches.length).toFixed(2) : '0.00';
+
+  const summaryY = y + maxH - summaryH;
+  ctx.save();
+  drawRoundedRect(ctx, x, summaryY, w, summaryH, 12);
+  ctx.fillStyle = tokens.summaryBg;
+  ctx.fill();
+  ctx.strokeStyle = tokens.summaryBorder;
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  const summaryMidY = summaryY + summaryH / 2 + 1;
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 15px ${FONT_BODY}`;
+  ctx.fillStyle = tokens.accentText;
+  ctx.textAlign = 'left';
+  ctx.fillText(`ÖZET: ${matches.length} KARŞILAŞMA`, x + 20, summaryMidY);
+
+  ctx.fillStyle = tokens.textPrimary;
+  ctx.font = `700 15px ${FONT_MONO}`;
+  ctx.textAlign = 'right';
+  const statRight = playedMatches.length > 0
+    ? `${playedMatches.length} MAÇ · TOPLAM ${totalGoals} GOL · MAÇ BAŞINA ${avgGoals} GOL`
+    : `${matches.length} FİKSTÜR MAÇI`;
+  ctx.fillText(statRight, x + w - 20, summaryMidY);
+  ctx.restore();
+}
+
+function drawStandingsKpiStrip(
+  ctx: CanvasRenderingContext2D,
+  standings: KtffStandingRow[],
+  tokens: ThemeTokens,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
+  if (standings.length === 0) return;
+  const leader = standings[0];
+  const topScorer = standings.reduce((best, r) => (r.gf > best.gf ? r : best), standings[0]);
+  const totalGoals = standings.reduce((sum, r) => sum + (Number.isFinite(r.gf) ? r.gf : 0), 0);
+
+  const cards = [
+    {
+      label: 'LİG LİDERİ',
+      value: leader.team,
+      sub: `${leader.points} PUAN · ${leader.won}G ${leader.drawn}B ${leader.lost}M`,
+    },
+    {
+      label: 'EN GOLCÜ TAKIM',
+      value: topScorer.team,
+      sub: `${topScorer.gf} GOL · AV ${topScorer.gd}`,
+    },
+    {
+      label: 'LİG İSTATİSTİĞİ',
+      value: `${standings.length} TAKIM`,
+      sub: `TOPLAM ${totalGoals} GOL`,
+    },
+  ];
+
+  const gap = 14;
+  const cardW = (w - gap * 2) / 3;
+  cards.forEach((c, idx) => {
+    const cx = x + idx * (cardW + gap);
+    ctx.save();
+    drawRoundedRect(ctx, cx, y, cardW, h, 12);
+    ctx.fillStyle = tokens.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = tokens.cardBorder;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = tokens.accentText;
+    ctx.font = `800 12px ${FONT_BODY}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(c.label, cx + 16, y + 12);
+
+    ctx.fillStyle = tokens.textPrimary;
+    ctx.font = `800 18px ${FONT_BODY}`;
+    ctx.fillText(truncateText(ctx, c.value, cardW - 32), cx + 16, y + 32);
+
+    ctx.fillStyle = tokens.textMuted;
+    ctx.font = `700 12.5px ${FONT_MONO}`;
+    ctx.fillText(truncateText(ctx, c.sub, cardW - 32), cx + 16, y + 58);
+    ctx.restore();
+  });
+}
+
 function drawStandingsSection(
   ctx: CanvasRenderingContext2D,
   standings: KtffStandingRow[],
@@ -528,21 +940,25 @@ function drawStandingsSection(
   y: number,
   w: number,
   maxH: number,
-  detailedColumns: boolean
+  isFullMode: boolean
 ): void {
-  ctx.save();
-  ctx.fillStyle = tokens.accent;
-  ctx.font = `800 22px ${FONT_DISPLAY}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('PUAN DURUMU', x, y);
-  ctx.restore();
+  let cursorY = y;
 
-  const boxY = y + 34;
-  const boxH = Math.max(120, maxH - 34);
+  if (isFullMode && standings.length > 0) {
+    const kpiH = 82;
+    drawStandingsKpiStrip(ctx, standings, tokens, x, cursorY, w, kpiH);
+    cursorY += kpiH + 18;
+  }
+
+  const remainingH = Math.max(180, y + maxH - cursorY);
+  drawCenteredSectionTitle(ctx, 'PUAN DURUMU', x + w / 2, cursorY, tokens, isFullMode ? 26 : 24);
+
+  const headerOffset = 38;
+  const boxY = cursorY + headerOffset;
+  const boxH = Math.max(140, remainingH - headerOffset);
 
   ctx.save();
-  drawRoundedRect(ctx, x, boxY, w, boxH, 16);
+  drawRoundedRect(ctx, x, boxY, w, boxH, 14);
   ctx.fillStyle = tokens.cardBg;
   ctx.fill();
   ctx.strokeStyle = tokens.cardBorder;
@@ -559,35 +975,51 @@ function drawStandingsSection(
     return;
   }
 
-  const headerH = 40;
+  const headerH = isFullMode ? 44 : 40;
   ctx.save();
-  drawRoundedRect(ctx, x + 2, boxY + 2, w - 4, headerH, 14);
-  ctx.fillStyle = tokens.tableHeaderBg;
+  ctx.beginPath();
+  ctx.moveTo(x + 14, boxY + 1);
+  ctx.lineTo(x + w - 14, boxY + 1);
+  ctx.quadraticCurveTo(x + w - 1, boxY + 1, x + w - 1, boxY + 14);
+  ctx.lineTo(x + w - 1, boxY + headerH);
+  ctx.lineTo(x + 1, boxY + headerH);
+  ctx.lineTo(x + 1, boxY + 14);
+  ctx.quadraticCurveTo(x + 1, boxY + 1, x + 14, boxY + 1);
+  ctx.closePath();
+  const hdrGrad = ctx.createLinearGradient(x, boxY, x + w, boxY);
+  hdrGrad.addColorStop(0, '#FACC15');
+  hdrGrad.addColorStop(0.55, '#F2B705');
+  hdrGrad.addColorStop(1, '#E5A400');
+  ctx.fillStyle = hdrGrad;
   ctx.fill();
   ctx.restore();
 
+  const legendBarH = isFullMode ? 36 : 0;
   const rows = standings.slice(0, 18);
   const bodyPadY = 6;
-  const availRowsH = boxH - headerH - bodyPadY * 2;
-  const rowH = Math.max(28, Math.min(54, Math.floor(availRowsH / rows.length)));
+  const availRowsH = boxH - headerH - legendBarH - bodyPadY * 2;
+  const maxRowH = isFullMode ? 105 : 68;
+  const rowH = Math.max(28, Math.min(maxRowH, Math.floor(availRowsH / rows.length)));
 
-  // Column x positions relative to x+w
+  const showGoalsForAgainst = isFullMode;
   const colP = x + w - 34;
-  const colAV = detailedColumns ? colP - 66 : colP - 64;
-  const colM = colAV - 64;
-  const colB = colM - 56;
-  const colG = colB - 56;
-  const colO = detailedColumns ? colG - 56 : colAV - 64;
+  const colAV = colP - 62;
+  const colY = colAV - 54;
+  const colA = colY - 50;
+  const colM = showGoalsForAgainst ? colA - 52 : colAV - 60;
+  const colB = colM - 52;
+  const colG = colB - 52;
+  const colO = colG - 52;
   const colRank = x + 30;
   const colCrest = x + 66;
-  const colTeam = x + 94;
-  const teamMaxW = (detailedColumns ? colO : colO) - colTeam - 24;
+  const colTeam = x + 98;
+  const teamMaxW = colO - colTeam - 24;
 
   // Draw column headers
-  ctx.fillStyle = tokens.textMuted;
+  ctx.fillStyle = tokens.accentFg;
   ctx.font = `800 14px ${FONT_BODY}`;
   ctx.textBaseline = 'middle';
-  const hdrMidY = boxY + 2 + headerH / 2;
+  const hdrMidY = boxY + headerH / 2 + 1;
 
   ctx.textAlign = 'center';
   ctx.fillText('#', colRank, hdrMidY);
@@ -596,13 +1028,14 @@ function drawStandingsSection(
 
   ctx.textAlign = 'center';
   ctx.fillText('O', colO, hdrMidY);
-  if (detailedColumns) {
-    ctx.fillText('G', colG, hdrMidY);
-    ctx.fillText('B', colB, hdrMidY);
-    ctx.fillText('M', colM, hdrMidY);
+  ctx.fillText('G', colG, hdrMidY);
+  ctx.fillText('B', colB, hdrMidY);
+  ctx.fillText('M', colM, hdrMidY);
+  if (showGoalsForAgainst) {
+    ctx.fillText('A', colA, hdrMidY);
+    ctx.fillText('Y', colY, hdrMidY);
   }
   ctx.fillText('AV', colAV, hdrMidY);
-  ctx.fillStyle = tokens.accent;
   ctx.fillText('P', colP, hdrMidY);
 
   rows.forEach((row, idx) => {
@@ -611,54 +1044,80 @@ function drawStandingsSection(
     const isLeader = row.rank === 1;
 
     if (isLeader) {
-      drawRoundedRect(ctx, x + 8, ry + 2, w - 16, rowH - 4, 10);
-      ctx.fillStyle = tokens.isLight ? 'rgba(16, 185, 129, 0.16)' : tokens.accent;
+      drawRoundedRect(ctx, x + 6, ry + 1, w - 12, rowH - 2, 8);
+      ctx.fillStyle = tokens.leaderRowBg;
       ctx.fill();
     } else if (idx % 2 === 1) {
-      drawRoundedRect(ctx, x + 8, ry + 1, w - 16, rowH - 2, 8);
+      drawRoundedRect(ctx, x + 6, ry + 1, w - 12, rowH - 2, 6);
       ctx.fillStyle = tokens.tableStripeBg;
       ctx.fill();
     }
 
-    // Subtle left zone marker
-    if (row.zoneColor) {
-      ctx.fillStyle = row.zoneColor;
+    if (idx > 0) {
+      ctx.strokeStyle = tokens.rowDivider;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 14, ry);
+      ctx.lineTo(x + w - 14, ry);
+      ctx.stroke();
+    }
+
+    if (row.zoneColor || isLeader) {
+      ctx.fillStyle = isLeader ? tokens.accent : row.zoneColor!;
       drawRoundedRect(ctx, x + 10, ry + 6, 4, rowH - 12, 2);
       ctx.fill();
     }
 
-    const rowFg = isLeader && !tokens.isLight ? tokens.accentFg : tokens.textPrimary;
-    const ptsFg = isLeader ? (tokens.isLight ? '#047857' : tokens.accentFg) : tokens.accent;
-    const fontSz = rowH >= 42 ? 17 : rowH >= 34 ? 15 : 13.5;
+    const fontSz = rowH >= 64 ? 20 : rowH >= 50 ? 18 : rowH >= 40 ? 16 : rowH >= 34 ? 14.5 : 13.5;
 
-    ctx.fillStyle = rowFg;
+    ctx.fillStyle = isLeader ? tokens.leaderTextColor : tokens.textPrimary;
     ctx.font = `800 ${fontSz}px ${FONT_MONO}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(row.rank), colRank, midY + 1);
 
-    const crestSz = Math.min(28, Math.max(18, rowH - 10));
-    drawCrest(ctx, crestMap.get(row.team) || null, row.team, colCrest, midY, crestSz, tokens.isLight);
+    const crestSz = Math.min(40, Math.max(18, rowH - 12));
+    drawCrest(ctx, crestMap.get(row.team) || null, row.team, colCrest, midY, crestSz, tokens.crestRing);
 
-    ctx.fillStyle = rowFg;
+    ctx.fillStyle = tokens.textPrimary;
     ctx.font = `${isLeader ? 800 : 700} ${fontSz}px ${FONT_BODY}`;
     ctx.textAlign = 'left';
     ctx.fillText(truncateText(ctx, row.team, teamMaxW), colTeam, midY + 1);
 
+    ctx.fillStyle = tokens.textStat;
     ctx.font = `600 ${fontSz}px ${FONT_MONO}`;
     ctx.textAlign = 'center';
     ctx.fillText(String(row.played), colO, midY + 1);
-    if (detailedColumns) {
-      ctx.fillText(String(row.won), colG, midY + 1);
-      ctx.fillText(String(row.drawn), colB, midY + 1);
-      ctx.fillText(String(row.lost), colM, midY + 1);
+    ctx.fillText(String(row.won), colG, midY + 1);
+    ctx.fillText(String(row.drawn), colB, midY + 1);
+    ctx.fillText(String(row.lost), colM, midY + 1);
+    if (showGoalsForAgainst) {
+      ctx.fillText(String(row.gf), colA, midY + 1);
+      ctx.fillText(String(row.ga), colY, midY + 1);
     }
     ctx.fillText(String(row.gd), colAV, midY + 1);
 
-    ctx.fillStyle = ptsFg;
-    ctx.font = `800 ${fontSz + 1.5}px ${FONT_MONO}`;
+    ctx.fillStyle = tokens.accentText;
+    ctx.font = `800 ${fontSz + 2}px ${FONT_MONO}`;
     ctx.fillText(String(row.points), colP, midY + 1);
   });
+
+  if (isFullMode && legendBarH > 0) {
+    const legY = boxY + boxH - legendBarH;
+    ctx.strokeStyle = tokens.metaBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 12, legY);
+    ctx.lineTo(x + w - 12, legY);
+    ctx.stroke();
+
+    const midLegY = legY + legendBarH / 2 + 1;
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 12.5px ${FONT_BODY}`;
+    ctx.fillStyle = tokens.textMuted;
+    ctx.textAlign = 'left';
+    ctx.fillText('O: Oynanan · G: Galibiyet · B: Beraberlik · M: Mağlubiyet · A/Y: Atılan/Yenilen · AV: Averaj · P: Puan', x + 18, midLegY);
+  }
 
   ctx.restore();
 }
@@ -667,15 +1126,15 @@ export async function renderPosterToCanvas(
   canvas: HTMLCanvasElement,
   params: RenderPosterParams
 ): Promise<void> {
-  const tplMeta = POSTER_TEMPLATES.find((t) => t.id === params.template) || POSTER_TEMPLATES[0];
-  const { width, height } = tplMeta;
+  const spec = getPosterCanvasSpec(params.mode, params.matches.length, params.standings.length);
+  const { width, height } = spec;
   canvas.width = width;
   canvas.height = height;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const tokens = getThemeTokens(params.template);
+  const tokens = getD1ThemeTokens(params.template);
 
   // Preload brand logo & unique team crests
   const uniqueTeams = new Map<string, string | undefined>();
@@ -687,12 +1146,8 @@ export async function renderPosterToCanvas(
     if (!uniqueTeams.has(r.team)) uniqueTeams.set(r.team, r.logoUrl);
   }
 
-  const brandLogoPath = tokens.isLight
-    ? '/assets/aistudio/web-cega-logo-v3.jpg'
-    : '/assets/aistudio/watermark_logo_2026.webp';
-
   const [brandImg, ...crestEntries] = await Promise.all([
-    loadSafeImage(brandLogoPath, false),
+    loadSafeImage('/assets/aistudio/watermark_logo_2026.webp', false),
     ...Array.from(uniqueTeams.entries()).map(async ([name, url]) => {
       const img = await loadTeamCrestImage(name, url);
       return [name, img] as const;
@@ -701,54 +1156,97 @@ export async function renderPosterToCanvas(
   const crestMap = new Map<string, HTMLImageElement | null>(crestEntries);
 
   // 1. Background
-  drawBackground(ctx, params.template, width, height, tokens);
+  drawBackground(ctx, width, height, tokens);
 
-  // 2. Top Header
-  const padX = params.template === 'G5' ? 60 : 48;
-  const headerTop = params.template === 'G5' ? 56 : 42;
-  const headerH = 88;
+  // 2. Top Header (D1 Diagonal-Split Broadcast Top Banner)
+  const padX = 44;
+  const headerH = height <= 720 ? 102 : 112;
+  const slashTopX = width >= 1150 ? 390 : 356;
+  const slashBotX = width >= 1150 ? 334 : 302;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(slashTopX, 0);
+  ctx.lineTo(slashBotX, headerH);
+  ctx.lineTo(0, headerH);
+  ctx.closePath();
+  ctx.fillStyle = tokens.headerLeftBg;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(slashTopX, 0);
+  ctx.lineTo(width, 0);
+  ctx.lineTo(width, headerH);
+  ctx.lineTo(slashBotX, headerH);
+  ctx.closePath();
+  const rightHdrGrad = ctx.createLinearGradient(slashBotX, 0, width, headerH);
+  rightHdrGrad.addColorStop(0, tokens.headerRightTop);
+  rightHdrGrad.addColorStop(0.65, tokens.headerRightMid);
+  rightHdrGrad.addColorStop(1, tokens.headerRightBot);
+  ctx.fillStyle = rightHdrGrad;
+  ctx.fill();
+
+  const hdrGlow = ctx.createRadialGradient(width * 0.85, 16, 10, width * 0.85, 16, 340);
+  hdrGlow.addColorStop(0, tokens.isLight ? 'rgba(242, 183, 5, 0.14)' : 'rgba(242, 183, 5, 0.16)');
+  hdrGlow.addColorStop(1, 'rgba(242, 183, 5, 0)');
+  ctx.fillStyle = hdrGlow;
+  ctx.fill();
+
+  ctx.shadowColor = tokens.isLight ? 'rgba(234, 179, 8, 0.45)' : 'rgba(242, 183, 5, 0.7)';
+  ctx.shadowBlur = tokens.isLight ? 8 : 14;
+  ctx.strokeStyle = tokens.isLight ? '#EAB308' : '#FACC15';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(slashTopX, -2);
+  ctx.lineTo(slashBotX, headerH + 2);
+  ctx.stroke();
+
+  ctx.shadowBlur = tokens.isLight ? 3 : 6;
+  ctx.strokeStyle = tokens.accent;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, headerH);
+  ctx.lineTo(width, headerH);
+  ctx.stroke();
+  ctx.restore();
 
   if (brandImg) {
-    const targetH = 74;
+    const targetH = headerH <= 104 ? 66 : 70;
     const targetW = 240;
     const scale = Math.min(targetW / brandImg.naturalWidth, targetH / brandImg.naturalHeight);
     const dw = brandImg.naturalWidth * scale;
     const dh = brandImg.naturalHeight * scale;
-    if (tokens.isLight) {
-      drawRoundedRect(ctx, padX - 4, headerTop - 2, dw + 8, dh + 4, 10);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
-    }
-    ctx.drawImage(brandImg, padX, headerTop + (targetH - dh) / 2, dw, dh);
+    ctx.drawImage(brandImg, 38, (headerH - dh) / 2, dw, dh);
   } else {
-    ctx.fillStyle = tokens.accent;
+    ctx.fillStyle = tokens.accentText;
     ctx.font = `800 32px ${FONT_DISPLAY}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('CEGA AJANS', padX, headerTop + 36);
+    ctx.fillText('CEGA AJANS', 40, headerH / 2);
   }
 
-  // Right-aligned League + Subtitle
+  const rightTextMaxW = width - padX - (slashTopX + 24);
+  const leagueUpper = params.leagueName.toLocaleUpperCase('tr-TR');
+  ctx.save();
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = tokens.accent;
-  ctx.font = `800 ${params.template === 'G4' ? 34 : 30}px ${FONT_DISPLAY}`;
-  ctx.fillText(params.leagueName.toLocaleUpperCase('tr-TR'), width - padX, headerTop + 6);
+  ctx.fillStyle = tokens.headerTitleColor;
+  let titleSize = headerH <= 104 ? 38 : 40;
+  ctx.font = `800 ${titleSize}px ${FONT_DISPLAY}`;
+  while (titleSize > 26 && ctx.measureText(leagueUpper).width > rightTextMaxW) {
+    titleSize -= 2;
+    ctx.font = `800 ${titleSize}px ${FONT_DISPLAY}`;
+  }
+  ctx.fillText(truncateText(ctx, leagueUpper, rightTextMaxW), width - padX, headerH <= 104 ? 18 : 20);
 
-  ctx.fillStyle = tokens.textPrimary;
-  ctx.font = `700 18px ${FONT_BODY}`;
-  ctx.fillText(params.subtitleText, width - padX, headerTop + 46);
+  ctx.fillStyle = tokens.headerSubtitleColor;
+  ctx.font = `800 ${headerH <= 104 ? 20 : 21}px ${FONT_DISPLAY}`;
+  ctx.fillText(`- ${params.subtitleText.toLocaleUpperCase('tr-TR')}`, width - padX, headerH <= 104 ? 64 : 68);
+  ctx.restore();
 
-  // Header divider
-  const bodyTop = headerTop + headerH + 14;
-  ctx.strokeStyle = tokens.divider;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(padX, bodyTop - 10);
-  ctx.lineTo(width - padX, bodyTop - 10);
-  ctx.stroke();
-
-  const footerH = params.template === 'G5' ? 76 : 56;
+  const bodyTop = headerH + 18;
+  const footerH = 52;
   const bodyBottom = height - footerH;
   const bodyH = bodyBottom - bodyTop;
   const contentW = width - padX * 2;
@@ -758,56 +1256,26 @@ export async function renderPosterToCanvas(
   const showStandings = params.mode !== 'weekly' && params.mode !== 'daily';
   const sectionLabel = getSectionLabelForMode(params.mode);
 
-  if (params.template === 'G4' && showMatches && showStandings) {
-    // Side-by-side 2-column horizontal broadcast board
-    const colGap = 28;
-    const leftW = Math.floor((contentW - colGap) * 0.47);
-    const rightW = contentW - colGap - leftW;
-    drawMatchRowsSection(
-      ctx,
-      params.matches,
-      crestMap,
-      tokens,
-      padX,
-      bodyTop + 6,
-      leftW,
-      bodyH - 12,
-      sectionLabel,
-      true
-    );
-    drawStandingsSection(
-      ctx,
-      params.standings,
-      crestMap,
-      tokens,
-      padX + leftW + colGap,
-      bodyTop + 6,
-      rightW,
-      bodyH - 12,
-      false
-    );
-  } else if (showMatches && showStandings) {
-    // Vertical stacked (G1, G2, G3, G5)
-    const matchCount = Math.min(params.matches.length, params.template === 'G5' ? 8 : 10);
-    const useTwoCols = matchCount > 4 && contentW >= 860;
+  if (showMatches && showStandings) {
+    const matchCount = Math.min(params.matches.length, 10);
+    const useTwoCols = matchCount >= 4 && contentW >= 860;
     const matchRowsNeeded = Math.max(1, Math.ceil(Math.max(1, matchCount) / (useTwoCols ? 2 : 1)));
     const targetMatchRatio = Math.min(0.42, Math.max(0.24, 0.1 + matchRowsNeeded * 0.075));
     const matchesH = Math.floor(bodyH * targetMatchRatio);
 
-    const usedY = drawMatchRowsSection(
+    const usedY = drawCompactMatchRowsSection(
       ctx,
       params.matches,
       crestMap,
       tokens,
       padX,
-      bodyTop + 6,
+      bodyTop + 4,
       contentW,
       matchesH,
-      sectionLabel,
-      false
+      sectionLabel
     );
 
-    const standingsTop = usedY + 22;
+    const standingsTop = usedY + 20;
     drawStandingsSection(
       ctx,
       params.standings,
@@ -816,35 +1284,32 @@ export async function renderPosterToCanvas(
       padX,
       standingsTop,
       contentW,
-      bodyBottom - standingsTop - 8,
-      true
+      bodyBottom - standingsTop - 6,
+      false
     );
   } else if (showStandings) {
-    // Standings-only full canvas
     drawStandingsSection(
       ctx,
       params.standings,
       crestMap,
       tokens,
       padX,
-      bodyTop + 6,
+      bodyTop + 4,
       contentW,
-      bodyH - 12,
+      bodyH - 10,
       true
     );
   } else {
-    // Matches-only full canvas
-    drawMatchRowsSection(
+    drawShowcaseMatchesSection(
       ctx,
       params.matches,
       crestMap,
       tokens,
       padX,
-      bodyTop + 6,
+      bodyTop + 4,
       contentW,
-      bodyH - 12,
-      sectionLabel,
-      false
+      bodyH - 10,
+      sectionLabel
     );
   }
 
@@ -865,8 +1330,8 @@ export async function renderPosterToCanvas(
   ctx.fillText('www.cegaajansphoto.com', padX, footerCenterY);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = tokens.accent;
+  ctx.fillStyle = tokens.accentText;
   ctx.font = `700 16px ${FONT_BODY}`;
-  ctx.fillText('KKTC Futbol & Spor Medyası · CeGa Ajans', width - padX, footerCenterY);
+  ctx.fillText('KKTC Futbolu - CEGA AJANS PHOTO', width - padX, footerCenterY);
   ctx.restore();
 }

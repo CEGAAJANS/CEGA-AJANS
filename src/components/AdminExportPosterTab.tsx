@@ -4,6 +4,7 @@ import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import { computeStandingsFromMatches, getCyprusDateKey } from '../data/supabaseMatches';
 import type { KtffLeagueOption, KtffMatchItem, KtffStandingRow } from '../types';
 import {
+  getPosterCanvasSpec,
   POSTER_TEMPLATES,
   renderPosterToCanvas,
   type PosterContentMode,
@@ -95,7 +96,7 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
     const aksa = leagues.find((l) => l.slug === 'aksa-super-lig-163');
     return aksa?.slug || leagues[0]?.slug || 'aksa-super-lig-163';
   });
-  const [template, setTemplate] = useState<PosterTemplateId>('G1');
+  const [template, setTemplate] = useState<PosterTemplateId>('D1_DARK');
   const [mode, setMode] = useState<PosterContentMode>('both_week');
   const [selectedWeek, setSelectedWeek] = useState<number | 'auto'>('auto');
   const [selectedDateIso, setSelectedDateIso] = useState<string>(() => getCyprusDateKey(new Date()));
@@ -202,6 +203,10 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
   const resolvedSubtitle = customSubtitle.trim() || autoSubtitle;
   const currentTemplateMeta =
     POSTER_TEMPLATES.find((t) => t.id === template) || POSTER_TEMPLATES[0];
+  const activeCanvasSpec = useMemo(
+    () => getPosterCanvasSpec(mode, filteredMatches.length, leagueStandings.length),
+    [mode, filteredMatches.length, leagueStandings.length]
+  );
 
   // Live Canvas preview render
   useEffect(() => {
@@ -286,11 +291,11 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
           </p>
         </div>
 
-        {/* 1. Template Selection (G1 - G5) */}
+        {/* 1. Theme Selection (D1 Dark / Light) */}
         <div className="space-y-2">
           <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
             <Layers className="w-3.5 h-3.5 text-accent" />
-            <span>Tasarım Şablonu (G1 – G5)</span>
+            <span>Tema Seçimi (Koyu / Aydınlık)</span>
           </label>
           <div className="grid grid-cols-1 gap-1.5">
             {POSTER_TEMPLATES.map((item) => {
@@ -465,8 +470,9 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
             </h3>
           </div>
           <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
-            {currentTemplateMeta.width} × {currentTemplateMeta.height} px ·{' '}
-            {mode !== 'standings' ? `${filteredMatches.length} maç · ` : ''}
+            {activeCanvasSpec.aspectLabel} ·{' '}
+            {mode !== 'standings' ? `${filteredMatches.length} maç` : ''}
+            {mode === 'both_week' || mode === 'both_day' ? ' · ' : ''}
             {mode !== 'weekly' && mode !== 'daily' ? `${leagueStandings.length} takım` : ''}
           </span>
         </div>
