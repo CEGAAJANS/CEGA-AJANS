@@ -118,6 +118,7 @@ import {
   buildMatchAlertEventKey,
   getFiredMatchAlertKeys,
   hasFiredMatchAlertKey,
+  isPlausibleSecondHalfMatch,
   isReminderDisabledLeague,
   loadMatchReminders,
   markMatchAlertKeyFired,
@@ -1136,7 +1137,8 @@ export default function App() {
             kickoffNotified: isNowLive ? true : nextRem.kickoffNotified,
             halfTimeNotified: isNowHalfTime ? true : nextRem.halfTimeNotified,
             secondHalfNotified:
-              nextRem.halfTimeNotified && isNowLive && !isNowHalfTime
+              nextRem.halfTimeNotified &&
+              isPlausibleSecondHalfMatch(matchedItem, kickoffAt, now)
                 ? true
                 : nextRem.secondHalfNotified,
             lastScore:
@@ -1364,7 +1366,11 @@ export default function App() {
             nextRem = { ...nextRem, halfTimeNotified: true };
           }
 
-          if (rem.halfTimeNotified && isNowLive && !isNowHalfTime && !rem.secondHalfNotified) {
+          if (
+            rem.halfTimeNotified &&
+            !rem.secondHalfNotified &&
+            isPlausibleSecondHalfMatch(matchedItem, kickoffAt, now)
+          ) {
             changed = true;
             pushMatchAlert(
               {
@@ -1842,11 +1848,21 @@ export default function App() {
         }
       }
     };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || Date.now() - lastLivePollAtRef.current >= 4_000) {
+        resumeSyncPendingRef.current = true;
+        void pollLiveMatchesLightweight();
+      } else {
+        void syncFiredKeysFromServiceWorkerCache();
+      }
+    };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
 
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, [hasActiveOrImminentMatch, pollLiveMatchesLightweight]);
 

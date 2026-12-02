@@ -1302,11 +1302,18 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   const minute = normalizeTr(String(prev.minute || ''));
   const wasHT =
     Boolean(prev.is_half_time) ||
-    status.includes('devre') ||
+    status.includes('devre arasi') ||
+    status === 'devre' ||
     status === 'iy' ||
+    status === 'i.y.' ||
     status === 'ht' ||
+    status === 'da' ||
     minute === 'iy' ||
-    minute === 'ht';
+    minute === 'i.y.' ||
+    minute === 'ht' ||
+    minute === 'da' ||
+    minute === 'devre' ||
+    minute.includes('devre arasi');
   const wasPlayed =
     !wasHT &&
     (status.includes('sonucu') ||
@@ -1321,6 +1328,75 @@ function derivePrevPhase(prev: Record<string, unknown>): {
         status === 'live' ||
         /^\d+/.test(minute)));
   return { wasLive, wasPlayed, wasHT };
+}
+
+function parseClockMinuteBase(raw?: string | null): number | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  const apo = trimmed.match(/\b(\d{1,3})(?:\+\d{1,2})?\s*['’]/);
+  if (apo) return Number.parseInt(apo[1], 10);
+  const bare = trimmed.match(/^(\d{1,3})(?:\+\d{1,2})?$/);
+  return bare ? Number.parseInt(bare[1], 10) : null;
+}
+
+function hasSecondHalfSignal(
+  statusText?: string | null,
+  minuteText?: string | null,
+  events?: ParsedMatchEvent[],
+  elapsedMin: number = Number.NaN
+): boolean {
+  const stNorm = normalizeTr(statusText || '');
+  const minNorm = normalizeTr(minuteText || '');
+  const combined = `${stNorm} ${minNorm}`.trim();
+
+  if (
+    stNorm.includes('devre arasi') ||
+    minNorm.includes('devre arasi') ||
+    stNorm === 'iy' ||
+    minNorm === 'iy' ||
+    stNorm === 'i.y.' ||
+    minNorm === 'i.y.' ||
+    stNorm === 'ht' ||
+    minNorm === 'ht' ||
+    stNorm === 'da' ||
+    minNorm === 'da' ||
+    combined.includes('1. devre') ||
+    combined.includes('1. yari') ||
+    combined.includes('ilk yari') ||
+    /\b1h\b/.test(combined)
+  ) {
+    return false;
+  }
+
+  const explicitMin = parseClockMinuteBase(minuteText) ?? parseClockMinuteBase(statusText);
+  if (explicitMin !== null) {
+    if (explicitMin <= 45) return false;
+    if (explicitMin >= 46 && explicitMin <= 130) return true;
+  }
+
+  if (
+    combined.includes('2. devre') ||
+    combined.includes('2. yari') ||
+    combined.includes('ikinci devre') ||
+    combined.includes('ikinci yari') ||
+    /\b2h\b/.test(combined) ||
+    combined.includes('uzatma')
+  ) {
+    return true;
+  }
+
+  if (Array.isArray(events)) {
+    for (const ev of events) {
+      const evMin = parseClockMinuteBase(ev?.minute);
+      if (evMin !== null && evMin >= 46 && evMin <= 130) {
+        return true;
+      }
+    }
+  }
+
+  // Generic "Canlı" / "Oynanıyor" without explicit minute or 2nd-half label:
+  // only allow exiting Half Time once >= 59m have elapsed since kickoff.
+  return Number.isFinite(elapsedMin) && elapsedMin >= 59;
 }
 
 type PushMatchPhase =
@@ -2531,11 +2607,28 @@ Deno.serve(async (req) => {
           }
         } else if (isHeroLiveText) {
           if (liveAllowed) {
-            match.status = 'Canlı';
-            match.minute = minM ? `${minM[1]}'` : match.minute || 'CANLI';
-            match.is_half_time = false;
-            match._isLive = true;
-            match._isPlayed = false;
+            const wasAlreadyHT = Boolean(prevPhase?.wasHT) || parsed.hasTimelineHalfTime;
+            const heroMinuteLabel = minM ? `${minM[1]}'` : match.minute || 'CANLI';
+            const confirmedSecondHalf =
+              !wasAlreadyHT ||
+              hasSecondHalfSignal(parsed.heroStatus, heroMinuteLabel, match.events, elapsedMin);
+            if (confirmedSecondHalf) {
+              match.status = 'Canlı';
+              match.minute = heroMinuteLabel;
+              match.is_half_time = false;
+              match._isLive = true;
+              match._isPlayed = false;
+            } else {
+              match.status = 'Devre Arası';
+              match.minute = 'İY';
+              match.is_half_time = true;
+              match.half_time_score =
+                typeof prev?.half_time_score === 'string' && prev.half_time_score.trim()
+                  ? prev.half_time_score
+                  : `${match.home_score} - ${match.away_score}`;
+              match._isLive = true;
+              match._isPlayed = false;
+            }
           } else {
             match.status = 'Programda';
             match.minute = '';
@@ -2631,6 +2724,30 @@ Deno.serve(async (req) => {
         }
       }
     });
+
+    // 4b. Final Half-Time lock safeguard: never exit Half Time on generic/1st-half flickers
+    for (const match of allScrapedMatches) {
+      const prev = prevById.get(match.id);
+      if (!prev || prev.manual_override === true) continue;
+      const prevPhase = derivePrevPhase(prev);
+      if (
+        prevPhase.wasHT &&
+        match._isLive &&
+        !match.is_half_time &&
+        !match._isPlayed &&
+        !hasSecondHalfSignal(match.status, match.minute, match.events, getElapsedMin(match))
+      ) {
+        match.status = 'Devre Arası';
+        match.minute = 'İY';
+        match.is_half_time = true;
+        match.half_time_score =
+          typeof prev.half_time_score === 'string' && prev.half_time_score.trim()
+            ? prev.half_time_score
+            : `${match.home_score} - ${match.away_score}`;
+        match._isLive = true;
+        match._isPlayed = false;
+      }
+    }
 
     // 5. Upsert into Supabase using EXACT verified columns of public.matches, standings, top_scorers
     if (allScrapedMatches.length > 0) {
@@ -3002,7 +3119,13 @@ Deno.serve(async (req) => {
       }
 
       // C2) Second Half Kickoff (2. Yarı Başladı)
-      if (wasHT && next._isLive && !next.is_half_time && !next._isPlayed) {
+      const secondHalfAllowed = hasSecondHalfSignal(
+        next.status,
+        next.minute,
+        next.events,
+        getElapsedMin(next)
+      );
+      if (wasHT && next._isLive && !next.is_half_time && !next._isPlayed && secondHalfAllowed) {
         await dispatchOnce(
           `${next.id}:secondhalf`,
           next.id,

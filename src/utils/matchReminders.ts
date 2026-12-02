@@ -572,6 +572,120 @@ export function buildMatchAlertEventKey(
   return `${matchId}:${phase}`;
 }
 
+function normalizeSecondHalfCheckText(value?: string): string {
+  return (value || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .trim();
+}
+
+/**
+ * Prevents premature "2. Yarı Başladı" alerts when KTFF momentarily displays
+ * generic "Canlı", "45+2'", or "1. Devre" while a match is still at Half Time.
+ */
+export function isPlausibleSecondHalfMatch(
+  match:
+    | {
+        isLive?: boolean;
+        isHalfTime?: boolean;
+        isPlayed?: boolean;
+        status?: string;
+        minute?: string;
+        events?: Array<{ minute?: string }>;
+      }
+    | undefined,
+  kickoffAtMs?: number,
+  nowMs: number = Date.now()
+): boolean {
+  if (!match || !match.isLive || match.isHalfTime || match.isPlayed) {
+    return false;
+  }
+
+  const statusNorm = normalizeSecondHalfCheckText(match.status);
+  const minuteNorm = normalizeSecondHalfCheckText(match.minute);
+  const combined = `${statusNorm} ${minuteNorm}`.trim();
+
+  if (
+    statusNorm.includes('devre arasi') ||
+    minuteNorm.includes('devre arasi') ||
+    statusNorm === 'iy' ||
+    minuteNorm === 'iy' ||
+    statusNorm === 'ht' ||
+    minuteNorm === 'ht' ||
+    statusNorm === 'da' ||
+    minuteNorm === 'da' ||
+    combined.includes('halftime') ||
+    combined.includes('half_time') ||
+    combined.includes('1. devre') ||
+    combined.includes('1. yari') ||
+    combined.includes('ilk yari') ||
+    combined.includes('1st_half') ||
+    combined.includes('first_half') ||
+    /\b1h\b/.test(combined)
+  ) {
+    return false;
+  }
+
+  const parseClockMinute = (raw?: string): number | null => {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    const apostropheMatch = trimmed.match(/\b(\d{1,3})(?:\+\d{1,2})?\s*['’]/);
+    if (apostropheMatch) {
+      return Number.parseInt(apostropheMatch[1], 10);
+    }
+    const bareMatch = trimmed.match(/^(\d{1,3})(?:\+\d{1,2})?$/);
+    if (bareMatch) {
+      return Number.parseInt(bareMatch[1], 10);
+    }
+    return null;
+  };
+
+  const explicitMin = parseClockMinute(match.minute) ?? parseClockMinute(match.status);
+  if (explicitMin !== null) {
+    if (explicitMin <= 45) return false;
+    if (explicitMin >= 46 && explicitMin <= 130) return true;
+  }
+
+  if (
+    combined.includes('2. devre') ||
+    combined.includes('2. yari') ||
+    combined.includes('ikinci devre') ||
+    combined.includes('ikinci yari') ||
+    combined.includes('2nd_half') ||
+    combined.includes('second_half') ||
+    /\b2h\b/.test(combined) ||
+    combined.includes('uzatma') ||
+    combined.includes('extra_time') ||
+    combined.includes('penalt')
+  ) {
+    return true;
+  }
+
+  if (Array.isArray(match.events)) {
+    for (const ev of match.events) {
+      const evMin = parseClockMinute(ev?.minute);
+      if (evMin !== null && evMin >= 46 && evMin <= 130) {
+        return true;
+      }
+    }
+  }
+
+  // Generic "Canlı" without explicit minute/half: require >= 59m elapsed since kickoff
+  // (45m 1st half + stoppage + ~13-15m half-time break)
+  const elapsedMin =
+    typeof kickoffAtMs === 'number' && Number.isFinite(kickoffAtMs)
+      ? (nowMs - kickoffAtMs) / 60_000
+      : Number.NaN;
+  return Number.isFinite(elapsedMin) && elapsedMin >= 59;
+}
+
 let firedAlertMapCache: Record<string, number> | null = null;
 let firedAlertsPersistTimer: number | null = null;
 let firedAlertsUnloadAttached = false;

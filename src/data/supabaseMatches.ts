@@ -586,7 +586,10 @@ function resolveMatchPhase(row: RawRow): {
     flagHalfTime === true ||
     statusNorm === 'ht' ||
     statusNorm === 'iy' ||
+    statusNorm === 'i.y.' ||
     statusNorm === 'da' ||
+    statusNorm === 'd.a.' ||
+    statusNorm === 'devre' ||
     statusNorm === 'halftime' ||
     statusNorm === 'half_time' ||
     statusNorm === 'half-time' ||
@@ -594,11 +597,15 @@ function resolveMatchPhase(row: RawRow): {
     statusNorm.includes('devre arasi') ||
     periodNorm === 'ht' ||
     periodNorm === 'iy' ||
+    periodNorm === 'i.y.' ||
     periodNorm === 'halftime' ||
     periodNorm === 'half_time' ||
     periodNorm.includes('devre arasi') ||
     minuteNorm === 'ht' ||
     minuteNorm === 'iy' ||
+    minuteNorm === 'i.y.' ||
+    minuteNorm === 'd.a.' ||
+    minuteNorm === 'devre' ||
     minuteNorm.includes('devre arasi');
 
   const isFinishedByStatus =

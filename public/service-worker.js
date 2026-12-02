@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v66';
+const CACHE_NAME = 'cegaajans-pwa-v67';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -253,12 +253,37 @@ async function runSwBackgroundNotificationSync() {
           if (idx === -1) continue;
           const snap = updatedSnapshots[idx];
 
-          const st = String(row.status || '').toLowerCase();
-          const min = String(row.minute || '').toLowerCase();
-          const isHT = Boolean(row.is_half_time) || st.includes('devre') || min === 'iy';
+          const normSw = (v) =>
+            String(v || '')
+              .replace(/İ/g, 'i')
+              .replace(/I/g, 'i')
+              .toLowerCase()
+              .replace(/ı/g, 'i')
+              .replace(/ğ/g, 'g')
+              .replace(/ü/g, 'u')
+              .replace(/ş/g, 's')
+              .replace(/ö/g, 'o')
+              .replace(/ç/g, 'c')
+              .trim();
+          const st = normSw(row.status);
+          const min = normSw(row.minute);
+          const isHT =
+            Boolean(row.is_half_time) ||
+            st.includes('devre arasi') ||
+            st === 'devre' ||
+            st === 'iy' ||
+            st === 'i.y.' ||
+            st === 'ht' ||
+            st === 'da' ||
+            min === 'iy' ||
+            min === 'i.y.' ||
+            min === 'ht' ||
+            min === 'da' ||
+            min === 'devre' ||
+            min.includes('devre arasi');
           const isPlayed =
             !isHT && (st.includes('sonucu') || st === 'ms' || st === 'ft' || st === 'bitti');
-          const isLive = isHT || (!isPlayed && (st.includes('canlı') || st.includes('canli') || /^\d+/.test(min)));
+          const isLive = isHT || (!isPlayed && (st.includes('canli') || /^\d+/.test(min)));
           const scoreStr = `${row.home_score ?? 0} - ${row.away_score ?? 0}`;
           const kickoffMs = row.match_time ? Date.parse(row.match_time) : snap.kickoffAt || NaN;
 
@@ -367,7 +392,55 @@ async function runSwBackgroundNotificationSync() {
             snap.halfTimeNotified = true;
           }
 
-          if (snap.halfTimeNotified && isLive && !isHT && !isPlayed && !snap.secondHalfNotified) {
+          const parseSwMin = (raw) => {
+            const trimmed = String(raw || '').trim();
+            const apo = trimmed.match(/\b(\d{1,3})(?:\+\d{1,2})?\s*['’]/);
+            if (apo) return Number.parseInt(apo[1], 10);
+            const bare = trimmed.match(/^(\d{1,3})(?:\+\d{1,2})?$/);
+            return bare ? Number.parseInt(bare[1], 10) : null;
+          };
+          const elapsedMin = Number.isFinite(kickoffMs) ? (now - kickoffMs) / 60000 : NaN;
+          const isPlausibleSecondHalfSw = (() => {
+            if (!isLive || isHT || isPlayed) return false;
+            const combined = `${st} ${min}`.trim();
+            if (
+              combined.includes('1. devre') ||
+              combined.includes('1. yari') ||
+              combined.includes('ilk yari') ||
+              combined.includes('devre arasi')
+            ) {
+              return false;
+            }
+            const explicitMin = parseSwMin(row.minute) ?? parseSwMin(row.status);
+            if (explicitMin !== null) {
+              if (explicitMin <= 45) return false;
+              if (explicitMin >= 46 && explicitMin <= 130) return true;
+            }
+            if (
+              combined.includes('2. devre') ||
+              combined.includes('2. yari') ||
+              combined.includes('ikinci devre') ||
+              combined.includes('ikinci yari') ||
+              combined.includes('uzatma')
+            ) {
+              return true;
+            }
+            const evList = Array.isArray(row.events) ? row.events : [];
+            for (const ev of evList) {
+              const evMin = parseSwMin(ev && ev.minute);
+              if (evMin !== null && evMin >= 46 && evMin <= 130) return true;
+            }
+            return Number.isFinite(elapsedMin) && elapsedMin >= 59;
+          })();
+
+          if (
+            snap.halfTimeNotified &&
+            isLive &&
+            !isHT &&
+            !isPlayed &&
+            !snap.secondHalfNotified &&
+            isPlausibleSecondHalfSw
+          ) {
             await pushLocalIfMissing(
               `${id}:secondhalf`,
               `🔴 CANLI · 2. Yarı Başladı (${row.league || 'KTFF'})`,
@@ -377,7 +450,6 @@ async function runSwBackgroundNotificationSync() {
             snap.secondHalfNotified = true;
           }
 
-          const elapsedMin = Number.isFinite(kickoffMs) ? (now - kickoffMs) / 60000 : NaN;
           if (
             isPlayed &&
             !isHT &&
