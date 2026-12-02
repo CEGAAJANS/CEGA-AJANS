@@ -1258,7 +1258,15 @@ const BroadcastMatchCard = React.memo<{
           <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums truncate px-7">
             {leagueShortName}
             {isFinished
-              ? ` · ${t('fullTimeShort')}${shortDate ? ` · ${shortDate}` : ''}`
+              ? ` · ${
+                  /uzt|uzatma/i.test(match.status || '')
+                    ? lang === 'en'
+                      ? 'AET'
+                      : 'MS (Uzt.)'
+                    : /pen/i.test(match.status || '')
+                      ? (match.status || '').replace(/^Maç Sonucu\s*·\s*/i, '')
+                      : t('fullTimeShort')
+                }${shortDate ? ` · ${shortDate}` : ''}`
               : shortDate
                 ? ` · ${shortDate}`
                 : !isUnknownMatchTime(match.time)

@@ -217,16 +217,72 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   const isHalfTime = Boolean(match.isHalfTime);
   const displayTime = isUnknownMatchTime(match.time) ? '--:--' : match.time;
   const displayTimeDetail = isUnknownMatchTime(match.time) ? 'Saati Belirlenecek' : match.time;
+  const rawHomeScore = detail?.homeScore ?? match.homeScore ?? '';
+  const rawAwayScore = detail?.awayScore ?? match.awayScore ?? '';
+  const regularScoreText = detail?.regularScoreText ?? match.regularScoreText;
+  const penaltyScoreText = detail?.penaltyScoreText ?? match.penaltyScoreText;
+  const statusNorm = (detail?.statusLabel || match.status || '')
+    .toLocaleLowerCase('tr-TR')
+    .trim();
+  const minuteNorm = (match.minute || '').toLocaleLowerCase('tr-TR').trim();
+  const isPenaltyMatch =
+    Boolean(penaltyScoreText) ||
+    statusNorm.includes('pen.') ||
+    statusNorm.includes('penalt') ||
+    minuteNorm.includes('penalt');
+  const isExtraTimeMatch =
+    Boolean(regularScoreText) ||
+    statusNorm.includes('uzatma') ||
+    statusNorm.includes('uzt') ||
+    statusNorm === 'aet' ||
+    minuteNorm.includes('uzatma') ||
+    (() => {
+      const m = match.minute?.match(/^(\d{1,3})/);
+      const base = m ? Number.parseInt(m[1], 10) : 0;
+      return base >= 91 && base <= 135;
+    })();
+  const cornerBadgeText = isPenaltyMatch
+    ? t('penaltyBadge')
+    : isExtraTimeMatch
+      ? t('extraTimeBadge')
+      : '';
+
+  const leagueKey = `${detail?.leagueLabel || match.leagueName || ''} ${match.leagueSlug || ''}`
+    .toLocaleLowerCase('tr-TR');
+  const isCupOrKnockout =
+    /kupa|cup|eleme|play[- ]?off/i.test(leagueKey) ||
+    isExtraTimeMatch ||
+    isPenaltyMatch;
+
+  let winnerSide: 'home' | 'away' | null = null;
+  if (isPlayed && isCupOrKnockout) {
+    const hNum = Number.parseInt(rawHomeScore || '0', 10);
+    const aNum = Number.parseInt(rawAwayScore || '0', 10);
+    if (!Number.isNaN(hNum) && !Number.isNaN(aNum)) {
+      if (hNum > aNum) winnerSide = 'home';
+      else if (aNum > hNum) winnerSide = 'away';
+      else if (penaltyScoreText) {
+        const pm = penaltyScoreText.match(/(\d+)\s*-\s*(\d+)/);
+        if (pm) {
+          const ph = Number.parseInt(pm[1], 10);
+          const pa = Number.parseInt(pm[2], 10);
+          if (ph > pa) winnerSide = 'home';
+          else if (pa > ph) winnerSide = 'away';
+        }
+      }
+    }
+  }
+
   const scoreDisplay =
     isPlayed || isLive
-      ? `${detail?.homeScore || match.homeScore || '0'} - ${detail?.awayScore || match.awayScore || '0'}`
+      ? `${rawHomeScore || '0'} - ${rawAwayScore || '0'}`
       : displayTime || 'vs';
   const statusText = isHalfTime
     ? `${t('halfTime')} (${t('halfTimeShort')})`
     : isLive
       ? match.minute || t('liveBadge')
       : isPlayed
-        ? t('fullTime')
+        ? translateMatchStatus(detail?.statusLabel || match.status || t('fullTime'), lang)
         : detail?.statusLabel
           ? translateMatchStatus(detail.statusLabel, lang)
           : t('scheduled');
@@ -348,22 +404,56 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 {homeTeam}
               </span>
               <TeamFormStrip entries={homeFormEntries} lang={lang} />
+              {winnerSide && (
+                <div className="min-h-[24px] flex items-center justify-center">
+                  {winnerSide === 'home' && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500/15 dark:bg-accent/15 border border-amber-500/40 dark:border-accent/40 text-[9.5px] sm:text-[10px] font-extrabold tracking-wider uppercase text-amber-800 dark:text-accent whitespace-nowrap">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-accent shrink-0" />
+                      <span>{t('advancedRoundBadge')}</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Score Center */}
             <div className="flex flex-col items-center shrink-0">
+              {(isPlayed || isLive) && regularScoreText && (
+                <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-white/90 dark:bg-[#1B1E28] border border-zinc-300 dark:border-zinc-700/80 text-[10.5px] sm:text-[11px] leading-none whitespace-nowrap shadow-2xs">
+                  <span className="font-medium text-zinc-500 dark:text-zinc-400">
+                    {t('regularTimeLabel')}
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-zinc-900 dark:text-white">
+                    {regularScoreText}
+                  </span>
+                </div>
+              )}
+
               {isPlayed || isLive ? (
-                <span
-                  className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl font-mono text-lg sm:text-2xl font-bold tabular-nums whitespace-nowrap ${
-                    isHalfTime
-                      ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
-                      : isLive
-                        ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
-                        : 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/40'
-                  }`}
-                >
-                  {scoreDisplay}
-                </span>
+                <div className={`relative inline-flex ${cornerBadgeText && !regularScoreText ? 'mt-1.5' : ''}`}>
+                  <span
+                    className={`px-4 sm:px-6 py-1.5 sm:py-2.5 rounded-xl font-mono text-xl sm:text-3xl font-bold tabular-nums whitespace-nowrap ${
+                      isHalfTime
+                        ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
+                        : isLive
+                          ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
+                          : 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/45'
+                    }`}
+                  >
+                    {scoreDisplay}
+                  </span>
+                  {cornerBadgeText && !isHalfTime && (
+                    <span
+                      className={`absolute -top-2 -right-2 px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-extrabold tracking-wider uppercase leading-none shadow-sm ring-2 ring-zinc-100 dark:ring-[#13151C] ${
+                        isLive
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-accent text-accent-fg'
+                      }`}
+                    >
+                      {cornerBadgeText}
+                    </span>
+                  )}
+                </div>
               ) : (
                 <div className="px-4 sm:px-5 py-2 rounded-xl bg-white dark:bg-[#232632] border border-zinc-300 dark:border-zinc-700/80 flex flex-col items-center justify-center leading-none">
                   <span
@@ -379,7 +469,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   )}
                 </div>
               )}
-              <span className="mt-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
+              <span className="mt-2 text-[11px] sm:text-xs font-semibold text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5">
                 {isLive && (
                   <span
                     className={`w-1.5 h-1.5 rounded-full animate-pulse ${
@@ -410,6 +500,16 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 {awayTeam}
               </span>
               <TeamFormStrip entries={awayFormEntries} lang={lang} />
+              {winnerSide && (
+                <div className="min-h-[24px] flex items-center justify-center">
+                  {winnerSide === 'away' && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500/15 dark:bg-accent/15 border border-amber-500/40 dark:border-accent/40 text-[9.5px] sm:text-[10px] font-extrabold tracking-wider uppercase text-amber-800 dark:text-accent whitespace-nowrap">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-accent shrink-0" />
+                      <span>{t('advancedRoundBadge')}</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

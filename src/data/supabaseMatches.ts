@@ -626,6 +626,8 @@ function resolveMatchPhase(row: RawRow): {
     statusNorm.includes('sona erdi') ||
     statusNorm.includes('mac bitti') ||
     statusNorm.includes('mac sonucu') ||
+    statusNorm.includes('uzatma sonucu') ||
+    statusNorm.includes('penaltilarla') ||
     periodNorm === 'ft' ||
     periodNorm === 'ms' ||
     periodNorm === 'finished';
@@ -705,12 +707,19 @@ function resolveMatchPhase(row: RawRow): {
   if (isHalfTime) {
     statusLabel = 'Devre Arası';
   } else if (isPlayed) {
-    statusLabel =
-      statusNorm === 'aet'
-        ? 'Uzatma Sonucu'
-        : statusNorm === 'pen'
-          ? 'Penaltılarla Bitti'
-          : 'Maç Sonucu';
+    if (statusNorm.includes('pen.') && rawStatus) {
+      statusLabel = rawStatus;
+    } else if (statusNorm === 'pen' || statusNorm.includes('penaltilarla')) {
+      statusLabel = 'Penaltılarla Bitti';
+    } else if (
+      statusNorm === 'aet' ||
+      statusNorm.includes('uzt') ||
+      statusNorm.includes('uzatma')
+    ) {
+      statusLabel = 'Uzatma Sonucu';
+    } else {
+      statusLabel = 'Maç Sonucu';
+    }
   } else if (isLive) {
     let periodLabel = '';
     if (
@@ -1639,18 +1648,157 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     }
   }
 
-  const normalizedHomeScore =
+  let normalizedHomeScore =
     homeScore !== undefined ? homeScore : phase.isLive || phase.isPlayed ? '0' : '';
-  const normalizedAwayScore =
+  let normalizedAwayScore =
     awayScore !== undefined ? awayScore : phase.isLive || phase.isPlayed ? '0' : '';
+
+  const { dateLabel, shortDate, time, kickoffIso } = parseDateAndTime(row);
+  const events = parseEventsFromRow(row, resolvedHomeTeam, resolvedAwayTeam);
+  const manualOverride = Boolean(row.manual_override ?? row.manualOverride);
+
+  const getEventBaseMinute = (minuteStr?: string): number => {
+    const m = String(minuteStr || '').trim().match(/^(\d{1,3})/);
+    return m ? Number.parseInt(m[1], 10) : 0;
+  };
+
+  // Defense-in-depth for cup Extra Time matches: if events already include >=91' goal(s)
+  // (e.g. 104' 4-5) while stored score is still on the 90-minute score (e.g. 4-4), reconcile cleanly.
+  const hasExtraTimeGoal = events.some((ev) => {
+    if (ev.type !== 'goal') return false;
+    const baseMin = getEventBaseMinute(ev.minute);
+    return baseMin >= 91 && baseMin <= 135;
+  });
+
+  if (!manualOverride && hasExtraTimeGoal && (phase.isLive || phase.isPlayed)) {
+    const goalEvents = events.filter((ev) => ev.type === 'goal');
+    const goalHome = goalEvents.filter((ev) => ev.side === 'home').length;
+    const goalAway = goalEvents.filter((ev) => ev.side === 'away').length;
+    const curHome = Number.parseInt(normalizedHomeScore || '0', 10) || 0;
+    const curAway = Number.parseInt(normalizedAwayScore || '0', 10) || 0;
+    if (
+      goalHome + goalAway === goalEvents.length &&
+      goalHome >= curHome &&
+      goalAway >= curAway &&
+      (goalHome > curHome || goalAway > curAway)
+    ) {
+      normalizedHomeScore = String(goalHome);
+      normalizedAwayScore = String(goalAway);
+    } else {
+      const latestEtSnap = [...goalEvents]
+        .reverse()
+        .find((ev) => {
+          const baseHit = String(ev.minute || '').trim().match(/^(\d{1,3})/);
+          const baseMin = baseHit ? Number.parseInt(baseHit[1], 10) : 0;
+          return baseMin >= 91 && Boolean(ev.scoreSnapshot);
+        })?.scoreSnapshot;
+      const snapMatch = latestEtSnap?.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+      if (snapMatch) {
+        const snapHome = Number.parseInt(snapMatch[1], 10);
+        const snapAway = Number.parseInt(snapMatch[2], 10);
+        if (
+          snapHome >= curHome &&
+          snapAway >= curAway &&
+          (snapHome > curHome || snapAway > curAway)
+        ) {
+          normalizedHomeScore = String(snapHome);
+          normalizedAwayScore = String(snapAway);
+        }
+      }
+    }
+  }
+
+  const resolvedStatus =
+    phase.isPlayed && hasExtraTimeGoal && phase.statusLabel === 'Maç Sonucu'
+      ? 'Uzatma Sonucu'
+      : phase.statusLabel;
+
+  const statusLower = normalizeText(resolvedStatus);
+  const rawStatusLower = normalizeText(readString(row, ['status', 'match_status', 'matchStatus', 'state', 'durum']) || '');
+  const hasExtraTimeStatus =
+    hasExtraTimeGoal ||
+    statusLower.includes('uzatma') ||
+    statusLower.includes('uzt') ||
+    statusLower === 'aet' ||
+    rawStatusLower.includes('uzatma') ||
+    rawStatusLower.includes('uzt') ||
+    rawStatusLower === 'aet' ||
+    rawStatusLower === 'extra_time';
+  const hasPenalties =
+    statusLower.includes('pen.') ||
+    statusLower.includes('penalt') ||
+    rawStatusLower.includes('pen.') ||
+    rawStatusLower.includes('penalt');
+
+  const rawPenScore =
+    readString(row, ['penalty_score', 'penaltyScore', 'pen_score']) ||
+    resolvedStatus.match(/pen\.\s*(\d{1,2}\s*[-:]\s*\d{1,2})/i)?.[1];
+  const penScoreMatch = rawPenScore?.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
+  const penaltyScoreText = penScoreMatch ? `${penScoreMatch[1]} - ${penScoreMatch[2]}` : undefined;
+
+  const explicitRegularRaw = readString(row, [
+    'regular_score',
+    'regularScore',
+    'normal_score',
+    'normalScore',
+    'score_90',
+  ]);
+  const explicitRegMatch = explicitRegularRaw?.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
+
+  let regularScoreText: string | undefined;
+  if (explicitRegMatch) {
+    regularScoreText = `${explicitRegMatch[1]} - ${explicitRegMatch[2]}`;
+  } else if ((phase.isLive || phase.isPlayed) && (hasExtraTimeStatus || hasPenalties)) {
+    const finalHomeNum = Number.parseInt(normalizedHomeScore || '0', 10);
+    const finalAwayNum = Number.parseInt(normalizedAwayScore || '0', 10);
+    if (!Number.isNaN(finalHomeNum) && !Number.isNaN(finalAwayNum)) {
+      const goalEvents = events.filter((ev) => ev.type === 'goal');
+      const etGoals = goalEvents.filter((ev) => {
+        const bm = getEventBaseMinute(ev.minute);
+        return bm >= 91 && bm <= 135;
+      });
+      const regGoals = goalEvents.filter((ev) => {
+        const bm = getEventBaseMinute(ev.minute);
+        return bm > 0 && bm <= 90;
+      });
+
+      if (etGoals.length > 0) {
+        const allEtHaveSide = etGoals.every((ev) => ev.side === 'home' || ev.side === 'away');
+        const etHome = etGoals.filter((ev) => ev.side === 'home').length;
+        const etAway = etGoals.filter((ev) => ev.side === 'away').length;
+        if (allEtHaveSide && finalHomeNum >= etHome && finalAwayNum >= etAway) {
+          regularScoreText = `${finalHomeNum - etHome} - ${finalAwayNum - etAway}`;
+        } else {
+          const lastRegSnap = [...regGoals]
+            .reverse()
+            .map((ev) => ev.scoreSnapshot?.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/))
+            .find((m) => Boolean(m));
+          if (lastRegSnap) {
+            regularScoreText = `${lastRegSnap[1]} - ${lastRegSnap[2]}`;
+          } else if (regGoals.length > 0 && regGoals.every((ev) => ev.side === 'home' || ev.side === 'away')) {
+            const rHome = regGoals.filter((ev) => ev.side === 'home').length;
+            const rAway = regGoals.filter((ev) => ev.side === 'away').length;
+            regularScoreText = `${rHome} - ${rAway}`;
+          }
+        }
+      } else if (finalHomeNum === finalAwayNum) {
+        // Tied after 90' & ET (e.g. decided by Penalties)
+        regularScoreText = `${finalHomeNum} - ${finalAwayNum}`;
+      } else if (regGoals.length > 0 && regGoals.every((ev) => ev.side === 'home' || ev.side === 'away')) {
+        const rHome = regGoals.filter((ev) => ev.side === 'home').length;
+        const rAway = regGoals.filter((ev) => ev.side === 'away').length;
+        if (rHome !== finalHomeNum || rAway !== finalAwayNum) {
+          regularScoreText = `${rHome} - ${rAway}`;
+        }
+      }
+    }
+  }
 
   const scoreText =
     phase.isLive || phase.isPlayed
       ? `${normalizedHomeScore} - ${normalizedAwayScore}`
       : rawScoreText || 'vs';
 
-  const { dateLabel, shortDate, time, kickoffIso } = parseDateAndTime(row);
-  const events = parseEventsFromRow(row, resolvedHomeTeam, resolvedAwayTeam);
   const officials = parseOfficials(row);
   const lineups = parseLineups(row, resolvedHomeTeam, resolvedAwayTeam, homeLogo, awayLogo);
   const halfTimeScore = readString(row, [
@@ -1679,7 +1827,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     shortDate,
     time,
     minute: phase.minute,
-    status: phase.statusLabel,
+    status: resolvedStatus,
     isHalfTime: phase.isHalfTime,
     halfTimeScore,
     homeTeam: resolvedHomeTeam,
@@ -1689,6 +1837,8 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     homeScore: normalizedHomeScore,
     awayScore: normalizedAwayScore,
     scoreText,
+    regularScoreText,
+    penaltyScoreText,
     isLive: phase.isLive,
     isPlayed: phase.isPlayed,
     matchUrl: cleanMatchUrl,
@@ -1851,6 +2001,8 @@ export function buildMatchDetailFromMatch(match: KtffMatchItem): KtffMatchDetail
     homeScore: match.homeScore || (match.isLive || match.isPlayed ? '0' : ''),
     awayScore: match.awayScore || (match.isLive || match.isPlayed ? '0' : ''),
     scoreText: match.scoreText,
+    regularScoreText: match.regularScoreText,
+    penaltyScoreText: match.penaltyScoreText,
     homeForm: match.homeForm || [],
     awayForm: match.awayForm || [],
     events,

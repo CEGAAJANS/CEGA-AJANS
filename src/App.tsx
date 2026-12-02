@@ -1171,7 +1171,7 @@ export default function App() {
           !isNowHalfTime &&
           (typeof kickoffAt !== 'number' ||
             now - kickoffAt >= 98 * 60_000 ||
-            matchedItem?.status === 'Maç Sonucu');
+            /sonucu|penalt/i.test(matchedItem?.status || ''));
 
         if (
           matchedItem &&

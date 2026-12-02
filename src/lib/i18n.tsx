@@ -145,6 +145,10 @@ const translations = {
     // Match Status & Match Detail Modal
     fullTime: 'Maç Sonucu',
     fullTimeShort: 'MS',
+    regularTimeLabel: 'Normal Süre',
+    extraTimeBadge: 'UZT',
+    penaltyBadge: 'PEN',
+    advancedRoundBadge: 'TUR ATLADI',
     halfTime: 'Devre Arası',
     halfTimeShort: 'İY',
     scheduled: 'Programda',
@@ -411,6 +415,10 @@ const translations = {
     // Match Status & Match Detail Modal
     fullTime: 'Full Time',
     fullTimeShort: 'FT',
+    regularTimeLabel: '90 Min',
+    extraTimeBadge: 'AET',
+    penaltyBadge: 'PEN',
+    advancedRoundBadge: 'ADVANCED',
     halfTime: 'Half Time',
     halfTimeShort: 'HT',
     scheduled: 'Scheduled',
@@ -571,6 +579,13 @@ export function translateMatchStatus(raw: string | undefined, lang: Language): s
   }
   if (lower.includes('devre') || lower === 'iy' || lower === 'ht') {
     return 'Half Time';
+  }
+  if (lower.includes('uzatma sonucu') || lower.includes('uzt.')) {
+    return 'After Extra Time';
+  }
+  if (lower.includes('pen.') || lower.includes('penaltılarla') || lower.includes('penaltilarla')) {
+    const penScoreMatch = s.match(/pen\.\s*(\d+\s*-\s*\d+)/i);
+    return penScoreMatch ? `Pens (${penScoreMatch[1]})` : 'After Penalties';
   }
   if (lower.includes('sonucu') || lower === 'ms' || lower === 'ft' || lower.includes('bitti')) {
     return 'Full Time';

@@ -665,7 +665,10 @@ function parseFixturesFromHtml(
       const timeText = timeBlockMatch ? stripTags(timeBlockMatch[1]) : '';
       const scoreText = scoreBlockMatch ? stripTags(scoreBlockMatch[1]) : '';
 
-      const scoreParts = scoreText.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+      const extraTimeCardMatch = scoreText.match(
+        /(?:uzt\.?|uzatma|aet)[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i
+      );
+      const scoreParts = extraTimeCardMatch || scoreText.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
       const hasScore = Boolean(scoreParts);
       const homeScore = scoreParts ? Number.parseInt(scoreParts[1], 10) : 0;
       const awayScore = scoreParts ? Number.parseInt(scoreParts[2], 10) : 0;
@@ -909,6 +912,9 @@ function parseMatchDetailHtml(html: string): {
   heroStatus: string | null;
   homeScore: number | null;
   awayScore: number | null;
+  regularScore: string | null;
+  extraTimeScore: string | null;
+  penaltyScoreText: string | null;
   hasTimelineHalfTime: boolean;
   hasTimelineFullTime: boolean;
 } {
@@ -919,6 +925,13 @@ function parseMatchDetailHtml(html: string): {
   let heroStatus: string | null = null;
   let homeScore: number | null = null;
   let awayScore: number | null = null;
+  let regularHomeScore: number | null = null;
+  let regularAwayScore: number | null = null;
+  let etHomeScore: number | null = null;
+  let etAwayScore: number | null = null;
+  let penaltyScoreText: string | null = null;
+  let finishHomeScore: number | null = null;
+  let finishAwayScore: number | null = null;
 
   // 1) SportsEvent JSON-LD for stadium, exact startDate, and official eventStatus
   const ldRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
@@ -942,22 +955,52 @@ function parseMatchDetailHtml(html: string): {
     }
   }
 
-  // 2) Hero status & score (for real-time live minute / HT / FT accuracy)
+  // 2) Hero status & score (including Extra Time "(Uzt. X-Y)" and Penalties "(Pen. X-Y)")
   const heroStatusMatch = html.match(
     /<div[^>]*class=["'][^"']*match-hero__status[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
   );
   if (heroStatusMatch) {
     heroStatus = stripTags(heroStatusMatch[1]);
   }
+  const heroResultBlockMatch = html.match(
+    /<div[^>]*class=["'][^"']*match-hero__result[^"']*["'][^>]*>([\s\S]*?)<\/section>/i
+  );
+  const heroResultPlain = heroResultBlockMatch ? stripTags(heroResultBlockMatch[1]) : '';
+
   const heroScoreMatch = html.match(
     /<div[^>]*class=["'][^"']*match-hero__score[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
   );
   if (heroScoreMatch) {
     const scorePair = stripTags(heroScoreMatch[1]).match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
     if (scorePair) {
-      homeScore = Number.parseInt(scorePair[1], 10);
-      awayScore = Number.parseInt(scorePair[2], 10);
+      regularHomeScore = Number.parseInt(scorePair[1], 10);
+      regularAwayScore = Number.parseInt(scorePair[2], 10);
     }
+  }
+
+  const heroEtBlockMatch = html.match(
+    /<[^>]*class=["'][^"']*match-hero__extra-time[^"']*["'][^>]*>([\s\S]*?)<\/(?:small|span|div)>/i
+  );
+  const etPair =
+    (heroEtBlockMatch
+      ? stripTags(heroEtBlockMatch[1]).match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/)
+      : null) ||
+    heroResultPlain.match(/(?:uzt\.?|uzatma|aet)[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i);
+  if (etPair) {
+    etHomeScore = Number.parseInt(etPair[1], 10);
+    etAwayScore = Number.parseInt(etPair[2], 10);
+  }
+
+  const heroPenBlockMatch = html.match(
+    /<[^>]*class=["'][^"']*match-hero__penalt[^"']*["'][^>]*>([\s\S]*?)<\/(?:small|span|div)>/i
+  );
+  const penPair =
+    (heroPenBlockMatch
+      ? stripTags(heroPenBlockMatch[1]).match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/)
+      : null) ||
+    heroResultPlain.match(/(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i);
+  if (penPair) {
+    penaltyScoreText = `${Number.parseInt(penPair[1], 10)}-${Number.parseInt(penPair[2], 10)}`;
   }
 
   // 2b) Timeline milestone markers (DEVRE ARASI / MAÇ SONUCU banners inside .match-timeline)
@@ -966,7 +1009,18 @@ function parseMatchDetailHtml(html: string): {
   );
   const timelinePlain = timelineBlockMatch ? normalizeTr(stripTags(timelineBlockMatch[1])) : '';
   const hasTimelineHalfTime = /\bdevre\s+arasi\b/.test(timelinePlain);
-  const hasTimelineFullTime = /\bmac\s+sonucu\b/.test(timelinePlain);
+  const finishBannerMatch = html.match(
+    /<footer[^>]*class=["'][^"']*match-timeline__finish[^"']*["'][^>]*>([\s\S]*?)<\/footer>/i
+  );
+  const finishPlain = finishBannerMatch ? stripTags(finishBannerMatch[1]) : '';
+  const hasTimelineFullTime = /\bmac\s+sonucu\b/.test(timelinePlain) || Boolean(finishBannerMatch);
+  if (finishPlain) {
+    const finishPair = finishPlain.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+    if (finishPair) {
+      finishHomeScore = Number.parseInt(finishPair[1], 10);
+      finishAwayScore = Number.parseInt(finishPair[2], 10);
+    }
+  }
 
   // 3) Parse .match-timeline__row blocks
   const rowChunks = html.split(/<div[^>]*class=["'][^"']*match-timeline__row[^"']*["'][^>]*>/i).slice(1);
@@ -1097,6 +1151,34 @@ function parseMatchDetailHtml(html: string): {
     parseSideBlock(awayBlock, 'away');
   }
 
+  // Reconcile final score: Extra Time > Timeline Finish Banner > Extra-Time Goal Events > Hero Regular Score
+  if (etHomeScore !== null && etAwayScore !== null) {
+    homeScore = etHomeScore;
+    awayScore = etAwayScore;
+  } else if (hasTimelineFullTime && finishHomeScore !== null && finishAwayScore !== null) {
+    homeScore = finishHomeScore;
+    awayScore = finishAwayScore;
+  } else if (regularHomeScore !== null && regularAwayScore !== null) {
+    homeScore = regularHomeScore;
+    awayScore = regularAwayScore;
+    const goalEvents = events.filter((e) => e.type === 'goal');
+    const hasEtGoal = goalEvents.some((e) => {
+      const base = parseClockMinuteBase(e.minute);
+      return base !== null && base >= 91 && base <= 135;
+    });
+    if (hasEtGoal) {
+      const gh = goalEvents.filter((e) => e.side === 'home').length;
+      const ga = goalEvents.filter((e) => e.side === 'away').length;
+      if (gh + ga === goalEvents.length && gh >= homeScore && ga >= awayScore && (gh > homeScore || ga > awayScore)) {
+        homeScore = gh;
+        awayScore = ga;
+      }
+    }
+  } else if (finishHomeScore !== null && finishAwayScore !== null) {
+    homeScore = finishHomeScore;
+    awayScore = finishAwayScore;
+  }
+
   return {
     events,
     stadium,
@@ -1105,6 +1187,13 @@ function parseMatchDetailHtml(html: string): {
     heroStatus,
     homeScore,
     awayScore,
+    regularScore:
+      regularHomeScore !== null && regularAwayScore !== null
+        ? `${regularHomeScore}-${regularAwayScore}`
+        : null,
+    extraTimeScore:
+      etHomeScore !== null && etAwayScore !== null ? `${etHomeScore}-${etAwayScore}` : null,
+    penaltyScoreText,
     hasTimelineHalfTime,
     hasTimelineFullTime,
   };
@@ -1317,6 +1406,8 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   const wasPlayed =
     !wasHT &&
     (status.includes('sonucu') ||
+      status.includes('uzatma sonucu') ||
+      status.includes('penaltilarla') ||
       status === 'ms' ||
       status === 'ft' ||
       status === 'bitti' ||
@@ -2106,7 +2197,13 @@ Deno.serve(async (req) => {
         if (!storedWeeksByLeague.has(slug)) storedWeeksByLeague.set(slug, new Set<number>());
         storedWeeksByLeague.get(slug)!.add(wk);
         const st = normalizeTr(String(row.status || ''));
-        if (!st.includes('mac sonucu') && st !== 'ms' && st !== 'ft') {
+        if (
+          !st.includes('mac sonucu') &&
+          !st.includes('uzatma sonucu') &&
+          !st.includes('penaltilarla') &&
+          st !== 'ms' &&
+          st !== 'ft'
+        ) {
           incompleteLeagueWeeks.add(`${slug}:${wk}`);
         }
       }
@@ -2566,12 +2663,29 @@ Deno.serve(async (req) => {
 
         const elapsedMin = getElapsedMin(match);
         const hsNorm = parsed.heroStatus ? normalizeTr(parsed.heroStatus) : '';
+        const hasExtraTime =
+          Boolean(parsed.extraTimeScore) ||
+          hsNorm.includes('uzatma') ||
+          match.events.some((e) => {
+            const base = parseClockMinuteBase(e.minute);
+            return base !== null && base >= 91 && base <= 135;
+          });
         const isHeroHalfTime =
-          hsNorm.includes('devre') || hsNorm === 'iy' || hsNorm === 'ht';
+          hsNorm.includes('devre arasi') ||
+          hsNorm === 'devre' ||
+          hsNorm === 'iy' ||
+          hsNorm === 'i.y.' ||
+          hsNorm === 'ht' ||
+          hsNorm === 'da';
+        const isPenaltyShootoutCompleted =
+          hsNorm.includes('penaltilarla') ||
+          (hsNorm.includes('penalti') && (parsed.hasTimelineFullTime || Boolean(parsed.penaltyScoreText)));
+        const isPenaltyShootoutLive =
+          hsNorm.includes('penalti') && !isPenaltyShootoutCompleted && !hsNorm.includes('sonucu');
         const isHeroFullTime =
           hsNorm.includes('mac sonucu') ||
           hsNorm.includes('uzatma sonucu') ||
-          hsNorm.includes('penalti') ||
+          isPenaltyShootoutCompleted ||
           hsNorm === 'ms' ||
           hsNorm === 'ft' ||
           hsNorm === 'bitti' ||
@@ -2587,7 +2701,8 @@ Deno.serve(async (req) => {
           hsNorm.includes('2. yari') ||
           hsNorm.includes('1. devre') ||
           hsNorm.includes('2. devre') ||
-          hsNorm.includes('uzatma');
+          hsNorm.includes('uzatma') ||
+          isPenaltyShootoutLive;
 
         const liveAllowed = isLiveTrackedLeague(match.league_slug, match.league);
         if (isHeroHalfTime) {
@@ -2595,7 +2710,9 @@ Deno.serve(async (req) => {
             match.status = 'Devre Arası';
             match.minute = 'İY';
             match.is_half_time = true;
-            match.half_time_score = `${match.home_score} - ${match.away_score}`;
+            if (!hasExtraTime || !prev?.half_time_score) {
+              match.half_time_score = `${match.home_score} - ${match.away_score}`;
+            }
             match._isLive = true;
             match._isPlayed = false;
           } else {
@@ -2608,7 +2725,13 @@ Deno.serve(async (req) => {
         } else if (isHeroLiveText) {
           if (liveAllowed) {
             const wasAlreadyHT = Boolean(prevPhase?.wasHT) || parsed.hasTimelineHalfTime;
-            const heroMinuteLabel = minM ? `${minM[1]}'` : match.minute || 'CANLI';
+            const heroMinuteLabel = minM
+              ? `${minM[1]}'`
+              : isPenaltyShootoutLive
+                ? 'PEN'
+                : hsNorm.includes('uzatma')
+                  ? 'UZT'
+                  : match.minute || 'CANLI';
             const confirmedSecondHalf =
               !wasAlreadyHT ||
               hasSecondHalfSignal(parsed.heroStatus, heroMinuteLabel, match.events, elapsedMin);
@@ -2656,7 +2779,11 @@ Deno.serve(async (req) => {
             match._isLive = true;
             match._isPlayed = false;
           } else {
-            match.status = 'Maç Sonucu';
+            match.status = parsed.penaltyScoreText
+              ? `Maç Sonucu · Pen. ${parsed.penaltyScoreText}`
+              : hasExtraTime
+                ? 'Maç Sonucu · Uzt.'
+                : 'Maç Sonucu';
             match.minute = '';
             match.is_half_time = false;
             match._isLive = false;
@@ -2667,7 +2794,7 @@ Deno.serve(async (req) => {
           (prevPhase?.wasLive || prevPhase?.wasHT || parsed.hasTimelineHalfTime) &&
           Number.isFinite(elapsedMin) &&
           elapsedMin >= 0 &&
-          elapsedMin < 118
+          elapsedMin < (hasExtraTime ? 165 : 118)
         ) {
           // KTFF detail page had no FT/minute label yet while inside match window -> keep alive as HT/2nd half, never fake MS!
           const keepAsHT =
@@ -2689,10 +2816,15 @@ Deno.serve(async (req) => {
       } else {
         // Detail page fetch failed temporarily: never flip an active live/HT match to Maç Sonucu prematurely
         const elapsedMin = getElapsedMin(match);
+        const hadExtraTimePrev =
+          match.events.some((e) => {
+            const base = parseClockMinuteBase(e.minute);
+            return base !== null && base >= 91 && base <= 135;
+          }) || /uzt|uzatma|pen/i.test(String(prev?.minute || prev?.status || ''));
         if (
           (prevPhase?.wasLive || prevPhase?.wasHT) &&
           Number.isFinite(elapsedMin) &&
-          elapsedMin < 120
+          elapsedMin < (hadExtraTimePrev ? 165 : 120)
         ) {
           const keepAsHT = prevPhase.wasHT && elapsedMin < 64;
           match.status = keepAsHT ? 'Devre Arası' : 'Canlı';

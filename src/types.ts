@@ -186,6 +186,8 @@ export interface KtffMatchItem {
   homeScore: string;
   awayScore: string;
   scoreText: string;
+  regularScoreText?: string;
+  penaltyScoreText?: string;
   isLive: boolean;
   isPlayed: boolean;
   matchUrl?: string;
@@ -271,6 +273,8 @@ export interface KtffMatchDetail {
   homeScore: string;
   awayScore: string;
   scoreText: string;
+  regularScoreText?: string;
+  penaltyScoreText?: string;
   homeForm: string[];
   awayForm: string[];
   events: KtffMatchTimelineEvent[];

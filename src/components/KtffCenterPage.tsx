@@ -1126,9 +1126,15 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                       ? t('halfTimeShort')
                                       : m.isLive
                                         ? m.minute || t('liveBadge')
-                                        : m.halfTimeScore
-                                          ? `MS · İY ${m.halfTimeScore}`
-                                          : t('fullTimeShort')}
+                                        : /uzt|uzatma/i.test(m.status || '')
+                                          ? m.halfTimeScore
+                                            ? `Uzt. · İY ${m.halfTimeScore}`
+                                            : 'MS (Uzt.)'
+                                          : /pen/i.test(m.status || '')
+                                            ? (m.status || '').replace(/^Maç Sonucu\s*·\s*/i, '')
+                                            : m.halfTimeScore
+                                              ? `MS · İY ${m.halfTimeScore}`
+                                              : t('fullTimeShort')}
                                   </span>
                                 </>
                               ) : (
