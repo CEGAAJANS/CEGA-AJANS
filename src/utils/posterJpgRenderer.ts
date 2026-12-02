@@ -2,7 +2,13 @@ import { findKtffTeamLogo } from '../data/ktffStaticData';
 import type { KtffMatchItem, KtffStandingRow } from '../types';
 
 export type PosterTemplateId = 'D1_DARK' | 'D1_LIGHT';
-export type PosterContentMode = 'both_week' | 'both_day' | 'standings' | 'weekly' | 'daily';
+export type PosterContentMode =
+  | 'both_week'
+  | 'both_day'
+  | 'standings'
+  | 'weekly'
+  | 'daily'
+  | 'upcoming_week';
 
 export interface PosterTemplateOption {
   id: PosterTemplateId;
@@ -43,7 +49,7 @@ export function getPosterCanvasSpec(
   matchCount: number,
   standingsCount: number
 ): PosterCanvasSpec {
-  if (mode === 'weekly' || mode === 'daily') {
+  if (mode === 'weekly' || mode === 'daily' || mode === 'upcoming_week') {
     const count = Math.min(12, Math.max(0, matchCount));
     if (count <= 3) {
       return {
@@ -439,11 +445,35 @@ function getSectionLabelForMode(mode: PosterContentMode): string {
     case 'daily':
     case 'both_day':
       return 'GÜNÜN SONUÇLARI';
+    case 'upcoming_week':
+      return 'OYNANACAK HAFTANIN MAÇLARI';
     case 'weekly':
     case 'both_week':
     default:
       return 'HAFTANIN SONUÇLARI';
   }
+}
+
+function formatUpcomingMetaDate(m: KtffMatchItem): string {
+  if (m.kickoffIso) {
+    const dt = new Date(m.kickoffIso);
+    if (!Number.isNaN(dt.getTime())) {
+      const formatted = new Intl.DateTimeFormat('tr-TR', {
+        day: 'numeric',
+        month: 'long',
+        weekday: 'long',
+        timeZone: 'Europe/Nicosia',
+      }).format(dt);
+      return formatted.toLocaleUpperCase('tr-TR');
+    }
+  }
+  if (m.dateLabel) {
+    return m.dateLabel.toLocaleUpperCase('tr-TR');
+  }
+  if (m.shortDate) {
+    return m.shortDate.toLocaleUpperCase('tr-TR');
+  }
+  return 'HAFTANIN MAÇI';
 }
 
 function drawCenteredSectionTitle(
@@ -486,8 +516,8 @@ function formatMatchScoreBadge(m: KtffMatchItem): { text: string; isPlayedOrLive
   return {
     text: timeText,
     isPlayedOrLive: false,
-    sub: m.shortDate || 'BAŞLAMADI',
-    statusText: m.shortDate ? `${m.shortDate} · ${timeText}` : 'YAKLAŞAN MAÇ',
+    sub: timeText === 'VS' ? 'SAAT BEKLENİYOR' : 'MAÇ SAATİ',
+    statusText: formatUpcomingMetaDate(m),
   };
 }
 
@@ -615,7 +645,7 @@ function drawCompactMatchRowsSection(
 }
 
 /**
- * Full-canvas Showcase Match Cards for "Sadece Haftanın Sonuçları" & "Sadece Günün Sonuçları"
+ * Full-canvas Showcase Match Cards for "Sadece Haftanın Sonuçları", "Sadece Günün Sonuçları" & "Oynanacak Haftanın Maçları"
  */
 function drawShowcaseMatchesSection(
   ctx: CanvasRenderingContext2D,
@@ -626,7 +656,8 @@ function drawShowcaseMatchesSection(
   y: number,
   w: number,
   maxH: number,
-  sectionTitle: string
+  sectionTitle: string,
+  isUpcomingMode = false
 ): void {
   drawCenteredSectionTitle(ctx, sectionTitle, x + w / 2, y, tokens, 27);
 
@@ -648,7 +679,13 @@ function drawShowcaseMatchesSection(
     ctx.font = `600 20px ${FONT_BODY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Seçili lig ve dönem için karşılaşma bulunamadı.', x + w / 2, listY + Math.min(220, availH) / 2);
+    ctx.fillText(
+      isUpcomingMode
+        ? 'Seçili lig ve hafta için oynanacak karşılaşma bulunamadı.'
+        : 'Seçili lig ve dönem için karşılaşma bulunamadı.',
+      x + w / 2,
+      listY + Math.min(220, availH) / 2
+    );
     ctx.restore();
     return;
   }
@@ -703,21 +740,21 @@ function drawShowcaseMatchesSection(
     const badge = formatMatchScoreBadge(m);
     const metaMidY = ry + metaH / 2 + 1;
 
-    ctx.fillStyle = m.isLive ? '#DC2626' : badge.isPlayedOrLive ? tokens.accentText : tokens.textMuted;
+    ctx.fillStyle = m.isLive ? '#DC2626' : tokens.accentText;
     ctx.font = `800 12px ${FONT_BODY}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const leftMeta = m.shortDate && badge.isPlayedOrLive
       ? `${badge.statusText} · ${m.shortDate}`
       : badge.statusText;
-    ctx.fillText(leftMeta, rx + 16, metaMidY);
+    ctx.fillText(truncateText(ctx, leftMeta, drawW * 0.48), rx + 16, metaMidY);
 
     const rightMeta = m.stadium || (m.city ? `${m.city} Sahası` : '');
     if (rightMeta) {
       ctx.fillStyle = tokens.textMuted;
       ctx.font = `600 12px ${FONT_BODY}`;
       ctx.textAlign = 'right';
-      ctx.fillText(truncateText(ctx, rightMeta, drawW * 0.48), rx + drawW - 16, metaMidY);
+      ctx.fillText(truncateText(ctx, rightMeta, drawW * 0.46), rx + drawW - 16, metaMidY);
     }
 
     const bodyAreaY = ry + metaH;
@@ -729,7 +766,7 @@ function drawShowcaseMatchesSection(
       const scoreW = drawW >= 780 ? 156 : 106;
       const scoreH = Math.min(62, Math.max(38, bodyAreaH - 36));
       const scoreX = rx + drawW / 2 - scoreW / 2;
-      const hasSub = Boolean(badge.isPlayedOrLive && m.halfTimeScore);
+      const hasSub = badge.isPlayedOrLive ? Boolean(m.halfTimeScore) : Boolean(isUpcomingMode && bodyAreaH >= 84);
       const scoreY = midY - scoreH / 2 - (hasSub ? 8 : 0);
 
       drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
@@ -738,10 +775,14 @@ function drawShowcaseMatchesSection(
         scoreGrad.addColorStop(0, '#FACC15');
         scoreGrad.addColorStop(1, '#EAB308');
         ctx.fillStyle = scoreGrad;
+        ctx.fill();
       } else {
         ctx.fillStyle = tokens.unplayedBg;
+        ctx.fill();
+        ctx.strokeStyle = tokens.cardBorder;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
       }
-      ctx.fill();
 
       ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
       ctx.font = `800 ${drawW >= 780 ? 34 : 24}px ${FONT_MONO}`;
@@ -751,8 +792,12 @@ function drawShowcaseMatchesSection(
 
       if (hasSub) {
         ctx.fillStyle = tokens.textMuted;
-        ctx.font = `700 13px ${FONT_BODY}`;
-        ctx.fillText(`İY ${m.halfTimeScore}`, rx + drawW / 2, scoreY + scoreH + 15);
+        ctx.font = `700 12.5px ${FONT_BODY}`;
+        ctx.fillText(
+          badge.isPlayedOrLive ? `İY ${m.halfTimeScore}` : badge.sub,
+          rx + drawW / 2,
+          scoreY + scoreH + 15
+        );
       }
 
       const crestSize = Math.min(66, Math.max(36, bodyAreaH - 32));
@@ -780,7 +825,8 @@ function drawShowcaseMatchesSection(
       const scoreW = 122;
       const scoreH = Math.min(62, Math.max(46, Math.round(bodyAreaH * 0.42)));
       const scoreX = centerX - scoreW / 2;
-      const scoreY = bodyAreaY + (bodyAreaH - scoreH) / 2 - (m.halfTimeScore ? 9 : 0);
+      const hasVerticalSub = Boolean((badge.isPlayedOrLive && m.halfTimeScore) || !badge.isPlayedOrLive);
+      const scoreY = bodyAreaY + (bodyAreaH - scoreH) / 2 - (hasVerticalSub ? 9 : 0);
 
       drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
       if (badge.isPlayedOrLive) {
@@ -788,10 +834,14 @@ function drawShowcaseMatchesSection(
         scoreGrad.addColorStop(0, '#FACC15');
         scoreGrad.addColorStop(1, '#EAB308');
         ctx.fillStyle = scoreGrad;
+        ctx.fill();
       } else {
         ctx.fillStyle = tokens.unplayedBg;
+        ctx.fill();
+        ctx.strokeStyle = tokens.cardBorder;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
       }
-      ctx.fill();
 
       ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
       ctx.font = `800 ${scoreH >= 54 ? 32 : 26}px ${FONT_MONO}`;
@@ -803,6 +853,10 @@ function drawShowcaseMatchesSection(
         ctx.fillStyle = tokens.textMuted;
         ctx.font = `700 13px ${FONT_BODY}`;
         ctx.fillText(`İY ${m.halfTimeScore}`, centerX, scoreY + scoreH + 16);
+      } else if (!badge.isPlayedOrLive) {
+        ctx.fillStyle = tokens.textMuted;
+        ctx.font = `700 12px ${FONT_BODY}`;
+        ctx.fillText(badge.sub, centerX, scoreY + scoreH + 16);
       }
 
       const sideW = (drawW - scoreW - 36) / 2;
@@ -843,6 +897,9 @@ function drawShowcaseMatchesSection(
     return sum + hs + as;
   }, 0);
   const avgGoals = playedMatches.length > 0 ? (totalGoals / playedMatches.length).toFixed(2) : '0.00';
+  const uniqueMatchDays = new Set(
+    matches.map((m) => m.shortDate || m.dateLabel || '').filter(Boolean)
+  ).size;
 
   const summaryY = y + maxH - summaryH;
   ctx.save();
@@ -858,14 +915,20 @@ function drawShowcaseMatchesSection(
   ctx.font = `800 15px ${FONT_BODY}`;
   ctx.fillStyle = tokens.accentText;
   ctx.textAlign = 'left';
-  ctx.fillText(`ÖZET: ${matches.length} KARŞILAŞMA`, x + 20, summaryMidY);
+  ctx.fillText(
+    isUpcomingMode ? `PROGRAM: ${matches.length} KARŞILAŞMA` : `ÖZET: ${matches.length} KARŞILAŞMA`,
+    x + 20,
+    summaryMidY
+  );
 
   ctx.fillStyle = tokens.textPrimary;
   ctx.font = `700 15px ${FONT_MONO}`;
   ctx.textAlign = 'right';
-  const statRight = playedMatches.length > 0
+  const statRight = !isUpcomingMode && playedMatches.length > 0
     ? `${playedMatches.length} MAÇ · TOPLAM ${totalGoals} GOL · MAÇ BAŞINA ${avgGoals} GOL`
-    : `${matches.length} FİKSTÜR MAÇI`;
+    : uniqueMatchDays > 0
+      ? `${matches.length} FİKSTÜR MAÇI · ${uniqueMatchDays} MAÇ GÜNÜ`
+      : `${matches.length} FİKSTÜR MAÇI`;
   ctx.fillText(statRight, x + w - 20, summaryMidY);
   ctx.restore();
 }
@@ -1253,7 +1316,8 @@ export async function renderPosterToCanvas(
 
   // 3. Body Layouts
   const showMatches = params.mode !== 'standings';
-  const showStandings = params.mode !== 'weekly' && params.mode !== 'daily';
+  const showStandings =
+    params.mode !== 'weekly' && params.mode !== 'daily' && params.mode !== 'upcoming_week';
   const sectionLabel = getSectionLabelForMode(params.mode);
 
   if (showMatches && showStandings) {
@@ -1309,7 +1373,8 @@ export async function renderPosterToCanvas(
       bodyTop + 4,
       contentW,
       bodyH - 10,
-      sectionLabel
+      sectionLabel,
+      params.mode === 'upcoming_week'
     );
   }
 

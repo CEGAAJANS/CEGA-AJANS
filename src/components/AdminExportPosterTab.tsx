@@ -24,6 +24,7 @@ const MODE_OPTIONS: Array<{ id: PosterContentMode; label: string }> = [
   { id: 'standings', label: 'Sadece Puan Durumu' },
   { id: 'weekly', label: 'Sadece Haftanın Sonuçları' },
   { id: 'daily', label: 'Sadece Günün Sonuçları' },
+  { id: 'upcoming_week', label: 'Oynanacak Haftanın Maçları' },
 ];
 
 function extractMatchDateIso(match: KtffMatchItem): string {
@@ -136,10 +137,26 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
       : availableWeeks[0];
   }, [availableWeeks, leagueMatches]);
 
+  const defaultUpcomingWeek = useMemo<number | null>(() => {
+    if (availableWeeks.length === 0) return null;
+    const upcomingWeeks = availableWeeks.filter((wk) =>
+      leagueMatches.some((m) => m.week === wk && !m.isPlayed && !m.isLive && !m.isHalfTime)
+    );
+    if (upcomingWeeks.length > 0) {
+      const nextOrCurrent = upcomingWeeks.find(
+        (wk) => defaultWeek === null || wk >= defaultWeek
+      );
+      return nextOrCurrent ?? upcomingWeeks[upcomingWeeks.length - 1];
+    }
+    return availableWeeks[availableWeeks.length - 1];
+  }, [availableWeeks, leagueMatches, defaultWeek]);
+
+  const modeDefaultWeek = mode === 'upcoming_week' ? defaultUpcomingWeek : defaultWeek;
+
   const effectiveWeek =
     selectedWeek !== 'auto' && availableWeeks.includes(selectedWeek)
       ? selectedWeek
-      : defaultWeek;
+      : modeDefaultWeek;
 
   const availableDates = useMemo(() => {
     const dateSet = new Set<string>();
@@ -175,6 +192,19 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
     if (mode === 'daily' || mode === 'both_day') {
       return leagueMatches.filter((m) => extractMatchDateIso(m) === selectedDateIso);
     }
+    if (mode === 'upcoming_week') {
+      const weekPool =
+        effectiveWeek !== null
+          ? leagueMatches.filter((m) => m.week === effectiveWeek)
+          : leagueMatches;
+      const upcoming = weekPool.filter((m) => !m.isPlayed && !m.isLive && !m.isHalfTime);
+      return [...upcoming].sort((a, b) => {
+        const ta = a.kickoffIso ? Date.parse(a.kickoffIso) : Number.MAX_SAFE_INTEGER;
+        const tb = b.kickoffIso ? Date.parse(b.kickoffIso) : Number.MAX_SAFE_INTEGER;
+        if (ta !== tb) return ta - tb;
+        return (a.time || '').localeCompare(b.time || '');
+      });
+    }
     if (effectiveWeek !== null) {
       return leagueMatches.filter((m) => m.week === effectiveWeek);
     }
@@ -193,6 +223,11 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
     }
     if (mode === 'daily' || mode === 'both_day') {
       return `Günün Sonuçları · ${formatTurkishDateLabel(selectedDateIso)}`;
+    }
+    if (mode === 'upcoming_week') {
+      return effectiveWeek !== null
+        ? `${effectiveWeek}. Hafta Maç Programı`
+        : `Haftanın Maç Programı · ${formatTurkishDateLabel(getCyprusDateKey(new Date()))}`;
     }
     if (effectiveWeek !== null) {
       return `${effectiveWeek}. Hafta Raporu`;
@@ -338,7 +373,12 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setMode(opt.id)}
+                onClick={() => {
+                  if ((opt.id === 'upcoming_week') !== (mode === 'upcoming_week')) {
+                    setSelectedWeek('auto');
+                  }
+                  setMode(opt.id);
+                }}
                 className={`px-3 py-2 rounded-xl border text-xs font-bold text-left transition-colors cursor-pointer ${
                   mode === opt.id
                     ? 'border-accent bg-accent text-accent-fg'
@@ -375,7 +415,8 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
         </div>
 
         {/* 4. Week or Day Filter */}
-        {(mode === 'both_week' || mode === 'weekly') && availableWeeks.length > 0 && (
+        {(mode === 'both_week' || mode === 'weekly' || mode === 'upcoming_week') &&
+          availableWeeks.length > 0 && (
           <div className="space-y-1.5">
             <label
               htmlFor="admin-export-week"
@@ -473,7 +514,9 @@ export const AdminExportPosterTab: React.FC<AdminExportPosterTabProps> = ({
             {activeCanvasSpec.aspectLabel} ·{' '}
             {mode !== 'standings' ? `${filteredMatches.length} maç` : ''}
             {mode === 'both_week' || mode === 'both_day' ? ' · ' : ''}
-            {mode !== 'weekly' && mode !== 'daily' ? `${leagueStandings.length} takım` : ''}
+            {mode !== 'weekly' && mode !== 'daily' && mode !== 'upcoming_week'
+              ? `${leagueStandings.length} takım`
+              : ''}
           </span>
         </div>
 

@@ -22,6 +22,7 @@ const AD_RESTORE_ORIGINAL_ORDER_MIGRATION_KEY = 'cegaajans_seed_ad_restore_origi
 const RADYO_FUTBOL_AD_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_futbol_v1';
 const RADYO_FUTBOL_HD_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_futbol_hd_v2';
 const TOP_LEADERBOARD_ADA_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v1';
+const TOP_LEADERBOARD_ADA_V2_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v2';
 const NEW_ADS_LINKS_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_ada_links_v1';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
@@ -85,11 +86,11 @@ export const INITIAL_AD_SLOTS: AdSlot[] = [
     sizeLabel: '728 × 90',
     width: 728,
     height: 90,
-    imageUrl: '/assets/aistudio/ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER___1__4bcf7bce.png',
+    imageUrl: '/assets/aistudio/ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER___4__36edd8c6.png',
     sponsorTitle: 'ADA North Cyprus — Kuzey Kıbrıs Rehberi',
-    linkUrl: 'https://www.instagram.com/adanorthcyprus/',
-    backgroundColor: '#E8F4F2',
-    objectFit: 'contain',
+    linkUrl: 'https://getadaapp.com/tr',
+    backgroundColor: '#E0F2EE',
+    objectFit: 'cover',
   },
   {
     id: 'ad-mid-rect-1',
@@ -612,12 +613,40 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
             migratedHeroAd = true;
             return {
               ...slot,
-              linkUrl: 'https://www.instagram.com/adanorthcyprus/',
+              linkUrl: 'https://getadaapp.com/tr',
             };
           }
           return slot;
         });
         localStorage.setItem(NEW_ADS_LINKS_MIGRATION_KEY, '1');
+      }
+
+      const alreadyUpgradedTopLeaderboardAdaV2 =
+        localStorage.getItem(TOP_LEADERBOARD_ADA_V2_MIGRATION_KEY) === '1';
+      if (defaultTopLeaderboardAd && !alreadyUpgradedTopLeaderboardAdaV2) {
+        adSlots = adSlots.map((slot) => {
+          if (slot.id === 'ad-top-leaderboard') {
+            const usesPrevAda =
+              !slot.imageUrl ||
+              slot.imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER___1__4bcf7bce');
+            const usesOldIgLink =
+              !slot.linkUrl?.trim() ||
+              slot.linkUrl.trim().replace(/\/+$/, '') ===
+                'https://www.instagram.com/adanorthcyprus';
+            if (usesPrevAda || usesOldIgLink) {
+              migratedHeroAd = true;
+              return {
+                ...slot,
+                imageUrl: usesPrevAda ? defaultTopLeaderboardAd.imageUrl : slot.imageUrl,
+                linkUrl: usesOldIgLink ? 'https://getadaapp.com/tr' : slot.linkUrl,
+                backgroundColor: defaultTopLeaderboardAd.backgroundColor,
+                objectFit: 'cover' as const,
+              };
+            }
+          }
+          return slot;
+        });
+        localStorage.setItem(TOP_LEADERBOARD_ADA_V2_MIGRATION_KEY, '1');
       }
     } catch {
       // Ignore storage access errors
