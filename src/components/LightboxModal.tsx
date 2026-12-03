@@ -31,7 +31,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   onAddToCart,
 }) => {
   const { t } = useLanguage();
-  const touchStartX = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const isOpen = Boolean(photo);
 
   const currentIdx = photo ? allPhotos.findIndex((p) => p.id === photo.id) : -1;
   const safeIdx = currentIdx >= 0 ? currentIdx : 0;
@@ -99,6 +100,41 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
     }
   }, [photo, allPhotos, safeIdx, album?.watermarkConfig, getNumLabel]);
 
+  // Lock background page scroll cleanly across mobile (iOS/Android) & desktop while lightbox is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const scrollY = window.scrollY;
+    const html = document.documentElement;
+    const body = document.body;
+
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior });
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (!photo) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -126,29 +162,44 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Fotoğraf ${numLabel}`}
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 lg:p-8"
+      className="fixed inset-0 z-50 overflow-hidden overscroll-none bg-black/92 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 lg:p-8"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-6xl max-h-[92dvh] my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl dark:shadow-none"
+        className="relative w-full max-w-6xl max-h-[92dvh] my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden shadow-2xl dark:shadow-none"
       >
+        {/* Top-right close button (pinned at top-right corner across mobile & desktop) */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Önizlemeyi kapat"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 lg:top-5 lg:right-5 z-40 w-10 h-10 rounded-xl bg-black/75 hover:bg-black/90 border border-white/25 text-white backdrop-blur-md shadow-lg lg:shadow-none lg:bg-zinc-50 lg:dark:bg-[#222530] lg:border-zinc-200 lg:dark:border-zinc-700/80 lg:text-zinc-600 lg:dark:text-zinc-300 lg:hover:bg-zinc-100 lg:dark:hover:bg-[#2A2E3B] lg:hover:text-zinc-950 lg:dark:hover:text-white lg:hover:border-zinc-400 lg:dark:hover:border-zinc-500 transition-colors flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        <div className="max-h-[92dvh] overflow-y-auto overscroll-contain lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         {/* Left: Watermarked preview canvas */}
         <div
           onTouchStart={(e) => {
-            touchStartX.current = e.touches[0]?.clientX ?? null;
+            const touch = e.touches[0];
+            touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
           }}
           onTouchEnd={(e) => {
-            if (touchStartX.current === null || allPhotos.length <= 1) return;
-            const deltaX =
-              (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-            touchStartX.current = null;
-            if (Math.abs(deltaX) > 45) {
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            if (!start || allPhotos.length <= 1) return;
+            const touch = e.changedTouches[0];
+            if (!touch) return;
+            const deltaX = touch.clientX - start.x;
+            const deltaY = touch.clientY - start.y;
+            if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
               if (deltaX < 0) goNext();
               else goPrev();
             }
           }}
-          className="lg:col-span-8 relative bg-[#050505] flex items-center justify-center h-[42vh] sm:h-[52vh] lg:h-[76vh] min-h-[240px] select-none overflow-hidden"
+          className="lg:col-span-8 relative bg-[#050505] flex items-center justify-center h-[42vh] sm:h-[52vh] lg:h-[76vh] min-h-[240px] select-none overflow-hidden touch-pan-y"
         >
           <ProtectedPhoto
             key={photo.id}
@@ -187,7 +238,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
         </div>
 
         {/* Right: Innovative editorial studio inspection & cart panel */}
-        <div className="lg:col-span-4 relative flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#181A22] overflow-y-auto">
+        <div className="lg:col-span-4 relative flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#181A22] lg:max-h-[92dvh] lg:overflow-y-auto overscroll-contain">
           {/* Subtle accent wash */}
           <div
             aria-hidden="true"
@@ -200,40 +251,29 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
           <div className="relative p-5 sm:p-6 lg:p-7 space-y-5">
             {/* Editorial header */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-300">
-                  <span className="font-semibold text-accent truncate max-w-[200px]">
-                    {album?.category || 'CegaAjans'}
-                  </span>
-                  {album?.title && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate max-w-[180px]">{album.title}</span>
-                    </>
-                  )}
-                </div>
-
-                <div className="mt-1.5 flex items-baseline gap-2.5">
-                  <h2 className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight text-zinc-950 dark:text-white tabular-nums">
-                    Fotoğraf {numLabel}
-                  </h2>
-                  {allPhotos.length > 1 && (
-                    <span className="font-mono text-xs font-medium text-zinc-500 dark:text-zinc-300 tabular-nums">
-                      {safeIdx + 1} / {allPhotos.length}
-                    </span>
-                  )}
-                </div>
+            <div className="min-w-0 lg:pr-12">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-300">
+                <span className="font-semibold text-accent truncate max-w-[200px]">
+                  {album?.category || 'CegaAjans'}
+                </span>
+                {album?.title && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate max-w-[220px]">{album.title}</span>
+                  </>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Önizlemeyi kapat"
-                className="w-10 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-400 dark:hover:border-zinc-500 transition-colors flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="mt-1.5 flex items-baseline gap-2.5">
+                <h2 className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight text-zinc-950 dark:text-white tabular-nums">
+                  Fotoğraf {numLabel}
+                </h2>
+                {allPhotos.length > 1 && (
+                  <span className="font-mono text-xs font-medium text-zinc-500 dark:text-zinc-300 tabular-nums">
+                    {safeIdx + 1} / {allPhotos.length}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Interactive filmstrip & quick frame switcher */}
@@ -340,6 +380,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
               </span>
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>

@@ -546,6 +546,88 @@ function drawWinnerCheckBadge(
   ctx.restore();
 }
 
+function drawExtraTimeCornerBadge(
+  ctx: CanvasRenderingContext2D,
+  scoreX: number,
+  scoreY: number,
+  scoreW: number,
+  isLight: boolean
+): void {
+  const tagW = 36;
+  const tagH = 17;
+  const tagX = scoreX + scoreW - tagW + 6;
+  const tagY = scoreY - 7;
+
+  ctx.save();
+  drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 5);
+  ctx.fillStyle = isLight ? '#18181B' : '#0B0E16';
+  ctx.fill();
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FACC15';
+  ctx.font = `800 10px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('UZT', tagX + tagW / 2, tagY + tagH / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawPenaltyAttachedPill(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  pillY: number,
+  minWidth: number,
+  pillH: number,
+  label: string,
+  fontSize: number,
+  isLight: boolean
+): void {
+  ctx.save();
+  ctx.font = `800 ${fontSize}px ${FONT_MONO}`;
+  const textW = ctx.measureText(label).width;
+  const pillW = Math.max(minWidth, Math.ceil(textW) + 22);
+  const pillX = centerX - pillW / 2;
+
+  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 6);
+  ctx.fillStyle = isLight ? '#18181B' : '#0B0E16';
+  ctx.fill();
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FACC15';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, centerX, pillY + pillH / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawFittedSubText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  y: number,
+  maxWidth: number,
+  color: string,
+  preferredSize = 12.5
+): void {
+  if (!text) return;
+  ctx.save();
+  let fontSize = preferredSize;
+  ctx.font = `700 ${fontSize}px ${FONT_BODY}`;
+  while (fontSize > 10 && ctx.measureText(text).width > maxWidth) {
+    fontSize -= 0.5;
+    ctx.font = `700 ${fontSize}px ${FONT_BODY}`;
+  }
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(truncateText(ctx, text, maxWidth), centerX, y);
+  ctx.restore();
+}
+
 function formatMatchScoreBadge(m: KtffMatchItem): MatchScoreBadgeInfo {
   const cupMeta = getCupMatchDisplayMeta(m);
   if (m.isPlayed || m.isLive || m.isHalfTime) {
@@ -695,18 +777,29 @@ function drawCompactMatchRowsSection(
     ctx.fill();
 
     ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
-    ctx.font = `800 ${isLastOdd || !useTwoCols ? 21 : 18}px ${FONT_MONO}`;
+    let compactScoreFont = isLastOdd || !useTwoCols ? 21 : 18;
+    ctx.font = `800 ${compactScoreFont}px ${FONT_MONO}`;
+    while (compactScoreFont > 13 && ctx.measureText(badge.text).width > scoreW - 14) {
+      compactScoreFont -= 1;
+      ctx.font = `800 ${compactScoreFont}px ${FONT_MONO}`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(badge.text, rx + drawW / 2, scoreY + scoreH / 2 + 1);
 
     if (hasCompactSub) {
       ctx.fillStyle = tokens.accentText;
-      ctx.font = `800 10.5px ${FONT_MONO}`;
+      ctx.font = `800 10px ${FONT_MONO}`;
       const compactTag = badge.isPenalty
         ? badge.penaltyLabel || 'PEN'
-        : badge.sub.split('·')[0].trim();
-      ctx.fillText(compactTag, rx + drawW / 2, scoreY + scoreH + 10);
+        : badge.sub.includes('90 DK:')
+          ? `UZT · ${badge.sub.split('·')[0].replace('90 DK:', "90'").trim()}`
+          : 'UZT';
+      ctx.fillText(
+        truncateText(ctx, compactTag, scoreW + 24),
+        rx + drawW / 2,
+        scoreY + scoreH + 10
+      );
     }
 
     const crestSize = Math.min(34, Math.max(24, rowH - 20));
@@ -836,38 +929,45 @@ function drawShowcaseMatchesSection(
     ctx.stroke();
 
     const badge = formatMatchScoreBadge(m);
+    const bodyAreaY = ry + metaH;
+    const bodyAreaH = rowH - metaH;
+    const useHorizontalInside = drawW >= 780 || bodyAreaH < 105;
+    const canShowPenaltyHtUnderPill = Boolean(
+      badge.isPenalty && m.halfTimeScore && bodyAreaH >= (useHorizontalInside ? 114 : 116)
+    );
     const metaMidY = ry + metaH / 2 + 1;
 
     ctx.fillStyle = m.isLive ? '#DC2626' : tokens.accentText;
     ctx.font = `800 12px ${FONT_BODY}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const leftMeta = m.shortDate && badge.isPlayedOrLive
-      ? `${badge.statusText} · ${m.shortDate}`
-      : badge.statusText;
-    ctx.fillText(truncateText(ctx, leftMeta, drawW * 0.48), rx + 16, metaMidY);
+    const metaParts: string[] = [badge.statusText];
+    if (badge.isPenalty && m.halfTimeScore && !canShowPenaltyHtUnderPill) {
+      metaParts.push(`İY ${m.halfTimeScore}`);
+    }
+    if (m.shortDate && badge.isPlayedOrLive) {
+      metaParts.push(m.shortDate);
+    }
+    const leftMeta = metaParts.join(' · ');
+    ctx.fillText(truncateText(ctx, leftMeta, drawW * 0.52), rx + 16, metaMidY);
 
     const rightMeta = m.stadium || (m.city ? `${m.city} Sahası` : '');
     if (rightMeta) {
       ctx.fillStyle = tokens.textMuted;
       ctx.font = `600 12px ${FONT_BODY}`;
       ctx.textAlign = 'right';
-      ctx.fillText(truncateText(ctx, rightMeta, drawW * 0.46), rx + drawW - 16, metaMidY);
+      ctx.fillText(truncateText(ctx, rightMeta, drawW * 0.44), rx + drawW - 16, metaMidY);
     }
-
-    const bodyAreaY = ry + metaH;
-    const bodyAreaH = rowH - metaH;
-    const useHorizontalInside = drawW >= 780 || bodyAreaH < 105;
 
     if (useHorizontalInside) {
       const midY = bodyAreaY + bodyAreaH / 2;
-      const scoreW = drawW >= 780 ? 156 : 114;
+      const scoreW = drawW >= 780 ? 156 : 118;
       const scoreH = Math.min(62, Math.max(38, bodyAreaH - 36));
       const scoreX = rx + drawW / 2 - scoreW / 2;
       const hasSub = badge.isPlayedOrLive
         ? Boolean(m.halfTimeScore || badge.isPenalty || badge.isExtraTime)
         : Boolean(isUpcomingMode && bodyAreaH >= 84);
-      const scoreY = midY - scoreH / 2 - (hasSub ? 9 : 0);
+      const scoreY = midY - scoreH / 2 - (hasSub ? (canShowPenaltyHtUnderPill ? 14 : 9) : 0);
 
       drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
       if (badge.isPlayedOrLive) {
@@ -885,37 +985,54 @@ function drawShowcaseMatchesSection(
       }
 
       ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
-      ctx.font = `800 ${drawW >= 780 ? 34 : 24}px ${FONT_MONO}`;
+      let hScoreFont = drawW >= 780 ? 34 : 24;
+      ctx.font = `800 ${hScoreFont}px ${FONT_MONO}`;
+      while (hScoreFont > 16 && ctx.measureText(badge.text).width > scoreW - 18) {
+        hScoreFont -= 1;
+        ctx.font = `800 ${hScoreFont}px ${FONT_MONO}`;
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(
-        badge.isExtraTime ? `${badge.text} [UZT]` : badge.text,
-        rx + drawW / 2,
-        scoreY + scoreH / 2 + 2
-      );
+      ctx.fillText(badge.text, rx + drawW / 2, scoreY + scoreH / 2 + 2);
+
+      if (badge.isExtraTime) {
+        drawExtraTimeCornerBadge(ctx, scoreX, scoreY, scoreW, tokens.isLight);
+      }
 
       if (hasSub) {
         if (badge.isPenalty && badge.penaltyLabel) {
-          const pillW = Math.max(scoreW, 118);
-          const pillH = 22;
-          const pillX = rx + drawW / 2 - pillW / 2;
+          const pillH = 21;
           const pillY = scoreY + scoreH + 4;
-          drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 6);
-          ctx.fillStyle = tokens.isLight ? '#18181B' : '#0B0E16';
-          ctx.fill();
-          ctx.strokeStyle = '#FACC15';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-          ctx.fillStyle = '#FACC15';
-          ctx.font = `800 11.5px ${FONT_MONO}`;
-          ctx.fillText(badge.sub, rx + drawW / 2, pillY + pillH / 2 + 1);
-        } else {
-          ctx.fillStyle = badge.isExtraTime ? tokens.accentText : tokens.textMuted;
-          ctx.font = `700 12.5px ${FONT_BODY}`;
-          ctx.fillText(
-            badge.isPlayedOrLive ? badge.sub : badge.sub,
+          drawPenaltyAttachedPill(
+            ctx,
             rx + drawW / 2,
-            scoreY + scoreH + 15
+            pillY,
+            scoreW,
+            pillH,
+            badge.penaltyLabel,
+            11.5,
+            tokens.isLight
+          );
+          if (canShowPenaltyHtUnderPill && m.halfTimeScore) {
+            drawFittedSubText(
+              ctx,
+              `İY ${m.halfTimeScore}`,
+              rx + drawW / 2,
+              pillY + pillH + 10,
+              scoreW + 24,
+              tokens.textMuted,
+              11.5
+            );
+          }
+        } else {
+          drawFittedSubText(
+            ctx,
+            badge.sub,
+            rx + drawW / 2,
+            scoreY + scoreH + 14,
+            Math.max(scoreW + 28, 150),
+            badge.isExtraTime ? tokens.accentText : tokens.textMuted,
+            12
           );
         }
       }
@@ -947,14 +1064,17 @@ function drawShowcaseMatchesSection(
       ctx.fillText(truncateText(ctx, m.awayTeam, awayMaxW), awayCrestX - crestSize / 2 - 18, midY + 1);
     } else {
       const centerX = rx + drawW / 2;
-      const scoreW = badge.isExtraTime ? 138 : 122;
+      const scoreW = 122;
       const scoreH = Math.min(62, Math.max(46, Math.round(bodyAreaH * 0.42)));
       const scoreX = centerX - scoreW / 2;
       const hasVerticalSub = Boolean(
         (badge.isPlayedOrLive && (m.halfTimeScore || badge.isPenalty || badge.isExtraTime)) ||
           !badge.isPlayedOrLive
       );
-      const scoreY = bodyAreaY + (bodyAreaH - scoreH) / 2 - (hasVerticalSub ? 11 : 0);
+      const scoreY =
+        bodyAreaY +
+        (bodyAreaH - scoreH) / 2 -
+        (hasVerticalSub ? (canShowPenaltyHtUnderPill ? 16 : 11) : 0);
 
       drawRoundedRect(ctx, scoreX, scoreY, scoreW, scoreH, 10);
       if (badge.isPlayedOrLive) {
@@ -972,42 +1092,71 @@ function drawShowcaseMatchesSection(
       }
 
       ctx.fillStyle = badge.isPlayedOrLive ? tokens.scoreFg : tokens.textPrimary;
-      ctx.font = `800 ${scoreH >= 54 ? (badge.isExtraTime ? 26 : 32) : badge.isExtraTime ? 22 : 26}px ${FONT_MONO}`;
+      let vScoreFont = scoreH >= 54 ? 32 : 26;
+      ctx.font = `800 ${vScoreFont}px ${FONT_MONO}`;
+      while (vScoreFont > 18 && ctx.measureText(badge.text).width > scoreW - 20) {
+        vScoreFont -= 1;
+        ctx.font = `800 ${vScoreFont}px ${FONT_MONO}`;
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(
-        badge.isExtraTime ? `${badge.text} [UZT]` : badge.text,
-        centerX,
-        scoreY + scoreH / 2 + 2
-      );
+      ctx.fillText(badge.text, centerX, scoreY + scoreH / 2 + 2);
 
-      if (badge.isPlayedOrLive && (badge.isPenalty || badge.isExtraTime || m.halfTimeScore)) {
-        if (badge.isPenalty && badge.penaltyLabel) {
-          const pillW = Math.max(scoreW, 134);
-          const pillH = 22;
-          const pillX = centerX - pillW / 2;
-          const pillY = scoreY + scoreH + 5;
-          drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 6);
-          ctx.fillStyle = tokens.isLight ? '#18181B' : '#0B0E16';
-          ctx.fill();
-          ctx.strokeStyle = '#FACC15';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-          ctx.fillStyle = '#FACC15';
-          ctx.font = `800 11px ${FONT_MONO}`;
-          ctx.fillText(badge.sub, centerX, pillY + pillH / 2 + 1);
-        } else {
-          ctx.fillStyle = badge.isExtraTime ? tokens.accentText : tokens.textMuted;
-          ctx.font = `700 12.5px ${FONT_BODY}`;
-          ctx.fillText(badge.sub, centerX, scoreY + scoreH + 16);
-        }
-      } else if (!badge.isPlayedOrLive) {
-        ctx.fillStyle = tokens.textMuted;
-        ctx.font = `700 12px ${FONT_BODY}`;
-        ctx.fillText(badge.sub, centerX, scoreY + scoreH + 16);
+      if (badge.isExtraTime) {
+        drawExtraTimeCornerBadge(ctx, scoreX, scoreY, scoreW, tokens.isLight);
       }
 
       const sideW = (drawW - scoreW - 36) / 2;
+      const centerGapMaxW = Math.max(scoreW + 12, drawW - sideW * 2 - 20);
+
+      if (badge.isPlayedOrLive && (badge.isPenalty || badge.isExtraTime || m.halfTimeScore)) {
+        if (badge.isPenalty && badge.penaltyLabel) {
+          const pillH = 22;
+          const pillY = scoreY + scoreH + 5;
+          drawPenaltyAttachedPill(
+            ctx,
+            centerX,
+            pillY,
+            scoreW,
+            pillH,
+            badge.penaltyLabel,
+            11.5,
+            tokens.isLight
+          );
+          if (canShowPenaltyHtUnderPill && m.halfTimeScore) {
+            drawFittedSubText(
+              ctx,
+              `İY ${m.halfTimeScore}`,
+              centerX,
+              pillY + pillH + 11,
+              centerGapMaxW,
+              tokens.textMuted,
+              11.5
+            );
+          }
+        } else {
+          drawFittedSubText(
+            ctx,
+            badge.sub,
+            centerX,
+            scoreY + scoreH + 16,
+            centerGapMaxW,
+            badge.isExtraTime ? tokens.accentText : tokens.textMuted,
+            12
+          );
+        }
+      } else if (!badge.isPlayedOrLive) {
+        drawFittedSubText(
+          ctx,
+          badge.sub,
+          centerX,
+          scoreY + scoreH + 16,
+          centerGapMaxW,
+          tokens.textMuted,
+          12
+        );
+      }
+
       const homeCenterX = rx + 14 + sideW / 2;
       const awayCenterX = rx + drawW - 14 - sideW / 2;
 
@@ -1458,7 +1607,11 @@ export async function renderPosterToCanvas(
 
   ctx.fillStyle = tokens.headerSubtitleColor;
   ctx.font = `800 ${headerH <= 104 ? 20 : 21}px ${FONT_DISPLAY}`;
-  ctx.fillText(`- ${params.subtitleText.toLocaleUpperCase('tr-TR')}`, width - padX, headerH <= 104 ? 64 : 68);
+  ctx.fillText(
+    truncateText(ctx, `- ${params.subtitleText.toLocaleUpperCase('tr-TR')}`, rightTextMaxW),
+    width - padX,
+    headerH <= 104 ? 64 : 68
+  );
   ctx.restore();
 
   const bodyTop = headerH + 18;
