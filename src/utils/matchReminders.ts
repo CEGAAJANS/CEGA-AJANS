@@ -228,6 +228,10 @@ export type MatchAlertSoundKind =
   | 'goal'
   | 'halftime'
   | 'secondhalf'
+  | 'extratime'
+  | 'extratimeht'
+  | 'extratime2h'
+  | 'penalties'
   | 'fulltime'
   | 'test';
 
@@ -443,11 +447,13 @@ export function playMatchAlertSound(
           ? [100, 45, 100, 45, 210]
           : kind === 'fulltime'
             ? [90, 55, 90, 55, 240]
-            : kind === 'halftime'
+            : kind === 'halftime' || kind === 'extratime' || kind === 'extratimeht'
               ? [100, 65, 180]
-              : kind === 'kickoff' || kind === 'secondhalf'
-                ? [170]
-                : [90, 50, 90];
+              : kind === 'penalties'
+                ? [100, 50, 160]
+                : kind === 'kickoff' || kind === 'secondhalf' || kind === 'extratime2h'
+                  ? [170]
+                  : [90, 50, 90];
       navigator.vibrate(pattern);
     }
   } catch {
@@ -457,7 +463,13 @@ export function playMatchAlertSound(
   if (pack === 'muted') return;
 
   const eventKey: CanonicalSoundEvent =
-    kind === 'test' ? 'goal' : kind === 'secondhalf' ? 'kickoff' : kind;
+    kind === 'test'
+      ? 'goal'
+      : kind === 'secondhalf' || kind === 'extratime2h' || kind === 'penalties'
+        ? 'kickoff'
+        : kind === 'extratime' || kind === 'extratimeht'
+          ? 'halftime'
+          : kind;
   const soundUrl = SOUND_ASSET_MAP[pack][eventKey];
 
   try {
@@ -540,6 +552,10 @@ const BROWSER_PHASE_PREFIX: Record<string, string> = {
   secondhalf: '🔴 CANLI · ',
   goal: '⚽ ',
   halftime: '⏱️ İY · ',
+  extratime: '⏱️ UZT · ',
+  extratimeht: '⏱️ UZT İY · ',
+  extratime2h: '🔴 UZT · ',
+  penalties: '🥅 PEN · ',
   fulltime: '⏱️ MS · ',
   reminder: '⏰ ',
   test: '🔴 CANLI · ',
@@ -905,7 +921,7 @@ export function sendBrowserMatchNotification(
   }
   const resolvedTag = tag || `cegaajans-match-${Date.now()}`;
   const prefix = options?.type ? BROWSER_PHASE_PREFIX[options.type] || '' : '';
-  const hasEmojiPrefix = /^[🔴⚽⏱️📣🏁⏸️⏰]/u.test(title.trim());
+  const hasEmojiPrefix = /^[🔴⚽⏱️📣🏁⏸️⏰🥅]/u.test(title.trim());
   const formattedTitle = prefix && !hasEmojiPrefix ? `${prefix}${title}` : title;
   const fallbackIcon =
     options?.icon && (options.icon.startsWith('http') || options.icon.startsWith('/'))
@@ -999,6 +1015,10 @@ export interface ServiceWorkerSyncPayload {
     kickoffNotified?: boolean;
     halfTimeNotified?: boolean;
     secondHalfNotified?: boolean;
+    extraTimeNotified?: boolean;
+    extraTimeHtNotified?: boolean;
+    extraTime2hNotified?: boolean;
+    penaltiesNotified?: boolean;
     finishedNotified?: boolean;
     lastScore?: string;
   }>;

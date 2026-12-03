@@ -668,6 +668,9 @@ function parseFixturesFromHtml(
       const extraTimeCardMatch = scoreText.match(
         /(?:uzt\.?|uzatma|aet)[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i
       );
+      const penaltyCardMatch = scoreText.match(
+        /(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i
+      );
       const scoreParts = extraTimeCardMatch || scoreText.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
       const hasScore = Boolean(scoreParts);
       const homeScore = scoreParts ? Number.parseInt(scoreParts[1], 10) : 0;
@@ -681,7 +684,7 @@ function parseFixturesFromHtml(
         (matchId !== null && liveMatchIds.has(matchId)) ||
         rawHalfTime ||
         Boolean(minuteMatch) ||
-        /canlı|oynanıyor|live/i.test(combinedStatusHint) ||
+        /canlı|oynanıyor|live|uzatma|penalt[ıi]lar/i.test(combinedStatusHint) ||
         /league-fixture-result__score--live|is-live/i.test(card);
 
       const isPostponed = /ertelendi|iptal/i.test(combinedStatusHint);
@@ -693,11 +696,19 @@ function parseFixturesFromHtml(
       const status = isHalfTime
         ? 'Devre Arası'
         : isLive
-          ? 'Canlı'
+          ? /penalt[ıi]/i.test(combinedStatusHint)
+            ? 'Canlı · Penaltılar'
+            : /uzatma|uzt/i.test(combinedStatusHint)
+              ? 'Canlı · Uzatma'
+              : 'Canlı'
           : isPostponed
             ? 'Ertelendi'
             : isPlayed
-              ? 'Maç Sonucu'
+              ? penaltyCardMatch
+                ? `Maç Sonucu · Pen. ${penaltyCardMatch[1]}-${penaltyCardMatch[2]}`
+                : extraTimeCardMatch
+                  ? 'Maç Sonucu · Uzt.'
+                  : 'Maç Sonucu'
               : 'Programda';
 
       const minute = isHalfTime ? 'İY' : minuteMatch ? `${minuteMatch[1]}'` : '';
@@ -992,13 +1003,18 @@ function parseMatchDetailHtml(html: string): {
   }
 
   const heroPenBlockMatch = html.match(
-    /<[^>]*class=["'][^"']*match-hero__penalt[^"']*["'][^>]*>([\s\S]*?)<\/(?:small|span|div)>/i
+    /<[^>]*class=["'][^"']*match-hero__(?:shootout|penalt)[^"']*["'][^>]*>([\s\S]*?)<\/(?:small|span|div)>/i
   );
+  const shootoutBannerMatch = html.match(
+    /<div[^>]*class=["'][^"']*match-timeline__shootout[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+  );
+  const shootoutBannerPlain = shootoutBannerMatch ? stripTags(shootoutBannerMatch[1]) : '';
   const penPair =
     (heroPenBlockMatch
       ? stripTags(heroPenBlockMatch[1]).match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/)
       : null) ||
-    heroResultPlain.match(/(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i);
+    heroResultPlain.match(/(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i) ||
+    shootoutBannerPlain.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
   if (penPair) {
     penaltyScoreText = `${Number.parseInt(penPair[1], 10)}-${Number.parseInt(penPair[2], 10)}`;
   }
@@ -1127,8 +1143,26 @@ function parseMatchDetailHtml(html: string): {
         return;
       }
 
-      // E) Goal (regular, penalty, own goal)
+      // E) Penalty Shootout Kick (1. P, 2. P ...) vs In-Play Goal
       const scoreSnapMatch = block.match(/<span>\s*\((\d{1,2}\s*-\s*\d{1,2})\)\s*<\/span>/i);
+      const isShootoutKick =
+        /^\d+\.\s*p\b/i.test(minute) ||
+        /\d+\.\s*penalt[ıi]/i.test(smallText);
+      if (isShootoutKick) {
+        const isMissed = /ka[çc][ıi]rd[ıi]|missed|saved|kurtard[ıi]|direk|match-timeline__goal--own/i.test(
+          lowerBlock
+        );
+        events.push({
+          minute,
+          side,
+          type: 'status',
+          player: playerName,
+          detail: isMissed ? 'Seri Penaltı · Kaçırdı' : 'Seri Penaltı · Gol',
+          scoreSnapshot: scoreSnapMatch ? scoreSnapMatch[1].replace(/\s+/g, '') : undefined,
+        });
+        return;
+      }
+
       const isGoal =
         Boolean(scoreSnapMatch) ||
         /fa-futbol|match-timeline__goal|\bgol\b|penalt|kendi\s*kalesine/i.test(lowerBlock);
@@ -1151,6 +1185,26 @@ function parseMatchDetailHtml(html: string): {
     parseSideBlock(awayBlock, 'away');
   }
 
+  // Fallback shootout score from latest shootout kick snapshot or scored kick count
+  if (!penaltyScoreText) {
+    const shootoutRows = events.filter((e) => /^\d+\.\s*p\b/i.test(e.minute));
+    if (shootoutRows.length > 0) {
+      const lastSnap = [...shootoutRows]
+        .reverse()
+        .map((e) => e.scoreSnapshot?.match(/^(\d{1,2})\s*[-–:]\s*(\d{1,2})$/))
+        .find((m) => Boolean(m));
+      if (lastSnap) {
+        penaltyScoreText = `${Number.parseInt(lastSnap[1], 10)}-${Number.parseInt(lastSnap[2], 10)}`;
+      } else {
+        const sh = shootoutRows.filter((e) => e.side === 'home' && !/ka[çc][ıi]rd[ıi]/i.test(e.detail || '')).length;
+        const sa = shootoutRows.filter((e) => e.side === 'away' && !/ka[çc][ıi]rd[ıi]/i.test(e.detail || '')).length;
+        if (sh > 0 || sa > 0) {
+          penaltyScoreText = `${sh}-${sa}`;
+        }
+      }
+    }
+  }
+
   // Reconcile final score: Extra Time > Timeline Finish Banner > Extra-Time Goal Events > Hero Regular Score
   if (etHomeScore !== null && etAwayScore !== null) {
     homeScore = etHomeScore;
@@ -1161,7 +1215,7 @@ function parseMatchDetailHtml(html: string): {
   } else if (regularHomeScore !== null && regularAwayScore !== null) {
     homeScore = regularHomeScore;
     awayScore = regularAwayScore;
-    const goalEvents = events.filter((e) => e.type === 'goal');
+    const goalEvents = events.filter((e) => e.type === 'goal' && !/^\d+\.\s*p\b/i.test(e.minute));
     const hasEtGoal = goalEvents.some((e) => {
       const base = parseClockMinuteBase(e.minute);
       return base !== null && base >= 91 && base <= 135;
@@ -1263,12 +1317,20 @@ function hasCompleteLineups(raw: unknown): boolean {
   return stats.homeStarting >= 11 && stats.awayStarting >= 11;
 }
 
+function isShootoutParsedEvent(ev?: ParsedMatchEvent | null): boolean {
+  if (!ev) return false;
+  return (
+    /^\d+\.\s*p\b/i.test(String(ev.minute || '').trim()) ||
+    /seri\s*penalt|shootout|ka[çc][ıi]rd[ıi]/i.test(String(ev.detail || ''))
+  );
+}
+
 function countGoalEvents(events: ParsedMatchEvent[]): number {
-  return events.filter((e) => e.type === 'goal').length;
+  return events.filter((e) => e.type === 'goal' && !isShootoutParsedEvent(e)).length;
 }
 
 function hasMissingGoalEvents(m: ScrapedMatch): boolean {
-  const goalEvents = m.events.filter((e) => e.type === 'goal');
+  const goalEvents = m.events.filter((e) => e.type === 'goal' && !isShootoutParsedEvent(e));
   const homeScore = Math.max(0, m.home_score);
   const awayScore = Math.max(0, m.away_score);
   const totalGoals = homeScore + awayScore;
@@ -1278,6 +1340,27 @@ function hasMissingGoalEvents(m: ScrapedMatch): boolean {
     return true;
   }
   return totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
+}
+
+function needsCupOrShootoutRefresh(m: ScrapedMatch, prev?: Record<string, unknown>): boolean {
+  if (!m._isPlayed) return false;
+  const hasLegacyShootoutGoal = m.events.some(
+    (e) => e.type === 'goal' && isShootoutParsedEvent(e)
+  );
+  if (hasLegacyShootoutGoal) return true;
+  const prevStatus = normalizeTr(String(prev?.status || m.status || ''));
+  const hasShootout = m.events.some((e) => isShootoutParsedEvent(e));
+  if (hasShootout && !prevStatus.includes('pen.')) return true;
+  const isCupMatch = /kupa|cup|eleme|play/i.test(`${m.league_slug} ${m.league}`);
+  if (
+    isCupMatch &&
+    m.home_score === m.away_score &&
+    !prevStatus.includes('pen.') &&
+    !prevStatus.includes('penaltilarla')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -1386,44 +1469,86 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   wasLive: boolean;
   wasPlayed: boolean;
   wasHT: boolean;
+  wasET: boolean;
+  wasETHT: boolean;
+  wasET2H: boolean;
+  wasPens: boolean;
 } {
   const status = normalizeTr(String(prev.status || ''));
   const minute = normalizeTr(String(prev.minute || ''));
+  const prevMinBase = parseClockMinuteBase(String(prev.minute || ''));
+  const prevEvents = Array.isArray(prev.events) ? (prev.events as ParsedMatchEvent[]) : [];
+  const hadEtEvent = prevEvents.some((e) => {
+    const base = parseClockMinuteBase(e?.minute);
+    return base !== null && base >= 91 && base <= 135;
+  });
+  const hadShootoutEvent = prevEvents.some((e) => isShootoutParsedEvent(e));
+
+  const wasPens =
+    status.includes('pen.') ||
+    status.includes('penalt') ||
+    minute === 'pen' ||
+    minute.includes('penalt') ||
+    hadShootoutEvent;
+  const wasET =
+    wasPens ||
+    hadEtEvent ||
+    status.includes('uzatma') ||
+    status.includes('uzt') ||
+    minute.includes('uzt') ||
+    (prevMinBase !== null && prevMinBase >= 91 && prevMinBase <= 135);
+  const wasETHT =
+    wasET &&
+    (Boolean(prev.is_half_time) ||
+      status.includes('uzatma devre arasi') ||
+      minute === 'uzt iy');
+  const wasET2H =
+    wasET &&
+    !wasETHT &&
+    (status.includes('uzatma 2') ||
+      status.includes('2. uzatma') ||
+      (prevMinBase !== null && prevMinBase >= 106 && prevMinBase <= 135));
   const wasHT =
-    Boolean(prev.is_half_time) ||
-    status.includes('devre arasi') ||
-    status === 'devre' ||
-    status === 'iy' ||
-    status === 'i.y.' ||
-    status === 'ht' ||
-    status === 'da' ||
-    minute === 'iy' ||
-    minute === 'i.y.' ||
-    minute === 'ht' ||
-    minute === 'da' ||
-    minute === 'devre' ||
-    minute.includes('devre arasi');
+    !wasET &&
+    (Boolean(prev.is_half_time) ||
+      status.includes('devre arasi') ||
+      status === 'devre' ||
+      status === 'iy' ||
+      status === 'i.y.' ||
+      status === 'ht' ||
+      status === 'da' ||
+      minute === 'iy' ||
+      minute === 'i.y.' ||
+      minute === 'ht' ||
+      minute === 'da' ||
+      minute === 'devre' ||
+      minute.includes('devre arasi'));
   const wasPlayed =
     !wasHT &&
+    !wasETHT &&
     (status.includes('sonucu') ||
       status.includes('uzatma sonucu') ||
       status.includes('penaltilarla') ||
+      status.includes('pen.') ||
       status === 'ms' ||
       status === 'ft' ||
       status === 'bitti' ||
       status === 'finished');
   const wasLive =
     wasHT ||
+    wasETHT ||
     (!wasPlayed &&
       (status.includes('canli') ||
         status === 'live' ||
+        wasET ||
         /^\d+/.test(minute)));
-  return { wasLive, wasPlayed, wasHT };
+  return { wasLive, wasPlayed, wasHT, wasET, wasETHT, wasET2H, wasPens };
 }
 
 function parseClockMinuteBase(raw?: string | null): number | null {
   if (!raw) return null;
   const trimmed = String(raw).trim();
+  if (/^\d+\.\s*p\b/i.test(trimmed)) return null;
   const apo = trimmed.match(/\b(\d{1,3})(?:\+\d{1,2})?\s*['’]/);
   if (apo) return Number.parseInt(apo[1], 10);
   const bare = trimmed.match(/^(\d{1,3})(?:\+\d{1,2})?$/);
@@ -1462,7 +1587,7 @@ function hasSecondHalfSignal(
   const explicitMin = parseClockMinuteBase(minuteText) ?? parseClockMinuteBase(statusText);
   if (explicitMin !== null) {
     if (explicitMin <= 45) return false;
-    if (explicitMin >= 46 && explicitMin <= 130) return true;
+    if (explicitMin >= 46 && explicitMin <= 135) return true;
   }
 
   if (
@@ -1471,7 +1596,9 @@ function hasSecondHalfSignal(
     combined.includes('ikinci devre') ||
     combined.includes('ikinci yari') ||
     /\b2h\b/.test(combined) ||
-    combined.includes('uzatma')
+    combined.includes('uzatma') ||
+    combined.includes('uzt') ||
+    combined.includes('penalt')
   ) {
     return true;
   }
@@ -1479,7 +1606,7 @@ function hasSecondHalfSignal(
   if (Array.isArray(events)) {
     for (const ev of events) {
       const evMin = parseClockMinuteBase(ev?.minute);
-      if (evMin !== null && evMin >= 46 && evMin <= 130) {
+      if (evMin !== null && evMin >= 46 && evMin <= 135) {
         return true;
       }
     }
@@ -1496,6 +1623,10 @@ type PushMatchPhase =
   | 'goal'
   | 'halftime'
   | 'secondhalf'
+  | 'extratime'
+  | 'extratimeht'
+  | 'extratime2h'
+  | 'penalties'
   | 'fulltime'
   | 'test';
 
@@ -1510,6 +1641,10 @@ const PUSH_PHASE_STYLE: Record<
   goal: { symbol: '⚽', badgeTr: 'GOL · CANLI', badgeEn: 'GOAL · LIVE' },
   halftime: { symbol: '⏱️', badgeTr: 'İY', badgeEn: 'HT' },
   secondhalf: { symbol: '🔴', badgeTr: '2. YARI BAŞLADI', badgeEn: '2ND HALF' },
+  extratime: { symbol: '⏱️', badgeTr: 'UZT', badgeEn: 'AET' },
+  extratimeht: { symbol: '⏱️', badgeTr: 'UZT İY', badgeEn: 'ET HT' },
+  extratime2h: { symbol: '🔴', badgeTr: 'UZT 2. DEVRE', badgeEn: 'ET 2ND HALF' },
+  penalties: { symbol: '🥅', badgeTr: 'PENALTILAR', badgeEn: 'PENALTIES' },
   fulltime: { symbol: '⏱️', badgeTr: 'MS', badgeEn: 'FT' },
   test: { symbol: '🔔', badgeTr: 'TEST', badgeEn: 'TEST' },
 };
@@ -2526,7 +2661,8 @@ Deno.serve(async (req) => {
       return (
         m.home_score !== prevHome ||
         m.away_score !== prevAway ||
-        (!prevPhase.wasPlayed && m._isPlayed)
+        (!prevPhase.wasPlayed && m._isPlayed) ||
+        needsCupOrShootoutRefresh(m, prev)
       );
     });
 
@@ -2552,20 +2688,24 @@ Deno.serve(async (req) => {
     const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 
     const playedNeedingDetail = allScrapedMatches
-      .filter(
-        (m) =>
-          m.match_url &&
-          m._isPlayed &&
-          (hasMissingGoalEvents(m) ||
-            !hasCompleteLineups(m.lineups) ||
-            m.events.length === 0 ||
-            m.referees.length === 0 ||
-            isPlaceholderStadium(m.stadium))
-      )
+      .filter((m) => {
+        if (!m.match_url || !m._isPlayed) return false;
+        const prev = prevById.get(m.id);
+        return (
+          hasMissingGoalEvents(m) ||
+          needsCupOrShootoutRefresh(m, prev) ||
+          !hasCompleteLineups(m.lineups) ||
+          m.events.length === 0 ||
+          m.referees.length === 0 ||
+          isPlaceholderStadium(m.stadium)
+        );
+      })
       .sort((a, b) => {
-        // Prioritize matches missing goal scorers first, then newest matches
-        const aMissingGoals = hasMissingGoalEvents(a) ? 1 : 0;
-        const bMissingGoals = hasMissingGoalEvents(b) ? 1 : 0;
+        // Prioritize cup shootout refreshes & missing goal scorers first, then newest matches
+        const aMissingGoals =
+          hasMissingGoalEvents(a) || needsCupOrShootoutRefresh(a, prevById.get(a.id)) ? 1 : 0;
+        const bMissingGoals =
+          hasMissingGoalEvents(b) || needsCupOrShootoutRefresh(b, prevById.get(b.id)) ? 1 : 0;
         if (aMissingGoals !== bMissingGoals) return bMissingGoals - aMissingGoals;
         const ta = a.match_time ? Date.parse(a.match_time) || 0 : 0;
         const tb = b.match_time ? Date.parse(b.match_time) || 0 : 0;
@@ -2663,13 +2803,20 @@ Deno.serve(async (req) => {
 
         const elapsedMin = getElapsedMin(match);
         const hsNorm = parsed.heroStatus ? normalizeTr(parsed.heroStatus) : '';
+        const minM = parsed.heroStatus
+          ? parsed.heroStatus.match(/(\d{1,3}(?:\+\d{1,2})?)\s*['’]/)
+          : null;
+        const parsedClockBase = minM ? Number.parseInt(minM[1].split('+')[0], 10) : null;
         const hasExtraTime =
           Boolean(parsed.extraTimeScore) ||
           hsNorm.includes('uzatma') ||
+          hsNorm.includes('uzt') ||
+          (parsedClockBase !== null && parsedClockBase >= 91 && parsedClockBase <= 135) ||
           match.events.some((e) => {
             const base = parseClockMinuteBase(e.minute);
             return base !== null && base >= 91 && base <= 135;
           });
+        const hasShootoutRows = match.events.some((e) => isShootoutParsedEvent(e));
         const isHeroHalfTime =
           hsNorm.includes('devre arasi') ||
           hsNorm === 'devre' ||
@@ -2677,11 +2824,20 @@ Deno.serve(async (req) => {
           hsNorm === 'i.y.' ||
           hsNorm === 'ht' ||
           hsNorm === 'da';
+        const isExtraTimeBreak =
+          isHeroHalfTime &&
+          (hsNorm.includes('uzatma') ||
+            Boolean(prevPhase?.wasET) ||
+            hasExtraTime ||
+            (Number.isFinite(elapsedMin) && elapsedMin >= 112));
         const isPenaltyShootoutCompleted =
           hsNorm.includes('penaltilarla') ||
-          (hsNorm.includes('penalti') && (parsed.hasTimelineFullTime || Boolean(parsed.penaltyScoreText)));
+          Boolean(parsed.penaltyScoreText) ||
+          (hasShootoutRows && parsed.hasTimelineFullTime && hsNorm.includes('sonucu'));
         const isPenaltyShootoutLive =
-          hsNorm.includes('penalti') && !isPenaltyShootoutCompleted && !hsNorm.includes('sonucu');
+          !isPenaltyShootoutCompleted &&
+          !hsNorm.includes('sonucu') &&
+          (hsNorm.includes('penalti') || hsNorm.includes('seri penalti'));
         const isHeroFullTime =
           hsNorm.includes('mac sonucu') ||
           hsNorm.includes('uzatma sonucu') ||
@@ -2690,9 +2846,6 @@ Deno.serve(async (req) => {
           hsNorm === 'ft' ||
           hsNorm === 'bitti' ||
           hsNorm === 'tamamlandi';
-        const minM = parsed.heroStatus
-          ? parsed.heroStatus.match(/(\d{1,3}(?:\+\d{1,2})?)\s*['’]/)
-          : null;
         const isHeroLiveText =
           Boolean(minM) ||
           hsNorm.includes('canli') ||
@@ -2701,16 +2854,23 @@ Deno.serve(async (req) => {
           hsNorm.includes('2. yari') ||
           hsNorm.includes('1. devre') ||
           hsNorm.includes('2. devre') ||
-          hsNorm.includes('uzatma') ||
+          (hsNorm.includes('uzatma') && !hsNorm.includes('sonucu')) ||
           isPenaltyShootoutLive;
 
         const liveAllowed = isLiveTrackedLeague(match.league_slug, match.league);
         if (isHeroHalfTime) {
           if (liveAllowed) {
-            match.status = 'Devre Arası';
-            match.minute = 'İY';
-            match.is_half_time = true;
-            if (!hasExtraTime || !prev?.half_time_score) {
+            if (isExtraTimeBreak) {
+              match.status = 'Uzatma Devre Arası';
+              match.minute = 'UZT İY';
+              match.is_half_time = true;
+              if (typeof prev?.half_time_score === 'string' && prev.half_time_score.trim()) {
+                match.half_time_score = prev.half_time_score;
+              }
+            } else {
+              match.status = 'Devre Arası';
+              match.minute = 'İY';
+              match.is_half_time = true;
               match.half_time_score = `${match.home_score} - ${match.away_score}`;
             }
             match._isLive = true;
@@ -2724,7 +2884,7 @@ Deno.serve(async (req) => {
           }
         } else if (isHeroLiveText) {
           if (liveAllowed) {
-            const wasAlreadyHT = Boolean(prevPhase?.wasHT) || parsed.hasTimelineHalfTime;
+            const wasAlreadyRegHT = Boolean(prevPhase?.wasHT) || (!hasExtraTime && parsed.hasTimelineHalfTime);
             const heroMinuteLabel = minM
               ? `${minM[1]}'`
               : isPenaltyShootoutLive
@@ -2733,10 +2893,14 @@ Deno.serve(async (req) => {
                   ? 'UZT'
                   : match.minute || 'CANLI';
             const confirmedSecondHalf =
-              !wasAlreadyHT ||
+              !wasAlreadyRegHT ||
               hasSecondHalfSignal(parsed.heroStatus, heroMinuteLabel, match.events, elapsedMin);
             if (confirmedSecondHalf) {
-              match.status = 'Canlı';
+              match.status = isPenaltyShootoutLive
+                ? 'Canlı · Penaltılar'
+                : hasExtraTime
+                  ? 'Canlı · Uzatma'
+                  : 'Canlı';
               match.minute = heroMinuteLabel;
               match.is_half_time = false;
               match._isLive = true;
@@ -2765,6 +2929,7 @@ Deno.serve(async (req) => {
             liveAllowed &&
             !prevPhase?.wasPlayed &&
             !parsed.hasTimelineFullTime &&
+            !isPenaltyShootoutCompleted &&
             Number.isFinite(elapsedMin) &&
             elapsedMin >= 20 &&
             elapsedMin < 100;
@@ -2791,23 +2956,35 @@ Deno.serve(async (req) => {
           }
         } else if (
           liveAllowed &&
-          (prevPhase?.wasLive || prevPhase?.wasHT || parsed.hasTimelineHalfTime) &&
+          (prevPhase?.wasLive || prevPhase?.wasHT || prevPhase?.wasETHT || parsed.hasTimelineHalfTime) &&
           Number.isFinite(elapsedMin) &&
           elapsedMin >= 0 &&
-          elapsedMin < (hasExtraTime ? 165 : 118)
+          elapsedMin < (hasExtraTime || prevPhase?.wasET ? 168 : 118)
         ) {
-          // KTFF detail page had no FT/minute label yet while inside match window -> keep alive as HT/2nd half, never fake MS!
-          const keepAsHT =
+          // KTFF detail page had no FT/minute label yet while inside match window -> keep alive as HT/ET/2nd half, never fake MS!
+          const keepAsRegHT =
             elapsedMin < 64 &&
+            !hasExtraTime &&
+            !prevPhase?.wasET &&
             (parsed.hasTimelineHalfTime || prevPhase?.wasHT || (elapsedMin >= 42 && elapsedMin <= 64));
-          match.status = keepAsHT ? 'Devre Arası' : 'Canlı';
-          match.minute = keepAsHT
+          match.status = keepAsRegHT
+            ? 'Devre Arası'
+            : prevPhase?.wasPens
+              ? 'Canlı · Penaltılar'
+              : hasExtraTime || prevPhase?.wasET
+                ? 'Canlı · Uzatma'
+                : 'Canlı';
+          match.minute = keepAsRegHT
             ? 'İY'
             : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
               ? prev.minute
-              : 'CANLI';
-          match.is_half_time = keepAsHT;
-          if (keepAsHT) {
+              : prevPhase?.wasPens
+                ? 'PEN'
+                : hasExtraTime || prevPhase?.wasET
+                  ? 'UZT'
+                  : 'CANLI';
+          match.is_half_time = keepAsRegHT;
+          if (keepAsRegHT) {
             match.half_time_score = `${match.home_score} - ${match.away_score}`;
           }
           match._isLive = true;
@@ -2817,17 +2994,25 @@ Deno.serve(async (req) => {
         // Detail page fetch failed temporarily: never flip an active live/HT match to Maç Sonucu prematurely
         const elapsedMin = getElapsedMin(match);
         const hadExtraTimePrev =
+          Boolean(prevPhase?.wasET) ||
           match.events.some((e) => {
             const base = parseClockMinuteBase(e.minute);
             return base !== null && base >= 91 && base <= 135;
-          }) || /uzt|uzatma|pen/i.test(String(prev?.minute || prev?.status || ''));
+          }) ||
+          /uzt|uzatma|pen/i.test(String(prev?.minute || prev?.status || ''));
         if (
-          (prevPhase?.wasLive || prevPhase?.wasHT) &&
+          (prevPhase?.wasLive || prevPhase?.wasHT || prevPhase?.wasETHT) &&
           Number.isFinite(elapsedMin) &&
-          elapsedMin < (hadExtraTimePrev ? 165 : 120)
+          elapsedMin < (hadExtraTimePrev ? 168 : 120)
         ) {
-          const keepAsHT = prevPhase.wasHT && elapsedMin < 64;
-          match.status = keepAsHT ? 'Devre Arası' : 'Canlı';
+          const keepAsHT = prevPhase.wasHT && !hadExtraTimePrev && elapsedMin < 64;
+          match.status = keepAsHT
+            ? 'Devre Arası'
+            : prevPhase.wasPens
+              ? 'Canlı · Penaltılar'
+              : hadExtraTimePrev
+                ? 'Canlı · Uzatma'
+                : 'Canlı';
           match.minute = keepAsHT
             ? 'İY'
             : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
@@ -2857,13 +3042,14 @@ Deno.serve(async (req) => {
       }
     });
 
-    // 4b. Final Half-Time lock safeguard: never exit Half Time on generic/1st-half flickers
+    // 4b. Final Half-Time lock safeguard: never exit 1st Half Time on generic/1st-half flickers
     for (const match of allScrapedMatches) {
       const prev = prevById.get(match.id);
       if (!prev || prev.manual_override === true) continue;
       const prevPhase = derivePrevPhase(prev);
       if (
         prevPhase.wasHT &&
+        !prevPhase.wasET &&
         match._isLive &&
         !match.is_half_time &&
         !match._isPlayed &&
@@ -3093,11 +3279,51 @@ Deno.serve(async (req) => {
     for (const next of allScrapedMatches) {
       if (isPushExcludedLeague(next.league_slug, next.league)) continue;
       const prev = prevById.get(next.id);
-      const prevPhase = prev ? derivePrevPhase(prev) : { wasLive: false, wasPlayed: false, wasHT: false };
-      const { wasLive, wasPlayed, wasHT } = prevPhase;
+      const prevPhase = prev
+        ? derivePrevPhase(prev)
+        : {
+            wasLive: false,
+            wasPlayed: false,
+            wasHT: false,
+            wasET: false,
+            wasETHT: false,
+            wasET2H: false,
+            wasPens: false,
+          };
+      const { wasLive, wasPlayed, wasHT, wasET, wasETHT, wasET2H, wasPens } = prevPhase;
       const scoreStr = `${next.home_score} - ${next.away_score}`;
       const matchIcon = next.home_logo || next.away_logo || null;
       const minuteLabel = next.minute ? `${next.minute}` : 'CANLI';
+
+      const nextStatusNorm = normalizeTr(next.status || '');
+      const nextMinuteNorm = normalizeTr(next.minute || '');
+      const nextClockBase = parseClockMinuteBase(next.minute);
+      const nextIsPenLive =
+        !next._isPlayed &&
+        next._isLive &&
+        (nextStatusNorm.includes('penalt') ||
+          nextMinuteNorm === 'pen' ||
+          nextMinuteNorm.includes('penalt') ||
+          next.events.some((e) => isShootoutParsedEvent(e)));
+      const nextIsET =
+        nextStatusNorm.includes('uzatma') ||
+        nextStatusNorm.includes('uzt') ||
+        nextMinuteNorm.includes('uzt') ||
+        (nextClockBase !== null && nextClockBase >= 91 && nextClockBase <= 135) ||
+        next.events.some((e) => {
+          const b = parseClockMinuteBase(e.minute);
+          return b !== null && b >= 91 && b <= 135;
+        });
+      const nextIsETHT = nextIsET && next.is_half_time;
+      const nextIsET2H =
+        next._isLive &&
+        !next._isPlayed &&
+        !next.is_half_time &&
+        !nextIsPenLive &&
+        (wasETHT ||
+          nextStatusNorm.includes('uzatma 2') ||
+          nextStatusNorm.includes('2. uzatma') ||
+          (nextClockBase !== null && nextClockBase >= 106 && nextClockBase <= 135));
 
       // R) 30-Minute Pre-Match Reminder (targets match slots m1..m4, fav_team, or all_matches subscribers)
       const hasKnownKickoffPre = Boolean(next.match_time) && !isCyprusMidnightIso(next.match_time);
@@ -3175,23 +3401,29 @@ Deno.serve(async (req) => {
         );
       }
 
-      // B) Goal / Score Change (GOL · CANLI) — pick newly scored or highest-minute goal event only
+      // B) Goal / Score Change (GOL · CANLI) — exclude shootout kicks cleanly
       if (
         (next._isLive || (wasLive && next._isPlayed)) &&
+        !nextIsPenLive &&
         (next.home_score !== prevHome || next.away_score !== prevAway)
       ) {
         const parseGoalMin = (rawMin?: string): number => {
+          if (!rawMin || isShootoutParsedEvent({ minute: rawMin, side: 'neutral', type: 'status' })) {
+            return -1;
+          }
           const hit = String(rawMin || '').match(/(\d+)(?:\+(\d+))?/);
           if (!hit) return -1;
           return Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0);
         };
-        const nextGoals = (next.events || []).filter((e) => e.type === 'goal');
+        const nextGoals = (next.events || []).filter(
+          (e) => e.type === 'goal' && !isShootoutParsedEvent(e)
+        );
         const prevEventsList = Array.isArray(prev.events)
           ? (prev.events as ParsedMatchEvent[])
           : [];
         const prevGoalKeys = new Set(
           prevEventsList
-            .filter((e) => e.type === 'goal')
+            .filter((e) => e.type === 'goal' && !isShootoutParsedEvent(e))
             .map((e) => `${e.minute || ''}|${(e.player || '').trim().toLowerCase()}|${e.side}`)
         );
         const newlyAddedGoals = nextGoals.filter(
@@ -3202,12 +3434,13 @@ Deno.serve(async (req) => {
           candidateGoals.length > 0
             ? [...candidateGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
             : undefined;
+        const isEtGoal = nextIsET || (parseGoalMin(latestGoal?.minute) >= 9100);
         const goalDetailTr = latestGoal?.player
-          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · Canlı`
-          : `${minuteLabel} · Canlı`;
+          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`
+          : `${minuteLabel} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`;
         const goalDetailEn = latestGoal?.player
-          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · Live`
-          : `${minuteLabel} · Live`;
+          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`
+          : `${minuteLabel} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`;
         await dispatchOnce(
           `${next.id}:goal:${next.home_score}-${next.away_score}`,
           next.id,
@@ -3228,8 +3461,8 @@ Deno.serve(async (req) => {
         );
       }
 
-      // C) Half Time (İY · İlk Yarı Sona Erdi)
-      if (!wasHT && next.is_half_time) {
+      // C) Regular First Half Time (İY · İlk Yarı Sona Erdi) — never re-fire during Extra Time break
+      if (!wasHT && !wasET && !nextIsET && next.is_half_time) {
         await dispatchOnce(
           `${next.id}:halftime`,
           next.id,
@@ -3250,14 +3483,21 @@ Deno.serve(async (req) => {
         );
       }
 
-      // C2) Second Half Kickoff (2. Yarı Başladı)
+      // C2) Regular Second Half Kickoff (2. Yarı Başladı)
       const secondHalfAllowed = hasSecondHalfSignal(
         next.status,
         next.minute,
         next.events,
         getElapsedMin(next)
       );
-      if (wasHT && next._isLive && !next.is_half_time && !next._isPlayed && secondHalfAllowed) {
+      if (
+        wasHT &&
+        !wasET &&
+        next._isLive &&
+        !next.is_half_time &&
+        !next._isPlayed &&
+        secondHalfAllowed
+      ) {
         await dispatchOnce(
           `${next.id}:secondhalf`,
           next.id,
@@ -3278,7 +3518,7 @@ Deno.serve(async (req) => {
         );
       }
 
-      // D) Full Time (MS · Maç Sonucu) — skip historical matches >18h AND block premature <92m FT pushes
+      // Recency guard for all Cup & Full-Time alerts
       const hasKnownKickoff = Boolean(next.match_time) && !isCyprusMidnightIso(next.match_time);
       const matchKickoffMs = hasKnownKickoff && next.match_time ? Date.parse(next.match_time) : Number.NaN;
       const elapsedSinceKickoffMin = Number.isFinite(matchKickoffMs)
@@ -3286,25 +3526,186 @@ Deno.serve(async (req) => {
         : Number.NaN;
       const isRecentMatch =
         !Number.isFinite(matchKickoffMs) || nowMs - matchKickoffMs < 18 * 60 * 60 * 1000;
-      const isPlausibleFullTime =
-        !Number.isFinite(elapsedSinceKickoffMin) || elapsedSinceKickoffMin >= 92;
-      if (!wasPlayed && next._isPlayed && !next.is_half_time && isRecentMatch && isPlausibleFullTime) {
-        const htSuffixTr = next.half_time_score ? `\nİY: ${next.half_time_score}` : '\nMaç Sonucu';
-        const htSuffixEn = next.half_time_score ? `\nHT: ${next.half_time_score}` : '\nFull Time';
+
+      // E1) Extra Time Started (UZT · Uzatmalar Başladı)
+      if (
+        !wasET &&
+        !wasPlayed &&
+        next._isLive &&
+        !next._isPlayed &&
+        nextIsET &&
+        !nextIsPenLive &&
+        isRecentMatch
+      ) {
         await dispatchOnce(
-          `${next.id}:fulltime`,
+          `${next.id}:extratime`,
           next.id,
-          'fulltime',
-          `⏱️ MS · Maç Sonucu (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}${htSuffixTr}`,
-          `⏱️ FT · Full Time (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}${htSuffixEn}`,
+          'extratime',
+          `⏱️ UZT · Uzatmalar Başladı (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nNormal süre tamamlandı · Uzatmalar oynanıyor`,
+          `⏱️ AET · Extra Time Started (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nRegular time ended · Extra time underway`,
           {
             iconUrl: matchIcon,
             homeLogo: next.home_logo,
             awayLogo: next.away_logo,
             league: next.league,
             scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
+        );
+      }
+
+      // E2) Extra Time Half Time (Uzatma 1. Devre Sona Erdi)
+      if (!wasETHT && !wasPlayed && next._isLive && !next._isPlayed && nextIsETHT && isRecentMatch) {
+        await dispatchOnce(
+          `${next.id}:extratimeht`,
+          next.id,
+          'extratimeht',
+          `⏱️ UZT İY · Uzatma Devre Arası (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nUzatma ilk devresi sona erdi`,
+          `⏱️ ET HT · Extra Time Break (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nFirst half of extra time ended`,
+          {
+            iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
+        );
+      }
+
+      // E3) Extra Time 2nd Half Started (Uzatma 2. Devre Başladı)
+      if (!wasET2H && !wasPlayed && (wasET || wasETHT) && nextIsET2H && isRecentMatch) {
+        await dispatchOnce(
+          `${next.id}:extratime2h`,
+          next.id,
+          'extratime2h',
+          `🔴 UZT · Uzatma 2. Devre Başladı (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nUzatma ikinci devresi oynanıyor`,
+          `🔴 AET · Extra Time 2nd Half (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nSecond half of extra time underway`,
+          {
+            iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
+        );
+      }
+
+      // E4) Penalty Shootout Started (PEN · Penaltılara Gitti)
+      if (!wasPens && !wasPlayed && nextIsPenLive && isRecentMatch) {
+        await dispatchOnce(
+          `${next.id}:penalties`,
+          next.id,
+          'penalties',
+          `🥅 PEN · Penaltılara Gitti (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nSeri penaltı atışları başlıyor`,
+          `🥅 PEN · Penalty Shootout (${next.league})`,
+          `${next.home_team} ${scoreStr} ${next.away_team}\nPenalty shootout starting`,
+          {
+            iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
+            league: next.league,
+            scoreText: scoreStr,
+            homeTeam: next.home_team,
+            awayTeam: next.away_team,
+          }
+        );
+      }
+
+      // D) Full Time (MS / UZT / PEN) — skip historical matches >18h AND block premature <92m FT pushes
+      const penScoreMatch = next.status.match(/pen\.\s*(\d+\s*[-:]\s*\d+)/i);
+      const penScoreRaw = penScoreMatch ? penScoreMatch[1].replace(/\s+/g, '') : '';
+      const penScorePretty = penScoreRaw ? penScoreRaw.replace('-', ' - ') : '';
+      const isPenFinish = Boolean(penScoreRaw) || nextStatusNorm.includes('penaltilarla');
+      const isEtFinish = !isPenFinish && (nextStatusNorm.includes('uzatma') || nextStatusNorm.includes('uzt') || nextIsET);
+
+      const isPlausibleFullTime =
+        isPenFinish ||
+        !Number.isFinite(elapsedSinceKickoffMin) ||
+        elapsedSinceKickoffMin >= 92;
+      if (!wasPlayed && next._isPlayed && !next.is_half_time && isRecentMatch && isPlausibleFullTime) {
+        let winnerTeam = '';
+        if (penScoreRaw) {
+          const [ph, pa] = penScoreRaw.split('-').map((n) => Number.parseInt(n, 10));
+          if (ph > pa) winnerTeam = next.home_team;
+          else if (pa > ph) winnerTeam = next.away_team;
+        } else if (next.home_score !== next.away_score) {
+          winnerTeam = next.home_score > next.away_score ? next.home_team : next.away_team;
+        }
+
+        const inPlayGoals = (next.events || []).filter(
+          (e) => e.type === 'goal' && !isShootoutParsedEvent(e)
+        );
+        const etGoals = inPlayGoals.filter((e) => {
+          const bm = parseClockMinuteBase(e.minute);
+          return bm !== null && bm >= 91 && bm <= 135;
+        });
+        const regScoreText =
+          etGoals.length > 0 &&
+          etGoals.every((e) => e.side === 'home' || e.side === 'away') &&
+          next.home_score >= etGoals.filter((e) => e.side === 'home').length &&
+          next.away_score >= etGoals.filter((e) => e.side === 'away').length
+            ? `${next.home_score - etGoals.filter((e) => e.side === 'home').length} - ${
+                next.away_score - etGoals.filter((e) => e.side === 'away').length
+              }`
+            : next.home_score === next.away_score
+              ? scoreStr
+              : '';
+
+        let titleTr = `⏱️ MS · Maç Sonucu (${next.league})`;
+        let bodyTr = `${next.home_team} ${scoreStr} ${next.away_team}${
+          next.half_time_score ? `\nİY: ${next.half_time_score}` : '\nMaç Sonucu'
+        }`;
+        let titleEn = `⏱️ FT · Full Time (${next.league})`;
+        let bodyEn = `${next.home_team} ${scoreStr} ${next.away_team}${
+          next.half_time_score ? `\nHT: ${next.half_time_score}` : '\nFull Time'
+        }`;
+
+        if (isPenFinish) {
+          titleTr = `🥅 PEN · Penaltılarla Bitti (${next.league})`;
+          bodyTr = `${next.home_team} ${scoreStr} ${next.away_team}\n${
+            penScorePretty ? `Pen: ${penScorePretty}` : 'Penaltılarla bitti'
+          }${winnerTeam ? ` · Tur Atlayan: ${winnerTeam}` : ''}`;
+          titleEn = `🥅 PEN · Decided on Penalties (${next.league})`;
+          bodyEn = `${next.home_team} ${scoreStr} ${next.away_team}\n${
+            penScorePretty ? `Pens: ${penScorePretty}` : 'Penalty shootout'
+          }${winnerTeam ? ` · Advanced: ${winnerTeam}` : ''}`;
+        } else if (isEtFinish) {
+          titleTr = `⏱️ UZT · Uzatma Sonucu (${next.league})`;
+          bodyTr = `${next.home_team} ${scoreStr} ${next.away_team}\n${
+            winnerTeam ? `Tur Atlayan: ${winnerTeam}` : 'Uzatmalarda bitti'
+          }${regScoreText ? ` (90': ${regScoreText})` : ''}`;
+          titleEn = `⏱️ AET · After Extra Time (${next.league})`;
+          bodyEn = `${next.home_team} ${scoreStr} ${next.away_team}\n${
+            winnerTeam ? `Advanced: ${winnerTeam}` : 'Extra time finish'
+          }${regScoreText ? ` (90': ${regScoreText})` : ''}`;
+        }
+
+        await dispatchOnce(
+          `${next.id}:fulltime`,
+          next.id,
+          'fulltime',
+          titleTr,
+          bodyTr,
+          titleEn,
+          bodyEn,
+          {
+            iconUrl: matchIcon,
+            homeLogo: next.home_logo,
+            awayLogo: next.away_logo,
+            league: next.league,
+            scoreText: penScorePretty ? `${scoreStr} (P ${penScorePretty})` : scoreStr,
             homeTeam: next.home_team,
             awayTeam: next.away_team,
           }

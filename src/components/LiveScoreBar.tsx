@@ -37,6 +37,33 @@ interface LiveScoreBarProps {
   onOpenKtffPage: (leagueSlug?: string) => void;
 }
 
+const getBarPhaseLabel = (
+  match: KtffMatchItem,
+  t: (k: 'extraTimeBreakShort' | 'halfTimeShort' | 'liveBadge' | 'fullTimeShort') => string
+): string => {
+  if (match.isHalfTime) {
+    return /uzatma|uzt/i.test(`${match.status || ''} ${match.minute || ''}`)
+      ? t('extraTimeBreakShort')
+      : t('halfTimeShort');
+  }
+  if (match.isLive) {
+    return match.minute || t('liveBadge');
+  }
+  if (match.isPlayed) {
+    if (match.penaltyScoreText) {
+      return `Pen. ${match.penaltyScoreText.replace(/\s+/g, '')}`;
+    }
+    if (/pen/i.test(match.status || '')) {
+      return (match.status || '').replace(/^Maç Sonucu\s*·\s*/i, '');
+    }
+    if (/uzt|uzatma/i.test(match.status || '')) {
+      return 'MS (Uzt.)';
+    }
+    return t('fullTimeShort');
+  }
+  return '';
+};
+
 export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
   liveData,
   loading,
@@ -648,11 +675,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                   <p className="text-[11px] font-medium text-red-600 dark:text-red-400 truncate">
                     {m.leagueName} ·{' '}
                     {m.isHalfTime
-                      ? t('halfTime').toUpperCase()
+                      ? /uzatma|uzt/i.test(`${m.status || ''} ${m.minute || ''}`)
+                        ? t('extraTimeBreakShort')
+                        : t('halfTime').toUpperCase()
                       : m.isLive
                         ? `${t('liveBadge')} (${m.minute || t('playing')})`
                         : m.isPlayed
-                          ? `${t('fullTimeShort')} (${m.scoreText})`
+                          ? `${getBarPhaseLabel(m, t)} (${m.scoreText})`
                           : `${m.dateLabel ? `${m.dateLabel.split(',')[0]} ` : ''}${isUnknownMatchTime(m.time) ? 'Saati belirsiz' : m.time}`}
                   </p>
                   <p className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">
@@ -875,11 +904,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                       const shortDateLabel =
                         match.shortDate ||
                         (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
-                      const statusText = match.isHalfTime
-                        ? t('halfTimeShort').toUpperCase()
-                        : match.isLive
-                          ? match.minute || t('liveBadge')
-                          : t('fullTimeShort');
+                      const statusText = getBarPhaseLabel(match, t) || t('fullTimeShort');
 
                       return (
                         <div
@@ -1085,11 +1110,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               : 'text-zinc-500 dark:text-zinc-300'
                         }`}
                       >
-                        {match.isHalfTime
-                          ? t('halfTimeShort')
-                          : match.isLive
-                            ? match.minute || t('liveBadge')
-                            : t('fullTimeShort')}
+                        {getBarPhaseLabel(match, t) || t('fullTimeShort')}
                       </span>
                     ) : (
                       <span className="inline-flex flex-col items-center leading-tight px-1.5 md:px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-[#222530] border border-zinc-300/70 dark:border-zinc-700/80">
@@ -1166,11 +1187,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                                   : 'text-zinc-500 dark:text-zinc-300'
                             }`}
                           >
-                            {match.isHalfTime
-                              ? t('halfTimeShort')
-                              : match.isLive
-                                ? match.minute || t('liveBadge')
-                                : t('fullTimeShort')}
+                            {getBarPhaseLabel(match, t) || t('fullTimeShort')}
                           </span>
                         ) : (
                           <span className="inline-flex flex-col items-center leading-tight px-1.5 md:px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-[#222530] border border-zinc-300/70 dark:border-zinc-700/80">

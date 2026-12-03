@@ -306,6 +306,10 @@ export interface MatchReminder {
   kickoffNotified?: boolean;
   halfTimeNotified?: boolean;
   secondHalfNotified?: boolean;
+  extraTimeNotified?: boolean;
+  extraTimeHtNotified?: boolean;
+  extraTime2hNotified?: boolean;
+  penaltiesNotified?: boolean;
   finishedNotified?: boolean;
   lastScore?: string;
   source?: 'manual' | 'favorite' | 'all';
@@ -315,7 +319,18 @@ export interface MatchReminder {
 export interface MatchAlertNotification {
   id: string;
   matchId: string;
-  type: 'reminder' | 'kickoff' | 'goal' | 'halftime' | 'secondhalf' | 'fulltime' | 'test';
+  type:
+    | 'reminder'
+    | 'kickoff'
+    | 'goal'
+    | 'halftime'
+    | 'secondhalf'
+    | 'extratime'
+    | 'extratimeht'
+    | 'extratime2h'
+    | 'penalties'
+    | 'fulltime'
+    | 'test';
   title: string;
   body: string;
   leagueName?: string;

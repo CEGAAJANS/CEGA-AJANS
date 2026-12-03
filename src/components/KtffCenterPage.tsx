@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Award,
   Calendar,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +24,9 @@ import type {
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import {
   computeStandingsFromMatches,
+  getCupMatchDisplayMeta,
   getMatchSortTimestamp,
+  isShootoutEvent,
 } from '../data/supabaseMatches';
 import { isFavoriteTeamMatchName } from '../utils/favoriteTeam';
 import { TeamLogo } from './TeamLogo';
@@ -1075,12 +1078,21 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
                     {group.matches.map((m) => {
                       const evList = (m.events || []).filter((e) => e.type !== 'status');
-                      const goalsCount = evList.filter((e) => e.type === 'goal').length;
+                      const goalsCount = evList.filter(
+                        (e) => e.type === 'goal' && !isShootoutEvent(e)
+                      ).length;
                       const yellowsCount = evList.filter((e) => e.type === 'yellow-card').length;
                       const redsCount = evList.filter(
                         (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
                       ).length;
                       const subsCount = evList.filter((e) => e.type === 'substitution').length;
+                      const cupMeta = getCupMatchDisplayMeta(m);
+                      const formattedPen = cupMeta.penaltyScoreText
+                        ? cupMeta.penaltyScoreText.replace(/\s*[-–:]\s*/, ':')
+                        : undefined;
+                      const formattedReg = cupMeta.regularScoreText
+                        ? cupMeta.regularScoreText.replace(/\s*[-–:]\s*/, ':')
+                        : undefined;
 
                       return (
                         <button
@@ -1096,22 +1108,42 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                           )}
                           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
                             <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0">
-                              <span className="text-[11.5px] sm:text-sm font-semibold text-zinc-950 dark:text-white truncate text-right">
+                              <span
+                                className={`text-[11.5px] sm:text-sm font-semibold truncate text-right ${
+                                  cupMeta.winnerSide === 'home'
+                                    ? 'text-amber-700 dark:text-amber-300 font-bold'
+                                    : 'text-zinc-950 dark:text-white'
+                                }`}
+                              >
                                 {m.homeTeam}
                               </span>
-                              <TeamLogo
-                                src={m.homeLogo}
-                                alt={m.homeTeam}
-                                imgClassName="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
-                                shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 shrink-0"
-                              />
+                              <div className="relative inline-flex shrink-0">
+                                <TeamLogo
+                                  src={m.homeLogo}
+                                  alt={m.homeTeam}
+                                  imgClassName={`w-5 h-5 sm:w-6 sm:h-6 rounded-full object-contain bg-white p-0.5 shrink-0 ${
+                                    cupMeta.winnerSide === 'home'
+                                      ? 'border border-amber-400 ring-1 ring-amber-400/40'
+                                      : 'border border-zinc-200/80 dark:border-transparent'
+                                  }`}
+                                  shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 shrink-0"
+                                />
+                                {cupMeta.winnerSide === 'home' && (
+                                  <span
+                                    title={t('winnerBadgeLabel')}
+                                    className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
+                                  >
+                                    <Check className="w-2 h-2 stroke-[3]" />
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
-                            <div className="flex flex-col items-center min-w-[54px] sm:min-w-[76px] shrink-0">
+                            <div className="flex flex-col items-center min-w-[64px] sm:min-w-[88px] shrink-0">
                               {m.isPlayed || m.isLive ? (
                                 <>
                                   <span
-                                    className={`font-mono text-xs sm:text-[15px] font-extrabold tabular-nums ${
+                                    className={`font-mono text-xs sm:text-[15px] font-extrabold tabular-nums inline-flex items-center gap-1 ${
                                       m.isHalfTime
                                         ? 'text-amber-600 dark:text-amber-300'
                                         : m.isLive
@@ -1119,23 +1151,36 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                           : 'text-zinc-950 dark:text-white'
                                     }`}
                                   >
-                                    {`${m.homeScore} - ${m.awayScore}`}
+                                    <span>{`${m.homeScore} - ${m.awayScore}`}</span>
+                                    {!m.isHalfTime && cupMeta.isExtraTime && !cupMeta.isPenalty && (
+                                      <span className="text-[9.5px] font-extrabold text-amber-600 dark:text-amber-400">
+                                        [{t('extraTimeBadge')}]
+                                      </span>
+                                    )}
                                   </span>
-                                  <span className="text-[9.5px] sm:text-[10px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums">
-                                    {m.isHalfTime
-                                      ? t('halfTimeShort')
-                                      : m.isLive
-                                        ? m.minute || t('liveBadge')
-                                        : /uzt|uzatma/i.test(m.status || '')
-                                          ? m.halfTimeScore
-                                            ? `Uzt. · İY ${m.halfTimeScore}`
-                                            : 'MS (Uzt.)'
-                                          : /pen/i.test(m.status || '')
-                                            ? (m.status || '').replace(/^Maç Sonucu\s*·\s*/i, '')
-                                            : m.halfTimeScore
-                                              ? `MS · İY ${m.halfTimeScore}`
-                                              : t('fullTimeShort')}
-                                  </span>
+                                  {!m.isHalfTime && cupMeta.isPenalty ? (
+                                    <span className="mt-0.5 px-1.5 py-0.2 rounded bg-amber-400 text-zinc-950 font-mono text-[9.5px] font-extrabold tabular-nums whitespace-nowrap">
+                                      {formattedPen ? `PEN. ${formattedPen}` : t('penaltyBadge')}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[9.5px] sm:text-[10px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums whitespace-nowrap">
+                                      {m.isHalfTime
+                                        ? /uzatma|uzt/i.test(`${m.status || ''} ${m.minute || ''}`)
+                                          ? t('extraTimeBreakShort')
+                                          : t('halfTimeShort')
+                                        : m.isLive
+                                          ? m.minute || t('liveBadge')
+                                          : cupMeta.isExtraTime && formattedReg
+                                            ? `${t('regularTimeCompact')} ${formattedReg}`
+                                            : cupMeta.isExtraTime
+                                              ? m.halfTimeScore
+                                                ? `Uzt. · İY ${m.halfTimeScore}`
+                                                : 'MS (Uzt.)'
+                                              : m.halfTimeScore
+                                                ? `MS · İY ${m.halfTimeScore}`
+                                                : t('fullTimeShort')}
+                                    </span>
+                                  )}
                                 </>
                               ) : (
                                 <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
@@ -1145,13 +1190,33 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                             </div>
 
                             <div className="flex items-center justify-start gap-1.5 sm:gap-2.5 min-w-0">
-                              <TeamLogo
-                                src={m.awayLogo}
-                                alt={m.awayTeam}
-                                imgClassName="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
-                                shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 shrink-0"
-                              />
-                              <span className="text-[11.5px] sm:text-sm font-semibold text-zinc-950 dark:text-white truncate">
+                              <div className="relative inline-flex shrink-0">
+                                <TeamLogo
+                                  src={m.awayLogo}
+                                  alt={m.awayTeam}
+                                  imgClassName={`w-5 h-5 sm:w-6 sm:h-6 rounded-full object-contain bg-white p-0.5 shrink-0 ${
+                                    cupMeta.winnerSide === 'away'
+                                      ? 'border border-amber-400 ring-1 ring-amber-400/40'
+                                      : 'border border-zinc-200/80 dark:border-transparent'
+                                  }`}
+                                  shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 shrink-0"
+                                />
+                                {cupMeta.winnerSide === 'away' && (
+                                  <span
+                                    title={t('winnerBadgeLabel')}
+                                    className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
+                                  >
+                                    <Check className="w-2 h-2 stroke-[3]" />
+                                  </span>
+                                )}
+                              </div>
+                              <span
+                                className={`text-[11.5px] sm:text-sm font-semibold truncate ${
+                                  cupMeta.winnerSide === 'away'
+                                    ? 'text-amber-700 dark:text-amber-300 font-bold'
+                                    : 'text-zinc-950 dark:text-white'
+                                }`}
+                              >
                                 {m.awayTeam}
                               </span>
                             </div>
@@ -1274,15 +1339,22 @@ const OverviewMatchdayCard: React.FC<{
   showLeagueName?: boolean;
   onSelectMatch: (match: KtffMatchItem) => void;
 }> = ({ match, showLeagueName = false, onSelectMatch }) => {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const shortDate =
     match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
   const evList = (match.events || []).filter((e) => e.type !== 'status');
-  const goalsCount = evList.filter((e) => e.type === 'goal').length;
+  const goalsCount = evList.filter((e) => e.type === 'goal' && !isShootoutEvent(e)).length;
   const yellowsCount = evList.filter((e) => e.type === 'yellow-card').length;
   const redsCount = evList.filter(
     (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
   ).length;
+  const cupMeta = getCupMatchDisplayMeta(match);
+  const formattedPen = cupMeta.penaltyScoreText
+    ? cupMeta.penaltyScoreText.replace(/\s*[-–:]\s*/, ' : ')
+    : undefined;
+  const formattedReg = cupMeta.regularScoreText
+    ? cupMeta.regularScoreText.replace(/\s*[-–:]\s*/, ' : ')
+    : undefined;
 
   return (
     <button
@@ -1300,61 +1372,169 @@ const OverviewMatchdayCard: React.FC<{
         </span>
         <span className="shrink-0 tabular-nums">
           {match.isHalfTime
-            ? t('halfTimeShort')
+            ? /uzatma|uzt/i.test(`${match.status || ''} ${match.minute || ''}`)
+              ? t('extraTimeBreakShort')
+              : t('halfTimeShort')
             : match.isLive
               ? match.minute || t('liveBadge')
               : match.isPlayed
-                ? t('fullTimeShort')
+                ? cupMeta.penaltyScoreText
+                  ? `Pen. ${cupMeta.penaltyScoreText.replace(/\s+/g, '')}`
+                  : cupMeta.isPenalty
+                    ? lang === 'en'
+                      ? 'PEN'
+                      : 'Penaltılar'
+                    : cupMeta.isExtraTime
+                      ? lang === 'en'
+                        ? 'AET'
+                        : 'MS (Uzt.)'
+                      : t('fullTimeShort')
                 : match.time}
         </span>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
-          <TeamLogo
-            src={match.homeLogo}
-            alt={match.homeTeam}
-            imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
-            shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
-          />
-          <span className="text-[11.5px] font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white leading-tight line-clamp-2 break-words">
+          <div className="relative inline-flex">
+            <TeamLogo
+              src={match.homeLogo}
+              alt={match.homeTeam}
+              imgClassName={`w-7 h-7 rounded-full object-contain bg-white p-0.5 shrink-0 ${
+                cupMeta.winnerSide === 'home'
+                  ? 'border-2 border-amber-400'
+                  : 'border border-zinc-200/80 dark:border-transparent'
+              }`}
+              shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
+            />
+            {cupMeta.winnerSide === 'home' && (
+              <span
+                title={t('winnerBadgeLabel')}
+                className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
+              >
+                <Check className="w-2 h-2 stroke-[3]" />
+              </span>
+            )}
+          </div>
+          <span
+            className={`text-[11.5px] font-semibold leading-tight line-clamp-2 break-words ${
+              cupMeta.winnerSide === 'home'
+                ? 'text-amber-700 dark:text-amber-300 font-bold'
+                : 'text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white'
+            }`}
+          >
             {match.homeTeam}
           </span>
         </div>
 
         <div className="px-1 flex flex-col items-center">
-          <span
-            className={`font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap ${
-              match.isHalfTime
-                ? 'text-amber-600 dark:text-amber-300'
-                : match.isLive
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-zinc-950 dark:text-white'
-            }`}
-          >
-            {match.isPlayed || match.isLive
-              ? `${match.homeScore} - ${match.awayScore}`
-              : match.time}
-          </span>
-          {match.isPlayed && match.halfTimeScore && (
-            <span className="text-[9.5px] font-mono text-zinc-400 dark:text-zinc-500">
-              İY {match.halfTimeScore}
-            </span>
+          {(match.isPlayed || match.isLive) && !match.isHalfTime && cupMeta.isPenalty ? (
+            <div className="inline-flex flex-col items-stretch overflow-hidden rounded-lg border border-amber-400/70">
+              <span className="px-2 py-0.5 bg-zinc-50 dark:bg-[#0B0E16] font-mono text-sm sm:text-base font-extrabold tabular-nums text-zinc-950 dark:text-white text-center whitespace-nowrap">
+                {`${match.homeScore} : ${match.awayScore}`}
+              </span>
+              <span className="px-2 py-0.2 bg-amber-400 text-zinc-950 font-mono text-[9.5px] font-extrabold tabular-nums text-center whitespace-nowrap">
+                {formattedPen ? `PEN. ${formattedPen}` : t('penaltyBadge')}
+              </span>
+            </div>
+          ) : (
+            <>
+              <span
+                className={`font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap inline-flex items-center gap-1 ${
+                  match.isHalfTime
+                    ? 'text-amber-600 dark:text-amber-300'
+                    : match.isLive
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-zinc-950 dark:text-white'
+                }`}
+              >
+                <span>
+                  {match.isPlayed || match.isLive
+                    ? `${match.homeScore} - ${match.awayScore}`
+                    : match.time}
+                </span>
+                {match.isPlayed && !match.isHalfTime && cupMeta.isExtraTime && (
+                  <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
+                    [{t('extraTimeBadge')}]
+                  </span>
+                )}
+              </span>
+              {match.isPlayed && !match.isHalfTime && cupMeta.isExtraTime && formattedReg ? (
+                <span className="mt-0.5 px-1.5 py-0.2 rounded border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-[#0B0E16] text-[9.5px] font-mono font-bold text-zinc-600 dark:text-zinc-300 tabular-nums whitespace-nowrap">
+                  {t('regularTimeCompact')} {formattedReg}
+                </span>
+              ) : (
+                match.isPlayed &&
+                match.halfTimeScore && (
+                  <span className="text-[9.5px] font-mono text-zinc-400 dark:text-zinc-500">
+                    İY {match.halfTimeScore}
+                  </span>
+                )
+              )}
+            </>
           )}
         </div>
 
         <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
-          <TeamLogo
-            src={match.awayLogo}
-            alt={match.awayTeam}
-            imgClassName="w-7 h-7 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
-            shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
-          />
-          <span className="text-[11.5px] font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white leading-tight line-clamp-2 break-words">
+          <div className="relative inline-flex">
+            <TeamLogo
+              src={match.awayLogo}
+              alt={match.awayTeam}
+              imgClassName={`w-7 h-7 rounded-full object-contain bg-white p-0.5 shrink-0 ${
+                cupMeta.winnerSide === 'away'
+                  ? 'border-2 border-amber-400'
+                  : 'border border-zinc-200/80 dark:border-transparent'
+              }`}
+              shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
+            />
+            {cupMeta.winnerSide === 'away' && (
+              <span
+                title={t('winnerBadgeLabel')}
+                className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
+              >
+                <Check className="w-2 h-2 stroke-[3]" />
+              </span>
+            )}
+          </div>
+          <span
+            className={`text-[11.5px] font-semibold leading-tight line-clamp-2 break-words ${
+              cupMeta.winnerSide === 'away'
+                ? 'text-amber-700 dark:text-amber-300 font-bold'
+                : 'text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white'
+            }`}
+          >
             {match.awayTeam}
           </span>
         </div>
       </div>
+
+      {cupMeta.isPenalty && cupMeta.hasShootoutKicks && (
+        <div className="pt-1.5 border-t border-zinc-100 dark:border-white/[0.06] grid grid-cols-2 gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-1">
+            {cupMeta.homeShootoutKicks.map((kick, idx) => (
+              <span
+                key={`oh-${idx}`}
+                className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[8px] font-black text-white ${
+                  kick.scored ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              >
+                {kick.scored ? '✓' : '✕'}
+              </span>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-1 border-l border-zinc-100 dark:border-white/[0.06] pl-2">
+            {cupMeta.awayShootoutKicks.map((kick, idx) => (
+              <span
+                key={`oa-${idx}`}
+                className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[8px] font-black text-white ${
+                  kick.scored ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              >
+                {kick.scored ? '✓' : '✕'}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {evList.length > 0 && (
         <div className="pt-1.5 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-center gap-2.5 text-[10px] font-mono font-bold">

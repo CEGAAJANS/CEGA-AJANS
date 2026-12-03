@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v67';
+const CACHE_NAME = 'cegaajans-pwa-v68';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -267,6 +267,10 @@ async function runSwBackgroundNotificationSync() {
               .trim();
           const st = normSw(row.status);
           const min = normSw(row.minute);
+          const combinedSw = `${st} ${min}`.trim();
+          const isETHT =
+            Boolean(row.is_half_time) &&
+            (st.includes('uzatma') || min.includes('uzatma') || st === 'uzt iy' || min === 'uzt iy');
           const isHT =
             Boolean(row.is_half_time) ||
             st.includes('devre arasi') ||
@@ -281,9 +285,51 @@ async function runSwBackgroundNotificationSync() {
             min === 'da' ||
             min === 'devre' ||
             min.includes('devre arasi');
+          const isRegularHT = isHT && !isETHT;
           const isPlayed =
-            !isHT && (st.includes('sonucu') || st === 'ms' || st === 'ft' || st === 'bitti');
-          const isLive = isHT || (!isPlayed && (st.includes('canli') || /^\d+/.test(min)));
+            !isHT &&
+            (st.includes('sonucu') ||
+              st.includes('penaltilarla') ||
+              (!st.startsWith('canli') && st.includes('pen.')) ||
+              st === 'ms' ||
+              st === 'ft' ||
+              st === 'bitti' ||
+              st === 'aet' ||
+              st === 'pen');
+          const isLive =
+            isHT ||
+            (!isPlayed &&
+              (st.includes('canli') ||
+                st.includes('uzatma') ||
+                st.includes('penalt') ||
+                /^\d+/.test(min)));
+          const isShootoutSw = (ev) =>
+            Boolean(ev) &&
+            (/^\d+\.\s*p\b/i.test(String(ev.minute || '').trim()) ||
+              /seri\s*penalt|shootout|ka[çc][ıi]rd[ıi]/i.test(String(ev.detail || '')));
+          const evListSw = Array.isArray(row.events) ? row.events : [];
+          const minDigitHit = String(row.minute || row.status || '').match(/^(\d{1,3})/);
+          const clockMinNum = minDigitHit ? Number.parseInt(minDigitHit[1], 10) : 0;
+          const isPenLive =
+            isLive &&
+            !isPlayed &&
+            (combinedSw.includes('penalt') || evListSw.some((ev) => isShootoutSw(ev)));
+          const isET2HLive =
+            isLive &&
+            !isHT &&
+            !isPlayed &&
+            !isPenLive &&
+            (clockMinNum >= 106 || combinedSw.includes('uzatma 2'));
+          const isETLive =
+            isLive &&
+            !isPlayed &&
+            (isETHT ||
+              isET2HLive ||
+              isPenLive ||
+              clockMinNum >= 91 ||
+              combinedSw.includes('uzatma') ||
+              combinedSw.includes('uzt') ||
+              st === 'et');
           const scoreStr = `${row.home_score ?? 0} - ${row.away_score ?? 0}`;
           const kickoffMs = row.match_time ? Date.parse(row.match_time) : snap.kickoffAt || NaN;
 
@@ -359,9 +405,15 @@ async function runSwBackgroundNotificationSync() {
             snap.kickoffNotified = true;
           }
 
-          if (isLive && snap.kickoffNotified && snap.lastScore && snap.lastScore !== 'vs' && scoreStr !== snap.lastScore) {
-            const rawEvents = Array.isArray(row.events) ? row.events : [];
-            const goals = rawEvents.filter((e) => e && e.type === 'goal');
+          if (
+            isLive &&
+            !isPenLive &&
+            snap.kickoffNotified &&
+            snap.lastScore &&
+            snap.lastScore !== 'vs' &&
+            scoreStr !== snap.lastScore
+          ) {
+            const goals = evListSw.filter((e) => e && e.type === 'goal' && !isShootoutSw(e));
             const parseMin = (m) => {
               const hit = String(m || '').match(/(\d+)(?:\+(\d+))?/);
               return hit ? Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0) : -1;
@@ -382,7 +434,7 @@ async function runSwBackgroundNotificationSync() {
             );
           }
 
-          if (isHT && !snap.halfTimeNotified) {
+          if (isRegularHT && !snap.halfTimeNotified && !isETLive && !snap.extraTimeNotified) {
             await pushLocalIfMissing(
               `${id}:halftime`,
               `⏱️ İY · İlk Yarı Sona Erdi (${row.league || 'KTFF'})`,
@@ -425,8 +477,8 @@ async function runSwBackgroundNotificationSync() {
             ) {
               return true;
             }
-            const evList = Array.isArray(row.events) ? row.events : [];
-            for (const ev of evList) {
+            for (const ev of evListSw) {
+              if (isShootoutSw(ev)) continue;
               const evMin = parseSwMin(ev && ev.minute);
               if (evMin !== null && evMin >= 46 && evMin <= 130) return true;
             }
@@ -439,6 +491,8 @@ async function runSwBackgroundNotificationSync() {
             !isHT &&
             !isPlayed &&
             !snap.secondHalfNotified &&
+            !isETLive &&
+            !snap.extraTimeNotified &&
             isPlausibleSecondHalfSw
           ) {
             await pushLocalIfMissing(
@@ -450,18 +504,91 @@ async function runSwBackgroundNotificationSync() {
             snap.secondHalfNotified = true;
           }
 
+          if (isETLive && !isPenLive && !snap.extraTimeNotified) {
+            await pushLocalIfMissing(
+              `${id}:extratime`,
+              `⏱️ UZT · Uzatmalara Gidildi (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\nNormal süre berabere · Uzatmalar başlıyor`,
+              `cegaajans-sync-${id}-et`
+            );
+            snap.halfTimeNotified = true;
+            snap.secondHalfNotified = true;
+            snap.extraTimeNotified = true;
+          }
+
+          if (snap.extraTimeNotified && isETHT && !snap.extraTimeHtNotified) {
+            await pushLocalIfMissing(
+              `${id}:extratimeht`,
+              `⏱️ UZT İY · Uzatma Devre Arası (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\nUzatma ilk devresi sona erdi`,
+              `cegaajans-sync-${id}-etht`
+            );
+            snap.extraTimeHtNotified = true;
+          }
+
+          if ((snap.extraTimeHtNotified || snap.extraTimeNotified) && isET2HLive && !snap.extraTime2hNotified) {
+            await pushLocalIfMissing(
+              `${id}:extratime2h`,
+              `🔴 UZT · Uzatma 2. Devre (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\nUzatma ikinci devresi başladı`,
+              `cegaajans-sync-${id}-et2h`
+            );
+            snap.extraTime2hNotified = true;
+          }
+
+          if (isPenLive && !snap.penaltiesNotified) {
+            await pushLocalIfMissing(
+              `${id}:penalties`,
+              `🥅 PEN · Penaltılara Gidildi (${row.league || 'KTFF'})`,
+              `${row.home_team} ${scoreStr} ${row.away_team}\nSeri penaltı atışları başladı`,
+              `cegaajans-sync-${id}-pen`
+            );
+            snap.halfTimeNotified = true;
+            snap.secondHalfNotified = true;
+            snap.extraTimeNotified = true;
+            snap.penaltiesNotified = true;
+          }
+
           if (
             isPlayed &&
             !isHT &&
             !snap.finishedNotified &&
             snap.kickoffNotified &&
-            (!Number.isFinite(elapsedMin) || elapsedMin >= 96)
+            (!Number.isFinite(elapsedMin) || elapsedMin >= 96 || st.includes('pen.') || st.includes('penalt') || st.includes('uzt') || st.includes('uzatma'))
           ) {
-            const htText = row.half_time_score ? `İY: ${row.half_time_score}` : 'Maç Sonucu';
+            const penMatchSw = String(row.status || '').match(/pen\.\s*(\d{1,2})\s*[-:]\s*(\d{1,2})/i);
+            const isPenDone = Boolean(penMatchSw) || st.includes('penalt') || st.includes('pen.');
+            const isEtDone = !isPenDone && (st.includes('uzatma') || st.includes('uzt') || st === 'aet');
+            let ftTitle = `⏱️ MS · Maç Sonucu (${row.league || 'KTFF'})`;
+            let ftSub = row.half_time_score ? `İY: ${row.half_time_score}` : 'Maç Sonucu';
+
+            if (isPenDone) {
+              let penWinner = '';
+              if (penMatchSw) {
+                const ph = Number.parseInt(penMatchSw[1], 10);
+                const pa = Number.parseInt(penMatchSw[2], 10);
+                if (ph > pa) penWinner = row.home_team;
+                else if (pa > ph) penWinner = row.away_team;
+              }
+              ftTitle = `🥅 PEN · Penaltılarla Bitti (${row.league || 'KTFF'})`;
+              ftSub = [
+                penMatchSw ? `Pen: ${penMatchSw[1]} - ${penMatchSw[2]}` : 'Penaltılarla Bitti',
+                penWinner ? `Tur Atlayan: ${penWinner}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ');
+            } else if (isEtDone) {
+              const hs = Number.parseInt(String(row.home_score ?? '0'), 10);
+              const as = Number.parseInt(String(row.away_score ?? '0'), 10);
+              const etWinner = hs > as ? row.home_team : as > hs ? row.away_team : '';
+              ftTitle = `⏱️ UZT · Uzatma Sonucu (${row.league || 'KTFF'})`;
+              ftSub = etWinner ? `Tur Atlayan: ${etWinner}` : 'Uzatma Sonucu';
+            }
+
             await pushLocalIfMissing(
               `${id}:fulltime`,
-              `⏱️ MS · Maç Sonucu (${row.league || 'KTFF'})`,
-              `${row.home_team} ${scoreStr} ${row.away_team}\n${htText}`,
+              ftTitle,
+              `${row.home_team} ${scoreStr} ${row.away_team}\n${ftSub}`,
               `cegaajans-sync-${id}-ft`
             );
             snap.finishedNotified = true;

@@ -86,6 +86,61 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         Icon: Radio,
         pulseDot: true,
       };
+    case 'extratime':
+      return {
+        statusCode: 'UZT',
+        statusLabel: 'UZATMALAR',
+        accentBar: 'bg-amber-500',
+        borderClass:
+          'border-amber-500/65 shadow-[0_18px_44px_rgba(245,158,11,0.22)] dark:shadow-[0_18px_44px_rgba(245,158,11,0.28)]',
+        iconBgClass: 'bg-amber-500 text-zinc-950',
+        badgeClass: 'bg-amber-500 text-zinc-950',
+        scorePillClass: 'bg-amber-500 text-zinc-950',
+        leagueTextClass: 'text-amber-700 dark:text-amber-400',
+        Icon: RefereeWhistleIcon,
+        pulseDot: true,
+      };
+    case 'extratimeht':
+      return {
+        statusCode: 'UZT İY',
+        statusLabel: 'UZATMA DEVRE ARASI',
+        accentBar: 'bg-amber-500',
+        borderClass:
+          'border-amber-500/65 shadow-[0_18px_44px_rgba(245,158,11,0.22)] dark:shadow-[0_18px_44px_rgba(245,158,11,0.28)]',
+        iconBgClass: 'bg-amber-500 text-zinc-950',
+        badgeClass: 'bg-amber-500 text-zinc-950',
+        scorePillClass: 'bg-amber-500 text-zinc-950',
+        leagueTextClass: 'text-amber-700 dark:text-amber-400',
+        Icon: RefereeWhistleIcon,
+      };
+    case 'extratime2h':
+      return {
+        statusCode: 'UZT 2.D',
+        statusLabel: 'UZATMA 2. DEVRE',
+        accentBar: 'bg-red-600',
+        borderClass:
+          'border-red-500/60 shadow-[0_18px_44px_rgba(220,38,38,0.22)] dark:shadow-[0_18px_44px_rgba(220,38,38,0.32)]',
+        iconBgClass: 'bg-red-600 text-white',
+        badgeClass: 'bg-red-600 text-white',
+        scorePillClass: 'bg-red-600 text-white shadow-[0_0_12px_rgba(220,38,38,0.35)]',
+        leagueTextClass: 'text-red-600 dark:text-red-400',
+        Icon: Radio,
+        pulseDot: true,
+      };
+    case 'penalties':
+      return {
+        statusCode: 'PEN',
+        statusLabel: 'SERİ PENALTILAR',
+        accentBar: 'bg-rose-600',
+        borderClass:
+          'border-rose-500/65 shadow-[0_18px_44px_rgba(225,29,72,0.22)] dark:shadow-[0_18px_44px_rgba(225,29,72,0.32)]',
+        iconBgClass: 'bg-rose-600 text-white',
+        badgeClass: 'bg-rose-600 text-white',
+        scorePillClass: 'bg-rose-600 text-white shadow-[0_0_12px_rgba(225,29,72,0.35)]',
+        leagueTextClass: 'text-rose-700 dark:text-rose-400',
+        Icon: Trophy,
+        pulseDot: true,
+      };
     case 'fulltime':
       return {
         statusCode: 'MS',
@@ -132,7 +187,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
 
 function formatB2Headline(alert: MatchAlertNotification): string {
   const title = (alert.title || '').trim();
-  const hasLeadingEmoji = /^[🔴⚽⏱️⏰🔔]/u.test(title);
+  const hasLeadingEmoji = /^[🔴⚽⏱️⏰🔔🥅]/u.test(title);
   if (hasLeadingEmoji) return title;
   switch (alert.type) {
     case 'reminder':
@@ -145,8 +200,24 @@ function formatB2Headline(alert: MatchAlertNotification): string {
       return `⚽ ${title}`;
     case 'halftime':
       return title.includes('İY') ? `⏱️ ${title}` : `⏱️ İY · ${title}`;
+    case 'extratime':
+      return title.includes('UZT') ? `⏱️ ${title}` : `⏱️ UZT · ${title}`;
+    case 'extratimeht':
+      return title.includes('UZT') ? `⏱️ ${title}` : `⏱️ UZT İY · ${title}`;
+    case 'extratime2h':
+      return title.includes('UZT') || title.toLowerCase().includes('canlı')
+        ? `🔴 ${title}`
+        : `🔴 UZT · ${title}`;
+    case 'penalties':
+      return title.includes('PEN') ? `🥅 ${title}` : `🥅 PEN · ${title}`;
     case 'fulltime':
-      return title.includes('MS') ? `⏱️ ${title}` : `⏱️ MS · ${title}`;
+      return title.includes('PEN')
+        ? `🥅 ${title}`
+        : title.includes('UZT')
+          ? `⏱️ ${title}`
+          : title.includes('MS')
+            ? `⏱️ ${title}`
+            : `⏱️ MS · ${title}`;
     case 'test':
     default:
       return `⚽ ${title}`;
@@ -192,13 +263,21 @@ function splitB2BodyLines(alert: MatchAlertNotification): { primaryLine: string;
       ? 'Devre Arası'
       : alert.type === 'secondhalf'
         ? 'İkinci yarı başladı'
-        : alert.type === 'kickoff'
-          ? 'Karşılaşma başladı'
-          : alert.type === 'goal'
-            ? 'Canlı'
-            : alert.type === 'fulltime'
-              ? 'Maç Sonucu'
-              : alert.leagueName || '';
+        : alert.type === 'extratime'
+          ? 'Uzatmalara gidildi'
+          : alert.type === 'extratimeht'
+            ? 'Uzatma Devre Arası'
+            : alert.type === 'extratime2h'
+              ? 'Uzatma 2. devresi başladı'
+              : alert.type === 'penalties'
+                ? 'Seri penaltı atışları başladı'
+                : alert.type === 'kickoff'
+                  ? 'Karşılaşma başladı'
+                  : alert.type === 'goal'
+                    ? 'Canlı'
+                    : alert.type === 'fulltime'
+                      ? 'Maç Sonucu'
+                      : alert.leagueName || '';
 
   return {
     primaryLine: single || fallbackMatchLine,

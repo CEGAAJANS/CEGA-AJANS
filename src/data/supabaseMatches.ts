@@ -508,6 +508,13 @@ function formatMinuteDisplay(rawMinute?: string): string | undefined {
   if (!trimmed) return undefined;
   const norm = normalizeText(trimmed);
   if (
+    norm === 'uzt iy' ||
+    norm === 'uzatma iy' ||
+    norm.includes('uzatma devre arasi')
+  ) {
+    return 'Uzatma Devre Arası';
+  }
+  if (
     norm === 'ht' ||
     norm === 'iy' ||
     norm === 'da' ||
@@ -518,6 +525,9 @@ function formatMinuteDisplay(rawMinute?: string): string | undefined {
     norm === 'devre'
   ) {
     return 'Devre Arası';
+  }
+  if (/^\d+\.\s*p\b/i.test(trimmed)) {
+    return trimmed;
   }
   if (/^\d+(\+\d+)?$/.test(trimmed)) {
     return `${trimmed}'`;
@@ -582,7 +592,16 @@ function resolveMatchPhase(row: RawRow): {
   const minuteNorm = normalizeText(rawMinute || '');
   const combined = `${statusNorm} ${periodNorm} ${minuteNorm}`.trim();
 
+  const isExtraTimeHalfTime =
+    statusNorm.includes('uzatma devre arasi') ||
+    statusNorm === 'uzt iy' ||
+    periodNorm.includes('uzatma devre arasi') ||
+    periodNorm === 'uzt iy' ||
+    minuteNorm.includes('uzatma devre arasi') ||
+    minuteNorm === 'uzt iy';
+
   const isHalfTime =
+    isExtraTimeHalfTime ||
     flagHalfTime === true ||
     statusNorm === 'ht' ||
     statusNorm === 'iy' ||
@@ -609,59 +628,66 @@ function resolveMatchPhase(row: RawRow): {
     minuteNorm.includes('devre arasi');
 
   const isFinishedByStatus =
-    statusNorm === 'ft' ||
-    statusNorm === 'ms' ||
-    statusNorm === 'finished' ||
-    statusNorm === 'completed' ||
-    statusNorm === 'ended' ||
-    statusNorm === 'played' ||
-    statusNorm === 'full_time' ||
-    statusNorm === 'fulltime' ||
-    statusNorm === 'full-time' ||
-    statusNorm === 'aet' ||
-    statusNorm === 'pen' ||
-    statusNorm === 'bitti' ||
-    statusNorm === 'tamamlandi' ||
-    statusNorm === 'oynandi' ||
-    statusNorm.includes('sona erdi') ||
-    statusNorm.includes('mac bitti') ||
-    statusNorm.includes('mac sonucu') ||
-    statusNorm.includes('uzatma sonucu') ||
-    statusNorm.includes('penaltilarla') ||
-    periodNorm === 'ft' ||
-    periodNorm === 'ms' ||
-    periodNorm === 'finished';
+    !isExtraTimeHalfTime &&
+    (statusNorm === 'ft' ||
+      statusNorm === 'ms' ||
+      statusNorm === 'finished' ||
+      statusNorm === 'completed' ||
+      statusNorm === 'ended' ||
+      statusNorm === 'played' ||
+      statusNorm === 'full_time' ||
+      statusNorm === 'fulltime' ||
+      statusNorm === 'full-time' ||
+      statusNorm === 'aet' ||
+      statusNorm === 'pen' ||
+      statusNorm === 'bitti' ||
+      statusNorm === 'tamamlandi' ||
+      statusNorm === 'oynandi' ||
+      statusNorm.includes('sona erdi') ||
+      statusNorm.includes('mac bitti') ||
+      statusNorm.includes('mac sonucu') ||
+      statusNorm.includes('uzatma sonucu') ||
+      statusNorm.includes('penaltilarla') ||
+      (!statusNorm.startsWith('canli') && statusNorm.includes('pen.')) ||
+      periodNorm === 'ft' ||
+      periodNorm === 'ms' ||
+      periodNorm === 'finished');
 
   const isLiveByStatus =
     isHalfTime ||
-    statusNorm === 'live' ||
-    statusNorm === 'in_play' ||
-    statusNorm === 'inplay' ||
-    statusNorm === 'in_progress' ||
-    statusNorm === 'playing' ||
-    statusNorm === 'started' ||
-    statusNorm === 'active' ||
-    statusNorm === 'canli' ||
-    statusNorm === 'oynaniyor' ||
-    statusNorm === '1h' ||
-    statusNorm === '2h' ||
-    statusNorm === '1st_half' ||
-    statusNorm === '2nd_half' ||
-    statusNorm === 'first_half' ||
-    statusNorm === 'second_half' ||
-    statusNorm === 'extra_time' ||
-    statusNorm === 'et' ||
-    statusNorm === 'penalties' ||
-    statusNorm.includes('1. devre') ||
-    statusNorm.includes('2. devre') ||
-    statusNorm.includes('1. yari') ||
-    statusNorm.includes('2. yari') ||
-    periodNorm === '1h' ||
-    periodNorm === '2h' ||
-    periodNorm === 'first_half' ||
-    periodNorm === 'second_half' ||
-    periodNorm.includes('1. devre') ||
-    periodNorm.includes('2. devre');
+    (!isFinishedByStatus &&
+      (statusNorm === 'live' ||
+        statusNorm === 'in_play' ||
+        statusNorm === 'inplay' ||
+        statusNorm === 'in_progress' ||
+        statusNorm === 'playing' ||
+        statusNorm === 'started' ||
+        statusNorm === 'active' ||
+        statusNorm === 'canli' ||
+        statusNorm === 'oynaniyor' ||
+        statusNorm === '1h' ||
+        statusNorm === '2h' ||
+        statusNorm === '1st_half' ||
+        statusNorm === '2nd_half' ||
+        statusNorm === 'first_half' ||
+        statusNorm === 'second_half' ||
+        statusNorm === 'extra_time' ||
+        statusNorm === 'et' ||
+        statusNorm === 'penalties' ||
+        statusNorm.includes('1. devre') ||
+        statusNorm.includes('2. devre') ||
+        statusNorm.includes('1. yari') ||
+        statusNorm.includes('2. yari') ||
+        statusNorm.includes('uzatma') ||
+        statusNorm.includes('penalt') ||
+        periodNorm === '1h' ||
+        periodNorm === '2h' ||
+        periodNorm === 'first_half' ||
+        periodNorm === 'second_half' ||
+        periodNorm.includes('1. devre') ||
+        periodNorm.includes('2. devre') ||
+        periodNorm.includes('uzatma') ||
+        periodNorm.includes('penalt')));
 
   const isScheduledByStatus =
     statusNorm === 'programda' ||
@@ -699,12 +725,16 @@ function resolveMatchPhase(row: RawRow): {
   }
 
   let formattedMinute = formatMinuteDisplay(rawMinute);
-  if (isHalfTime) {
+  if (isExtraTimeHalfTime) {
+    formattedMinute = 'Uzatma Devre Arası';
+  } else if (isHalfTime) {
     formattedMinute = 'Devre Arası';
   }
 
   let statusLabel = 'Programda';
-  if (isHalfTime) {
+  if (isExtraTimeHalfTime) {
+    statusLabel = 'Uzatma Devre Arası';
+  } else if (isHalfTime) {
     statusLabel = 'Devre Arası';
   } else if (isPlayed) {
     if (statusNorm.includes('pen.') && rawStatus) {
@@ -738,13 +768,13 @@ function resolveMatchPhase(row: RawRow): {
       combined.includes('2. yari')
     ) {
       periodLabel = '2. Devre';
-    } else if (combined.includes('extra') || combined.includes('uzatma') || statusNorm === 'et') {
-      periodLabel = 'Uzatma';
     } else if (combined.includes('penalt')) {
       periodLabel = 'Penaltılar';
+    } else if (combined.includes('extra') || combined.includes('uzatma') || statusNorm === 'et') {
+      periodLabel = 'Uzatma';
     }
 
-    if (periodLabel && formattedMinute) {
+    if (periodLabel && formattedMinute && normalizeText(formattedMinute) !== normalizeText(periodLabel)) {
       statusLabel = `${periodLabel} · ${formattedMinute}`;
     } else if (formattedMinute) {
       statusLabel = `Canlı · ${formattedMinute}`;
@@ -907,15 +937,190 @@ function parseEventType(
   return { type: 'status' };
 }
 
+export function isShootoutEvent(ev?: Partial<KtffMatchTimelineEvent> | null): boolean {
+  if (!ev) return false;
+  const min = String(ev.minute || '').trim();
+  const detail = String(ev.detail || '').trim();
+  return /^\d+\.\s*p\b/i.test(min) || /seri\s*penalt|shootout|ka[çc][ıi]rd[ıi]/i.test(detail);
+}
+
+export function isShootoutMissedEvent(
+  ev?: Pick<KtffMatchTimelineEvent, 'detail'> | null
+): boolean {
+  const detail = String(ev?.detail || '');
+  return /ka[çc][ıi]rd[ıi]|missed|saved|kurtar|direk/i.test(detail);
+}
+
 export function extractNumericMinute(minuteStr: string): number {
-  const norm = normalizeText(minuteStr || '');
+  const trimmed = (minuteStr || '').trim();
+  const shootMatch = trimmed.match(/^(\d+)\.\s*p\b/i);
+  if (shootMatch) return 20000 + Number.parseInt(shootMatch[1], 10) * 10;
+  const norm = normalizeText(trimmed);
+  if (norm === 'ms' || norm === 'ft' || norm.includes('sonucu')) return 99999;
+  if (norm === 'uzt iy' || (norm.includes('uzatma') && norm.includes('devre'))) return 10550;
   if (norm === 'iy' || norm === 'ht' || norm.includes('devre')) return 4550;
-  if (norm === 'ms' || norm === 'ft' || norm.includes('sonucu')) return 9999;
-  const m = minuteStr.match(/(\d+)(?:\+(\d+))?/);
-  if (!m) return 9990;
+  const m = trimmed.match(/(\d+)(?:\+(\d+))?/);
+  if (!m) return 19990;
   const base = Number.parseInt(m[1], 10);
   const extra = m[2] ? Number.parseInt(m[2], 10) : 0;
   return base * 100 + extra;
+}
+
+export function isExtraTimeGoalMinute(minuteStr?: string): boolean {
+  const clean = String(minuteStr || '').trim();
+  if (!clean || /^\d+\.\s*p\b/i.test(clean)) return false;
+  const hit = clean.match(/^(\d{1,3})/);
+  if (!hit) return false;
+  const base = Number.parseInt(hit[1], 10);
+  return base >= 91 && base <= 135;
+}
+
+export interface CupShootoutKickSummary {
+  scored: boolean;
+  player?: string;
+  label: string;
+}
+
+export interface CupMatchDisplayMeta {
+  isExtraTime: boolean;
+  isPenalty: boolean;
+  isCupOrKnockout: boolean;
+  penaltyScoreText?: string;
+  regularScoreText?: string;
+  winnerSide: 'home' | 'away' | null;
+  homeShootoutKicks: CupShootoutKickSummary[];
+  awayShootoutKicks: CupShootoutKickSummary[];
+  hasShootoutKicks: boolean;
+}
+
+export function getCupMatchDisplayMeta(
+  match: Pick<
+    KtffMatchItem,
+    | 'homeScore'
+    | 'awayScore'
+    | 'regularScoreText'
+    | 'penaltyScoreText'
+    | 'status'
+    | 'minute'
+    | 'leagueName'
+    | 'leagueSlug'
+    | 'isPlayed'
+    | 'isLive'
+    | 'isHalfTime'
+    | 'events'
+  >
+): CupMatchDisplayMeta {
+  const events = match.events || [];
+  const shootoutEvents = events.filter((ev) => isShootoutEvent(ev));
+  const statusStr = String(match.status || '');
+  const minuteStr = String(match.minute || '');
+  const statusNorm = normalizeText(statusStr);
+  const minuteNorm = normalizeText(minuteStr);
+
+  const hasEtGoalEvent = events.some(
+    (ev) => ev.type === 'goal' && !isShootoutEvent(ev) && isExtraTimeGoalMinute(ev.minute)
+  );
+
+  const penMatchFromStatus = statusStr.match(/pen\.?\s*(\d{1,2})\s*[-:]\s*(\d{1,2})/i);
+  const rawPenScore =
+    match.penaltyScoreText ||
+    (penMatchFromStatus ? `${penMatchFromStatus[1]} - ${penMatchFromStatus[2]}` : undefined);
+  const normalizedPenMatch = rawPenScore?.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
+
+  const homeShootoutKicks: CupShootoutKickSummary[] = [];
+  const awayShootoutKicks: CupShootoutKickSummary[] = [];
+  for (const ev of shootoutEvents) {
+    const scored = !isShootoutMissedEvent(ev);
+    const entry: CupShootoutKickSummary = {
+      scored,
+      player: ev.player,
+      label: ev.minute || 'P',
+    };
+    if (ev.side === 'home') homeShootoutKicks.push(entry);
+    else if (ev.side === 'away') awayShootoutKicks.push(entry);
+  }
+
+  let penaltyScoreText = normalizedPenMatch
+    ? `${normalizedPenMatch[1]} - ${normalizedPenMatch[2]}`
+    : undefined;
+  if (!penaltyScoreText && shootoutEvents.length > 0) {
+    const hTally = homeShootoutKicks.filter((k) => k.scored).length;
+    const aTally = awayShootoutKicks.filter((k) => k.scored).length;
+    if (hTally > 0 || aTally > 0) {
+      penaltyScoreText = `${hTally} - ${aTally}`;
+    }
+  }
+
+  const isPenalty =
+    Boolean(penaltyScoreText) ||
+    shootoutEvents.length > 0 ||
+    statusNorm.includes('pen.') ||
+    statusNorm.includes('penalt') ||
+    minuteNorm.includes('penalt');
+
+  const isExtraTime =
+    Boolean(match.regularScoreText) ||
+    hasEtGoalEvent ||
+    statusNorm.includes('uzatma') ||
+    statusNorm.includes('uzt') ||
+    statusNorm === 'aet' ||
+    minuteNorm.includes('uzatma') ||
+    isExtraTimeGoalMinute(minuteStr);
+
+  const homeNum = Number.parseInt(match.homeScore || '', 10);
+  const awayNum = Number.parseInt(match.awayScore || '', 10);
+
+  let regularScoreText = match.regularScoreText;
+  if (!regularScoreText && !Number.isNaN(homeNum) && !Number.isNaN(awayNum)) {
+    if (isExtraTime && hasEtGoalEvent) {
+      const etGoals = events.filter(
+        (ev) => ev.type === 'goal' && !isShootoutEvent(ev) && isExtraTimeGoalMinute(ev.minute)
+      );
+      if (etGoals.every((ev) => ev.side === 'home' || ev.side === 'away')) {
+        const etHome = etGoals.filter((ev) => ev.side === 'home').length;
+        const etAway = etGoals.filter((ev) => ev.side === 'away').length;
+        if (homeNum >= etHome && awayNum >= etAway) {
+          regularScoreText = `${homeNum - etHome} - ${awayNum - etAway}`;
+        }
+      }
+    } else if (isPenalty && homeNum === awayNum) {
+      regularScoreText = `${homeNum} - ${awayNum}`;
+    }
+  }
+
+  const leagueKey = normalizeText(`${match.leagueName || ''} ${match.leagueSlug || ''}`);
+  const isCupOrKnockout =
+    /kupa|cup|eleme|play[- ]?off/.test(leagueKey) || isExtraTime || isPenalty;
+
+  let winnerSide: 'home' | 'away' | null = null;
+  const isFinished = Boolean(match.isPlayed) && !match.isLive && !match.isHalfTime;
+  if (isFinished && isCupOrKnockout && !Number.isNaN(homeNum) && !Number.isNaN(awayNum)) {
+    if (homeNum > awayNum) {
+      winnerSide = 'home';
+    } else if (awayNum > homeNum) {
+      winnerSide = 'away';
+    } else if (penaltyScoreText) {
+      const pm = penaltyScoreText.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
+      if (pm) {
+        const ph = Number.parseInt(pm[1], 10);
+        const pa = Number.parseInt(pm[2], 10);
+        if (ph > pa) winnerSide = 'home';
+        else if (pa > ph) winnerSide = 'away';
+      }
+    }
+  }
+
+  return {
+    isExtraTime,
+    isPenalty,
+    isCupOrKnockout,
+    penaltyScoreText,
+    regularScoreText,
+    winnerSide,
+    homeShootoutKicks,
+    awayShootoutKicks,
+    hasShootoutKicks: homeShootoutKicks.length > 0 || awayShootoutKicks.length > 0,
+  };
 }
 
 function normalizeEventList(
@@ -933,11 +1138,30 @@ function normalizeEventList(
     if (!item || typeof item !== 'object') continue;
     const ev = item as RawRow;
     const rawType = readString(ev, ['type', 'event_type', 'eventType', 'kind', 'action', 'olay']);
-    const typeInfo = forcedType ? { type: forcedType } : parseEventType(rawType);
-
     const rawMin = readString(ev, ['minute', 'min', 'time', 'dk', 'dakika']);
     const minute = formatMinuteDisplay(rawMin) || '';
-    const side = typeInfo.type === 'status' ? 'neutral' : parseEventSide(ev, homeTeam, awayTeam);
+    const rawDetail = readString(ev, [
+      'detail',
+      'description',
+      'note',
+      'label',
+      'text',
+      'reason',
+      'aciklama',
+    ]);
+    const isShootoutRaw =
+      /^\d+\.\s*p\b/i.test(minute) ||
+      /seri\s*penalt|shootout|ka[çc][ıi]rd[ıi]/i.test(rawDetail || '');
+    const typeInfo = isShootoutRaw
+      ? { type: 'status' as const }
+      : forcedType
+        ? { type: forcedType }
+        : parseEventType(rawType);
+
+    const side =
+      typeInfo.type === 'status' && !isShootoutRaw
+        ? 'neutral'
+        : parseEventSide(ev, homeTeam, awayTeam);
 
     const player = readString(ev, [
       'player',
@@ -967,15 +1191,6 @@ function normalizeEventList(
       'sub_out',
     ]);
     const assist = readString(ev, ['assist', 'assist_player', 'assistPlayer', 'asist']);
-    const rawDetail = readString(ev, [
-      'detail',
-      'description',
-      'note',
-      'label',
-      'text',
-      'reason',
-      'aciklama',
-    ]);
     const scoreSnapshot = readString(ev, ['score_snapshot', 'scoreSnapshot', 'score', 'skor']);
 
     let detail = rawDetail;
@@ -1030,13 +1245,22 @@ function normalizeEventList(
 }
 
 function finalizeEvents(events: KtffMatchTimelineEvent[]): KtffMatchTimelineEvent[] {
-  const sorted = [...events].sort(
-    (a, b) => extractNumericMinute(a.minute) - extractNumericMinute(b.minute)
-  );
+  const regularEvents: KtffMatchTimelineEvent[] = [];
+  const rawShootoutEvents: Array<{ ev: KtffMatchTimelineEvent; origIdx: number }> = [];
+
+  events.forEach((ev, origIdx) => {
+    if (isShootoutEvent(ev)) {
+      rawShootoutEvents.push({ ev: { ...ev, type: 'status' }, origIdx });
+    } else {
+      regularEvents.push(ev);
+    }
+  });
+
+  regularEvents.sort((a, b) => extractNumericMinute(a.minute) - extractNumericMinute(b.minute));
 
   let h = 0;
   let a = 0;
-  return sorted.map((ev) => {
+  const finalizedRegular = regularEvents.map((ev) => {
     if (ev.type === 'goal') {
       if (ev.side === 'home') h += 1;
       else if (ev.side === 'away') a += 1;
@@ -1047,6 +1271,69 @@ function finalizeEvents(events: KtffMatchTimelineEvent[]): KtffMatchTimelineEven
     }
     return ev;
   });
+
+  if (rawShootoutEvents.length === 0) {
+    return finalizedRegular;
+  }
+
+  const parseSnap = (snap?: string): { h: number; a: number; sum: number } | null => {
+    const m = String(snap || '').match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+    if (!m) return null;
+    const sh = Number.parseInt(m[1], 10);
+    const sa = Number.parseInt(m[2], 10);
+    return { h: sh, a: sa, sum: sh + sa };
+  };
+
+  const parseRound = (min?: string): number => {
+    const m = String(min || '').match(/^(\d+)\.\s*p\b/i);
+    return m ? Number.parseInt(m[1], 10) : 99;
+  };
+
+  rawShootoutEvents.sort((x, y) => {
+    const rDiff = parseRound(x.ev.minute) - parseRound(y.ev.minute);
+    if (rDiff !== 0) return rDiff;
+    const sx = parseSnap(x.ev.scoreSnapshot)?.sum ?? 999;
+    const sy = parseSnap(y.ev.scoreSnapshot)?.sum ?? 999;
+    if (sx !== sy) return sx - sy;
+    return x.origIdx - y.origIdx;
+  });
+
+  let prevH = 0;
+  let prevA = 0;
+  const finalizedShootout = rawShootoutEvents.map(({ ev }) => {
+    const snap = parseSnap(ev.scoreSnapshot);
+    const detailNorm = normalizeText(ev.detail || '');
+    const needsOutcomeNormalization =
+      !detailNorm ||
+      detailNorm === 'penalti' ||
+      detailNorm === 'penalti (p)' ||
+      (!detailNorm.includes('gol') && !detailNorm.includes('kacirdi'));
+
+    let nextDetail = ev.detail;
+    if (needsOutcomeNormalization) {
+      let scored = true;
+      if (snap) {
+        scored = snap.h > prevH || snap.a > prevA;
+      }
+      nextDetail = scored ? 'Seri Penaltı · Gol' : 'Seri Penaltı · Kaçırdı';
+    }
+
+    if (snap) {
+      prevH = Math.max(prevH, snap.h);
+      prevA = Math.max(prevA, snap.a);
+    } else if (!isShootoutMissedEvent({ detail: nextDetail })) {
+      if (ev.side === 'home') prevH += 1;
+      else if (ev.side === 'away') prevA += 1;
+    }
+
+    return {
+      ...ev,
+      type: 'status' as const,
+      detail: nextDetail,
+    };
+  });
+
+  return [...finalizedRegular, ...finalizedShootout];
 }
 
 function parseEventsFromRow(
@@ -1665,13 +1952,13 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
   // Defense-in-depth for cup Extra Time matches: if events already include >=91' goal(s)
   // (e.g. 104' 4-5) while stored score is still on the 90-minute score (e.g. 4-4), reconcile cleanly.
   const hasExtraTimeGoal = events.some((ev) => {
-    if (ev.type !== 'goal') return false;
+    if (ev.type !== 'goal' || isShootoutEvent(ev)) return false;
     const baseMin = getEventBaseMinute(ev.minute);
     return baseMin >= 91 && baseMin <= 135;
   });
 
   if (!manualOverride && hasExtraTimeGoal && (phase.isLive || phase.isPlayed)) {
-    const goalEvents = events.filter((ev) => ev.type === 'goal');
+    const goalEvents = events.filter((ev) => ev.type === 'goal' && !isShootoutEvent(ev));
     const goalHome = goalEvents.filter((ev) => ev.side === 'home').length;
     const goalAway = goalEvents.filter((ev) => ev.side === 'away').length;
     const curHome = Number.parseInt(normalizedHomeScore || '0', 10) || 0;
@@ -1708,13 +1995,55 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     }
   }
 
+  const shootoutEvents = events.filter((ev) => isShootoutEvent(ev));
+  const rawStatusLower = normalizeText(
+    readString(row, ['status', 'match_status', 'matchStatus', 'state', 'durum']) || ''
+  );
+
+  const explicitPenRaw =
+    readString(row, ['penalty_score', 'penaltyScore', 'pen_score']) ||
+    phase.statusLabel.match(/pen\.\s*(\d{1,2}\s*[-:]\s*\d{1,2})/i)?.[1];
+  const explicitPenMatch = explicitPenRaw?.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
+
+  const inferredPenScore = (() => {
+    if (explicitPenMatch) return `${explicitPenMatch[1]} - ${explicitPenMatch[2]}`;
+    if (shootoutEvents.length === 0) return undefined;
+    let maxH = 0;
+    let maxA = 0;
+    let hasSnap = false;
+    for (const ev of shootoutEvents) {
+      const sm = String(ev.scoreSnapshot || '').match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+      if (sm) {
+        hasSnap = true;
+        maxH = Math.max(maxH, Number.parseInt(sm[1], 10));
+        maxA = Math.max(maxA, Number.parseInt(sm[2], 10));
+      }
+    }
+    if (hasSnap && (maxH > 0 || maxA > 0)) {
+      return `${maxH} - ${maxA}`;
+    }
+    const tallyH = shootoutEvents.filter(
+      (ev) => ev.side === 'home' && !isShootoutMissedEvent(ev)
+    ).length;
+    const tallyA = shootoutEvents.filter(
+      (ev) => ev.side === 'away' && !isShootoutMissedEvent(ev)
+    ).length;
+    if (tallyH > 0 || tallyA > 0) {
+      return `${tallyH} - ${tallyA}`;
+    }
+    return undefined;
+  })();
+
+  const penaltyScoreText = inferredPenScore;
+
   const resolvedStatus =
-    phase.isPlayed && hasExtraTimeGoal && phase.statusLabel === 'Maç Sonucu'
-      ? 'Uzatma Sonucu'
-      : phase.statusLabel;
+    phase.isPlayed && penaltyScoreText && !phase.statusLabel.toLowerCase().includes('pen.')
+      ? `Maç Sonucu · Pen. ${penaltyScoreText.replace(/\s+/g, '')}`
+      : phase.isPlayed && hasExtraTimeGoal && phase.statusLabel === 'Maç Sonucu'
+        ? 'Uzatma Sonucu'
+        : phase.statusLabel;
 
   const statusLower = normalizeText(resolvedStatus);
-  const rawStatusLower = normalizeText(readString(row, ['status', 'match_status', 'matchStatus', 'state', 'durum']) || '');
   const hasExtraTimeStatus =
     hasExtraTimeGoal ||
     statusLower.includes('uzatma') ||
@@ -1725,16 +2054,12 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     rawStatusLower === 'aet' ||
     rawStatusLower === 'extra_time';
   const hasPenalties =
+    Boolean(penaltyScoreText) ||
+    shootoutEvents.length > 0 ||
     statusLower.includes('pen.') ||
     statusLower.includes('penalt') ||
     rawStatusLower.includes('pen.') ||
     rawStatusLower.includes('penalt');
-
-  const rawPenScore =
-    readString(row, ['penalty_score', 'penaltyScore', 'pen_score']) ||
-    resolvedStatus.match(/pen\.\s*(\d{1,2}\s*[-:]\s*\d{1,2})/i)?.[1];
-  const penScoreMatch = rawPenScore?.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
-  const penaltyScoreText = penScoreMatch ? `${penScoreMatch[1]} - ${penScoreMatch[2]}` : undefined;
 
   const explicitRegularRaw = readString(row, [
     'regular_score',
@@ -1752,7 +2077,7 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     const finalHomeNum = Number.parseInt(normalizedHomeScore || '0', 10);
     const finalAwayNum = Number.parseInt(normalizedAwayScore || '0', 10);
     if (!Number.isNaN(finalHomeNum) && !Number.isNaN(finalAwayNum)) {
-      const goalEvents = events.filter((ev) => ev.type === 'goal');
+      const goalEvents = events.filter((ev) => ev.type === 'goal' && !isShootoutEvent(ev));
       const etGoals = goalEvents.filter((ev) => {
         const bm = getEventBaseMinute(ev.minute);
         return bm >= 91 && bm <= 135;

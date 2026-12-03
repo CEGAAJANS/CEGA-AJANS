@@ -151,6 +151,18 @@ const translations = {
     advancedRoundBadge: 'TUR ATLADI',
     halfTime: 'Devre Arası',
     halfTimeShort: 'İY',
+    extraTimeBreak: 'Uzatma Devre Arası',
+    extraTimeBreakShort: 'UZT İY',
+    extraTimeDivider: 'Uzatmalar',
+    extraTimeDividerShort: 'UZT',
+    shootoutTitle: 'Seri Penaltı Atışları',
+    shootoutSubtitle: 'Penaltı serisi vuruşları',
+    scoredPenaltyLabel: 'Gol',
+    missedPenaltyLabel: 'Kaçırdı',
+    cupRoundPenaltiesTitle: 'Kupa Turu (Penaltı Atışları)',
+    cupRoundExtraTimeTitle: 'Kupa Turu (Uzatma)',
+    regularTimeCompact: '90 DK:',
+    winnerBadgeLabel: 'Tur Atladı',
     scheduled: 'Programda',
     notStarted: 'Başlamadı',
     playing: 'Oynanıyor',
@@ -421,6 +433,18 @@ const translations = {
     advancedRoundBadge: 'ADVANCED',
     halfTime: 'Half Time',
     halfTimeShort: 'HT',
+    extraTimeBreak: 'ET Half Time',
+    extraTimeBreakShort: 'ET HT',
+    extraTimeDivider: 'Extra Time',
+    extraTimeDividerShort: 'ET',
+    shootoutTitle: 'Penalty Shootout',
+    shootoutSubtitle: 'Penalty shootout kicks',
+    scoredPenaltyLabel: 'Scored',
+    missedPenaltyLabel: 'Missed',
+    cupRoundPenaltiesTitle: 'Cup Round (Penalties)',
+    cupRoundExtraTimeTitle: 'Cup Round (Extra Time)',
+    regularTimeCompact: "90':",
+    winnerBadgeLabel: 'Advanced',
     scheduled: 'Scheduled',
     notStarted: 'Scheduled',
     playing: 'Live',
@@ -577,15 +601,18 @@ export function translateMatchStatus(raw: string | undefined, lang: Language): s
   if (!lower || lower === 'programda' || lower === 'başlamadı' || lower === 'baslamadi') {
     return 'Scheduled';
   }
+  if (lower.includes('uzatma devre') || lower === 'uzt iy') {
+    return 'ET Break';
+  }
   if (lower.includes('devre') || lower === 'iy' || lower === 'ht') {
     return 'Half Time';
-  }
-  if (lower.includes('uzatma sonucu') || lower.includes('uzt.')) {
-    return 'After Extra Time';
   }
   if (lower.includes('pen.') || lower.includes('penaltılarla') || lower.includes('penaltilarla')) {
     const penScoreMatch = s.match(/pen\.\s*(\d+\s*-\s*\d+)/i);
     return penScoreMatch ? `Pens (${penScoreMatch[1]})` : 'After Penalties';
+  }
+  if (lower.includes('uzatma sonucu') || lower.includes('uzt.')) {
+    return 'After Extra Time';
   }
   if (lower.includes('sonucu') || lower === 'ms' || lower === 'ft' || lower.includes('bitti')) {
     return 'Full Time';

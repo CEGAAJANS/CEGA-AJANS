@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Bell,
   BellRing,
+  Check,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -23,8 +24,11 @@ import type {
 import { KTFF_LEAGUES } from '../data/ktffStaticData';
 import {
   computeStandingsFromMatches,
+  getCupMatchDisplayMeta,
   getCyprusDateKey,
   getMatchSortTimestamp,
+  isExtraTimeGoalMinute,
+  isShootoutEvent,
   isUnknownMatchTime,
 } from '../data/supabaseMatches';
 import {
@@ -789,12 +793,20 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     >
                       {favoriteHighlightMatch.kind === 'live'
                         ? favoriteHighlightMatch.match.isHalfTime
-                          ? t('halfTimeShort')
+                          ? /uzatma|uzt/i.test(
+                              `${favoriteHighlightMatch.match.status || ''} ${favoriteHighlightMatch.match.minute || ''}`
+                            )
+                            ? t('extraTimeBreakShort')
+                            : t('halfTimeShort')
                           : favoriteHighlightMatch.match.minute || t('liveBadge')
                         : favoriteHighlightMatch.kind === 'upcoming'
                           ? favoriteHighlightMatch.match.shortDate ||
                             favoriteHighlightMatch.match.time
-                          : t('fullTimeShort')}
+                          : favoriteHighlightMatch.match.penaltyScoreText
+                            ? `Pen. ${favoriteHighlightMatch.match.penaltyScoreText.replace(/\s+/g, '')}`
+                            : /uzt|uzatma/i.test(favoriteHighlightMatch.match.status || '')
+                              ? t('extraTimeBadge')
+                              : t('fullTimeShort')}
                     </span>
                     <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                       {favoriteHighlightMatch.match.homeTeam}{' '}
@@ -1193,10 +1205,11 @@ const BroadcastMatchCard = React.memo<{
   const isFavoriteMatch = isHomeFavorite || isAwayFavorite;
 
   const allEvents = (match.events || []).filter((e) => e.type !== 'status');
-  const goals = allEvents.filter((e) => e.type === 'goal');
+  const goals = allEvents.filter((e) => e.type === 'goal' && !isShootoutEvent(e));
   const reds = allEvents.filter(
     (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
   );
+  const cupMeta = getCupMatchDisplayMeta(match);
   const hasScoreline = isLive || isHalfTime || isFinished || match.isPlayed;
   const homeScoreNum = Math.max(0, Number(match.homeScore) || 0);
   const awayScoreNum = Math.max(0, Number(match.awayScore) || 0);
@@ -1216,6 +1229,18 @@ const BroadcastMatchCard = React.memo<{
         ? 'VS'
         : match.time;
 
+  const formattedRegularScore = cupMeta.regularScoreText
+    ? cupMeta.regularScoreText.replace(/\s*[-–:]\s*/, ' : ')
+    : undefined;
+  const formattedPenaltyScore = cupMeta.penaltyScoreText
+    ? cupMeta.penaltyScoreText.replace(/\s*[-–:]\s*/, ' : ')
+    : undefined;
+  const showCupExtraTimeBlock =
+    hasScoreline && !isHalfTime && cupMeta.isExtraTime && !cupMeta.isPenalty;
+  const showCupPenaltyBlock = hasScoreline && !isHalfTime && cupMeta.isPenalty;
+  const showMiddleCupStrip =
+    hasScoreline && !isHalfTime && (cupMeta.isPenalty || cupMeta.isExtraTime);
+
   return (
     <div
       role="button"
@@ -1227,7 +1252,7 @@ const BroadcastMatchCard = React.memo<{
           onSelectMatch(match);
         }
       }}
-      className={`rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer group flex flex-col gap-3.5 ${
+      className={`rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer group flex flex-col gap-3 ${
         isFavoriteMatch
           ? 'border-amber-400/85 bg-amber-50/45 dark:bg-[#161924] shadow-[0_0_22px_-6px_rgba(242,183,5,0.28)] hover:border-amber-400'
           : isLive || isHalfTime
@@ -1245,7 +1270,11 @@ const BroadcastMatchCard = React.memo<{
               }`}
             />
             <span className={isHalfTime ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}>
-              {isHalfTime ? t('halfTimeShort') : `${t('liveBadge')} ${match.minute || ''}`.trim()}
+              {isHalfTime
+                ? /uzatma|uzt/i.test(`${match.status || ''} ${match.minute || ''}`)
+                  ? t('extraTimeBreakShort')
+                  : t('halfTimeShort')
+                : `${t('liveBadge')} ${match.minute || ''}`.trim()}
             </span>
             <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">
               ·
@@ -1259,13 +1288,17 @@ const BroadcastMatchCard = React.memo<{
             {leagueShortName}
             {isFinished
               ? ` · ${
-                  /uzt|uzatma/i.test(match.status || '')
-                    ? lang === 'en'
-                      ? 'AET'
-                      : 'MS (Uzt.)'
-                    : /pen/i.test(match.status || '')
-                      ? (match.status || '').replace(/^Maç Sonucu\s*·\s*/i, '')
-                      : t('fullTimeShort')
+                  cupMeta.penaltyScoreText
+                    ? `Pen. ${cupMeta.penaltyScoreText.replace(/\s+/g, '')}`
+                    : cupMeta.isPenalty
+                      ? lang === 'en'
+                        ? 'PEN'
+                        : 'Penaltılar'
+                      : cupMeta.isExtraTime
+                        ? lang === 'en'
+                          ? 'AET'
+                          : 'MS (Uzt.)'
+                        : t('fullTimeShort')
                 }${shortDate ? ` · ${shortDate}` : ''}`
               : shortDate
                 ? ` · ${shortDate}`
@@ -1311,18 +1344,33 @@ const BroadcastMatchCard = React.memo<{
         ) : null}
       </div>
 
-      {/* Center Broadcast Matchup: Crest | Score/Time Box | Crest */}
+      {/* Center Broadcast Matchup: Crest | Tasarım 5 Score Block | Crest */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-3">
         <div className="flex flex-col items-center text-center min-w-0">
-          <TeamLogo
-            src={match.homeLogo}
-            alt={match.homeTeam}
-            imgClassName="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white border border-slate-200/80 dark:border-white/15 p-1 shadow-xs shrink-0"
-            shieldClassName="w-8 h-8 text-zinc-400 dark:text-zinc-500 shrink-0"
-          />
+          <div className="relative inline-flex">
+            <TeamLogo
+              src={match.homeLogo}
+              alt={match.homeTeam}
+              imgClassName={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white p-1 shadow-xs shrink-0 ${
+                cupMeta.winnerSide === 'home'
+                  ? 'border-2 border-amber-400 ring-2 ring-amber-400/25'
+                  : 'border border-slate-200/80 dark:border-white/15'
+              }`}
+              shieldClassName="w-8 h-8 text-zinc-400 dark:text-zinc-500 shrink-0"
+            />
+            {cupMeta.winnerSide === 'home' && (
+              <span
+                title={t('winnerBadgeLabel')}
+                aria-label={t('winnerBadgeLabel')}
+                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#141824] shadow-xs flex items-center justify-center"
+              >
+                <Check className="w-3 h-3 stroke-[3]" />
+              </span>
+            )}
+          </div>
           <span
             className={`mt-2 text-xs sm:text-[13px] font-bold leading-tight line-clamp-2 break-words ${
-              isHomeFavorite
+              isHomeFavorite || cupMeta.winnerSide === 'home'
                 ? 'text-amber-700 dark:text-amber-300'
                 : 'text-zinc-900 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors'
             }`}
@@ -1332,29 +1380,79 @@ const BroadcastMatchCard = React.memo<{
         </div>
 
         <div className="flex flex-col items-center justify-center shrink-0">
-          <div
-            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap ${
-              isLive && !isHalfTime
-                ? 'border-red-500/50 bg-red-600/12 text-red-600 dark:text-white'
-                : isHalfTime
-                  ? 'border-amber-500/50 bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                  : 'border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
-            }`}
-          >
-            {centerText}
-          </div>
+          {showCupPenaltyBlock ? (
+            <div className="inline-flex flex-col items-stretch overflow-hidden rounded-xl border border-amber-400/70 dark:border-amber-400/65 shadow-xs">
+              <div
+                className={`px-3.5 py-1.5 font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap text-center ${
+                  isLive
+                    ? 'bg-red-600/15 text-red-600 dark:text-white'
+                    : 'bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
+                }`}
+              >
+                {centerText}
+              </div>
+              <div className="px-2.5 py-0.5 bg-amber-400 text-zinc-950 font-mono text-[10.5px] sm:text-[11px] font-extrabold tracking-tight tabular-nums whitespace-nowrap text-center">
+                {formattedPenaltyScore
+                  ? `PEN. ${formattedPenaltyScore}`
+                  : lang === 'en'
+                    ? 'PENALTIES'
+                    : 'PENALTILAR'}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div
+                className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap inline-flex items-center gap-1.5 ${
+                  isLive && !isHalfTime
+                    ? 'border-red-500/50 bg-red-600/12 text-red-600 dark:text-white'
+                    : isHalfTime
+                      ? 'border-amber-500/50 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                      : showCupExtraTimeBlock
+                        ? 'border-amber-400/65 bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
+                        : 'border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
+                }`}
+              >
+                <span>{centerText}</span>
+                {showCupExtraTimeBlock && (
+                  <span className="text-[10.5px] sm:text-[11px] font-extrabold text-amber-600 dark:text-amber-400 tracking-wide">
+                    [{t('extraTimeBadge')}]
+                  </span>
+                )}
+              </div>
+              {showCupExtraTimeBlock && formattedRegularScore && (
+                <div className="mt-1 px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-white/[0.12] bg-white/90 dark:bg-[#0B0E16] text-[10.5px] font-mono font-bold text-zinc-700 dark:text-zinc-200 tabular-nums whitespace-nowrap">
+                  {t('regularTimeCompact')} {formattedRegularScore}
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <div className="flex flex-col items-center text-center min-w-0">
-          <TeamLogo
-            src={match.awayLogo}
-            alt={match.awayTeam}
-            imgClassName="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white border border-slate-200/80 dark:border-white/15 p-1 shadow-xs shrink-0"
-            shieldClassName="w-8 h-8 text-zinc-400 dark:text-zinc-500 shrink-0"
-          />
+          <div className="relative inline-flex">
+            <TeamLogo
+              src={match.awayLogo}
+              alt={match.awayTeam}
+              imgClassName={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white p-1 shadow-xs shrink-0 ${
+                cupMeta.winnerSide === 'away'
+                  ? 'border-2 border-amber-400 ring-2 ring-amber-400/25'
+                  : 'border border-slate-200/80 dark:border-white/15'
+              }`}
+              shieldClassName="w-8 h-8 text-zinc-400 dark:text-zinc-500 shrink-0"
+            />
+            {cupMeta.winnerSide === 'away' && (
+              <span
+                title={t('winnerBadgeLabel')}
+                aria-label={t('winnerBadgeLabel')}
+                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#141824] shadow-xs flex items-center justify-center"
+              >
+                <Check className="w-3 h-3 stroke-[3]" />
+              </span>
+            )}
+          </div>
           <span
             className={`mt-2 text-xs sm:text-[13px] font-bold leading-tight line-clamp-2 break-words ${
-              isAwayFavorite
+              isAwayFavorite || cupMeta.winnerSide === 'away'
                 ? 'text-amber-700 dark:text-amber-300'
                 : 'text-zinc-900 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors'
             }`}
@@ -1363,6 +1461,54 @@ const BroadcastMatchCard = React.memo<{
           </span>
         </div>
       </div>
+
+      {/* Cup Round Strip: Penalty Shootout Kicks / Extra Time Divider */}
+      {showMiddleCupStrip && (
+        <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] space-y-2">
+          <div className="text-center text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-300 tracking-tight">
+            {cupMeta.isPenalty
+              ? t('cupRoundPenaltiesTitle')
+              : `${t('cupRoundExtraTimeTitle')}${
+                  match.halfTimeScore ? ` · ${t('halfTimeShort')} ${match.halfTimeScore.replace(/\s+/g, '')}` : ''
+                }`}
+          </div>
+
+          {cupMeta.isPenalty && cupMeta.hasShootoutKicks && (
+            <div className="grid grid-cols-2 gap-3 items-center">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {cupMeta.homeShootoutKicks.map((kick, idx) => (
+                  <span
+                    key={`hs-${idx}`}
+                    title={`${kick.label} · ${kick.player || ''} (${kick.scored ? t('scoredPenaltyLabel') : t('missedPenaltyLabel')})`}
+                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black shadow-2xs ${
+                      kick.scored
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-rose-500 text-white'
+                    }`}
+                  >
+                    {kick.scored ? '✓' : '✕'}
+                  </span>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 border-l border-slate-200/70 dark:border-white/[0.07] pl-2">
+                {cupMeta.awayShootoutKicks.map((kick, idx) => (
+                  <span
+                    key={`as-${idx}`}
+                    title={`${kick.label} · ${kick.player || ''} (${kick.scored ? t('scoredPenaltyLabel') : t('missedPenaltyLabel')})`}
+                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black shadow-2xs ${
+                      kick.scored
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-rose-500 text-white'
+                    }`}
+                  >
+                    {kick.scored ? '✓' : '✕'}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* B1 Event Summary Footer / K1 Minimalist Empty-State Footer */}
       {homeGoals.length > 0 || awayGoals.length > 0 || reds.length > 0 ? (
@@ -1374,52 +1520,86 @@ const BroadcastMatchCard = React.memo<{
             sideGoals: typeof goals,
             sideReds: typeof reds,
             alignRight = false
-          ) => (
-            <div
-              className={`flex flex-col gap-1 min-w-0 ${
-                alignRight ? 'items-end text-right' : 'items-start text-left'
-              }`}
-            >
-              {sideGoals.slice(0, 4).map((g, idx) => (
-                <span
-                  key={`b1g-${alignRight ? 'a' : 'h'}-${idx}-${g.minute}`}
-                  className={`inline-flex items-center gap-1 max-w-full ${
-                    alignRight ? 'flex-row-reverse' : ''
-                  }`}
-                >
-                  <SoccerBallIcon className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  {g.minute && (
-                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
-                      {g.minute}
+          ) => {
+            const etGoals = sideGoals.filter((g) => isExtraTimeGoalMinute(g.minute));
+            const regGoals = sideGoals.filter((g) => !isExtraTimeGoalMinute(g.minute));
+            let visibleGoals = sideGoals;
+            let hiddenRegCount = 0;
+
+            if (sideGoals.length > 5) {
+              const regSliceCount = etGoals.length > 0 ? Math.min(4, regGoals.length) : 4;
+              const visibleReg = regGoals.slice(0, regSliceCount);
+              hiddenRegCount = Math.max(0, regGoals.length - regSliceCount);
+              visibleGoals = [...visibleReg, ...etGoals];
+            }
+
+            return (
+              <div
+                className={`flex flex-col gap-1 min-w-0 ${
+                  alignRight ? 'items-end text-right' : 'items-start text-left'
+                }`}
+              >
+                {visibleGoals.map((g, idx) => {
+                  const isEt = isExtraTimeGoalMinute(g.minute);
+                  return (
+                    <span
+                      key={`b1g-${alignRight ? 'a' : 'h'}-${idx}-${g.minute}`}
+                      className={`inline-flex items-center gap-1 max-w-full ${
+                        alignRight ? 'flex-row-reverse' : ''
+                      } ${isEt ? 'text-amber-700 dark:text-amber-300 font-semibold' : ''}`}
+                    >
+                      <SoccerBallIcon
+                        className={`w-2.5 h-2.5 shrink-0 ${
+                          isEt
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      />
+                      {g.minute && (
+                        <span
+                          className={`font-mono font-bold tabular-nums shrink-0 ${
+                            isEt
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
+                          {g.minute}
+                        </span>
+                      )}
+                      <span className="truncate">
+                        {formatCompactPlayerName(g.player || 'Gol', true)}
+                        {getGoalTag(g.detail)}
+                      </span>
+                      {isEt && (
+                        <span className="font-mono text-[9.5px] font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                          [{t('extraTimeBadge')}]
+                        </span>
+                      )}
                     </span>
-                  )}
-                  <span className="truncate">
-                    {formatCompactPlayerName(g.player || 'Gol', true)}
-                    {getGoalTag(g.detail)}
+                  );
+                })}
+                {hiddenRegCount > 0 && (
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    +{hiddenRegCount} gol
                   </span>
-                </span>
-              ))}
-              {sideGoals.length > 4 && (
-                <span className="font-mono text-[10px] text-zinc-400">
-                  +{sideGoals.length - 4} gol
-                </span>
-              )}
-              {sideReds.map((r, idx) => (
-                <span
-                  key={`b1r-${alignRight ? 'a' : 'h'}-${idx}-${r.minute}`}
-                  className={`inline-flex items-center gap-1 text-red-600 dark:text-red-300 font-semibold max-w-full ${
-                    alignRight ? 'flex-row-reverse' : ''
-                  }`}
-                >
-                  <span className="w-1.5 h-2.5 rounded-[1px] bg-red-500 inline-block shrink-0" />
-                  <span className="truncate">
-                    {r.minute ? `${r.minute} ` : ''}
-                    {formatCompactPlayerName(r.player || 'Kırmızı', true)}
+                )}
+                {sideReds.map((r, idx) => (
+                  <span
+                    key={`b1r-${alignRight ? 'a' : 'h'}-${idx}-${r.minute}`}
+                    className={`inline-flex items-center gap-1 text-red-600 dark:text-red-300 font-semibold max-w-full ${
+                      alignRight ? 'flex-row-reverse' : ''
+                    }`}
+                  >
+                    <span className="w-1.5 h-2.5 rounded-[1px] bg-red-500 inline-block shrink-0" />
+                    <span className="truncate">
+                      {r.minute ? `${r.minute} ` : ''}
+                      {formatCompactPlayerName(r.player || 'Kırmızı', true)}
+                    </span>
                   </span>
-                </span>
-              ))}
-            </div>
-          );
+                ))}
+              </div>
+            );
+          };
 
           return (
             <div className="mt-auto pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] grid grid-cols-2 gap-3 text-[10.5px] text-zinc-500 dark:text-zinc-400">
@@ -1432,7 +1612,7 @@ const BroadcastMatchCard = React.memo<{
             </div>
           );
         })()
-      ) : hasScoreline ? (
+      ) : hasScoreline && !cupMeta.hasShootoutKicks ? (
         <div className="mt-auto pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
           {hasGoalsInScore && (
             <Clock className="w-3 h-3 text-zinc-400 dark:text-zinc-500 shrink-0" />

@@ -8,6 +8,7 @@ import {
   BellRing,
   Building2,
   Calendar,
+  Check,
   Clock,
   Hash,
   MapPin,
@@ -17,6 +18,7 @@ import {
   UserCheck,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
 import type {
   KtffLineupPlayer,
@@ -29,7 +31,11 @@ import {
   buildMatchDetailFromMatch,
   extractNumericMinute,
   fetchMatchByIdFromSupabase,
+  getCupMatchDisplayMeta,
   getMatchSortTimestamp,
+  isExtraTimeGoalMinute,
+  isShootoutEvent,
+  isShootoutMissedEvent,
   isUnknownMatchTime,
 } from '../data/supabaseMatches';
 import {
@@ -219,73 +225,50 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   const displayTimeDetail = isUnknownMatchTime(match.time) ? 'Saati Belirlenecek' : match.time;
   const rawHomeScore = detail?.homeScore ?? match.homeScore ?? '';
   const rawAwayScore = detail?.awayScore ?? match.awayScore ?? '';
-  const regularScoreText = detail?.regularScoreText ?? match.regularScoreText;
-  const penaltyScoreText = detail?.penaltyScoreText ?? match.penaltyScoreText;
+  const cupMeta = getCupMatchDisplayMeta({
+    homeScore: rawHomeScore,
+    awayScore: rawAwayScore,
+    regularScoreText: detail?.regularScoreText ?? match.regularScoreText,
+    penaltyScoreText: detail?.penaltyScoreText ?? match.penaltyScoreText,
+    status: detail?.statusLabel || match.status,
+    minute: match.minute,
+    leagueName: detail?.leagueLabel || match.leagueName,
+    leagueSlug: match.leagueSlug,
+    isPlayed,
+    isLive,
+    isHalfTime,
+    events: detail?.events || match.events,
+  });
+  const regularScoreText = cupMeta.regularScoreText;
+  const penaltyScoreText = cupMeta.penaltyScoreText;
   const statusNorm = (detail?.statusLabel || match.status || '')
     .toLocaleLowerCase('tr-TR')
     .trim();
   const minuteNorm = (match.minute || '').toLocaleLowerCase('tr-TR').trim();
-  const isPenaltyMatch =
-    Boolean(penaltyScoreText) ||
-    statusNorm.includes('pen.') ||
-    statusNorm.includes('penalt') ||
-    minuteNorm.includes('penalt');
-  const isExtraTimeMatch =
-    Boolean(regularScoreText) ||
-    statusNorm.includes('uzatma') ||
-    statusNorm.includes('uzt') ||
-    statusNorm === 'aet' ||
-    minuteNorm.includes('uzatma') ||
-    (() => {
-      const m = match.minute?.match(/^(\d{1,3})/);
-      const base = m ? Number.parseInt(m[1], 10) : 0;
-      return base >= 91 && base <= 135;
-    })();
-  const cornerBadgeText = isPenaltyMatch
-    ? t('penaltyBadge')
-    : isExtraTimeMatch
-      ? t('extraTimeBadge')
-      : '';
-
-  const leagueKey = `${detail?.leagueLabel || match.leagueName || ''} ${match.leagueSlug || ''}`
-    .toLocaleLowerCase('tr-TR');
-  const isCupOrKnockout =
-    /kupa|cup|eleme|play[- ]?off/i.test(leagueKey) ||
-    isExtraTimeMatch ||
-    isPenaltyMatch;
-
-  let winnerSide: 'home' | 'away' | null = null;
-  if (isPlayed && isCupOrKnockout) {
-    const hNum = Number.parseInt(rawHomeScore || '0', 10);
-    const aNum = Number.parseInt(rawAwayScore || '0', 10);
-    if (!Number.isNaN(hNum) && !Number.isNaN(aNum)) {
-      if (hNum > aNum) winnerSide = 'home';
-      else if (aNum > hNum) winnerSide = 'away';
-      else if (penaltyScoreText) {
-        const pm = penaltyScoreText.match(/(\d+)\s*-\s*(\d+)/);
-        if (pm) {
-          const ph = Number.parseInt(pm[1], 10);
-          const pa = Number.parseInt(pm[2], 10);
-          if (ph > pa) winnerSide = 'home';
-          else if (pa > ph) winnerSide = 'away';
-        }
-      }
-    }
-  }
+  const isPenaltyMatch = cupMeta.isPenalty;
+  const isExtraTimeMatch = cupMeta.isExtraTime;
+  const cornerBadgeText =
+    isExtraTimeMatch && !isPenaltyMatch ? t('extraTimeBadge') : '';
+  const winnerSide = cupMeta.winnerSide;
 
   const scoreDisplay =
     isPlayed || isLive
       ? `${rawHomeScore || '0'} - ${rawAwayScore || '0'}`
       : displayTime || 'vs';
-  const statusText = isHalfTime
-    ? `${t('halfTime')} (${t('halfTimeShort')})`
-    : isLive
-      ? match.minute || t('liveBadge')
-      : isPlayed
-        ? translateMatchStatus(detail?.statusLabel || match.status || t('fullTime'), lang)
-        : detail?.statusLabel
-          ? translateMatchStatus(detail.statusLabel, lang)
-          : t('scheduled');
+  const isExtraTimeHalfTime =
+    isHalfTime &&
+    (statusNorm.includes('uzatma') || minuteNorm.includes('uzatma') || statusNorm === 'uzt iy');
+  const statusText = isExtraTimeHalfTime
+    ? `${t('extraTimeBreak')} (${t('extraTimeBreakShort')})`
+    : isHalfTime
+      ? `${t('halfTime')} (${t('halfTimeShort')})`
+      : isLive
+        ? match.minute || t('liveBadge')
+        : isPlayed
+          ? translateMatchStatus(detail?.statusLabel || match.status || t('fullTime'), lang)
+          : detail?.statusLabel
+            ? translateMatchStatus(detail.statusLabel, lang)
+            : t('scheduled');
 
   const resolvedStadium = detail?.venue?.stadium || match.stadium || '';
   const resolvedReferees =
@@ -393,13 +376,28 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
             {/* Home Team */}
             <div className="flex flex-col items-center text-center gap-2 min-w-0">
-              <TeamLogo
-                src={homeLogo}
-                alt={homeTeam}
-                imgClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
-                shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-[#232632] border border-zinc-300 dark:border-zinc-700/80 flex items-center justify-center"
-                shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
-              />
+              <div className="relative inline-flex">
+                <TeamLogo
+                  src={homeLogo}
+                  alt={homeTeam}
+                  imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 p-1 shadow ${
+                    winnerSide === 'home'
+                      ? 'border-2 border-amber-400 ring-2 ring-amber-400/30'
+                      : 'border border-zinc-200 dark:border-transparent'
+                  }`}
+                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-[#232632] border border-zinc-300 dark:border-zinc-700/80 flex items-center justify-center"
+                  shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
+                />
+                {winnerSide === 'home' && (
+                  <span
+                    title={t('winnerBadgeLabel')}
+                    aria-label={t('winnerBadgeLabel')}
+                    className="absolute -top-1 -right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-400 text-zinc-950 border-2 border-zinc-100 dark:border-[#13151C] shadow flex items-center justify-center"
+                  >
+                    <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
+                  </span>
+                )}
+              </div>
               <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {homeTeam}
               </span>
@@ -430,30 +428,49 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               )}
 
               {isPlayed || isLive ? (
-                <div className={`relative inline-flex ${cornerBadgeText && !regularScoreText ? 'mt-1.5' : ''}`}>
-                  <span
-                    className={`px-4 sm:px-6 py-1.5 sm:py-2.5 rounded-xl font-mono text-xl sm:text-3xl font-bold tabular-nums whitespace-nowrap ${
-                      isHalfTime
-                        ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
-                        : isLive
-                          ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
-                          : 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/45'
-                    }`}
-                  >
-                    {scoreDisplay}
-                  </span>
-                  {cornerBadgeText && !isHalfTime && (
+                !isHalfTime && isPenaltyMatch ? (
+                  <div className="inline-flex flex-col items-stretch overflow-hidden rounded-xl border border-amber-400/75 shadow-sm">
                     <span
-                      className={`absolute -top-2 -right-2 px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-extrabold tracking-wider uppercase leading-none shadow-sm ring-2 ring-zinc-100 dark:ring-[#13151C] ${
+                      className={`px-4 sm:px-6 py-1.5 sm:py-2 font-mono text-xl sm:text-3xl font-bold tabular-nums whitespace-nowrap text-center ${
                         isLive
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-accent text-accent-fg'
+                          ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                          : 'bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
                       }`}
                     >
-                      {cornerBadgeText}
+                      {scoreDisplay}
                     </span>
-                  )}
-                </div>
+                    <span className="px-3 py-0.5 sm:py-1 bg-amber-400 text-zinc-950 font-mono text-[11px] sm:text-xs font-extrabold tabular-nums whitespace-nowrap text-center tracking-wide">
+                      {penaltyScoreText
+                        ? `PEN. ${penaltyScoreText.replace(/\s*-\s*/, ' : ')}`
+                        : t('penaltyBadge')}
+                    </span>
+                  </div>
+                ) : (
+                  <div className={`relative inline-flex ${cornerBadgeText && !regularScoreText ? 'mt-1.5' : ''}`}>
+                    <span
+                      className={`px-4 sm:px-6 py-1.5 sm:py-2.5 rounded-xl font-mono text-xl sm:text-3xl font-bold tabular-nums whitespace-nowrap ${
+                        isHalfTime
+                          ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
+                          : isLive
+                            ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40'
+                            : 'bg-accent/15 text-zinc-950 dark:text-accent border border-accent/45'
+                      }`}
+                    >
+                      {scoreDisplay}
+                    </span>
+                    {cornerBadgeText && !isHalfTime && (
+                      <span
+                        className={`absolute -top-2 -right-2 px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-extrabold tracking-wider uppercase leading-none shadow-sm ring-2 ring-zinc-100 dark:ring-[#13151C] ${
+                          isLive
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-accent text-accent-fg'
+                        }`}
+                      >
+                        {cornerBadgeText}
+                      </span>
+                    )}
+                  </div>
+                )
               ) : (
                 <div className="px-4 sm:px-5 py-2 rounded-xl bg-white dark:bg-[#232632] border border-zinc-300 dark:border-zinc-700/80 flex flex-col items-center justify-center leading-none">
                   <span
@@ -489,13 +506,28 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
             {/* Away Team */}
             <div className="flex flex-col items-center text-center gap-2 min-w-0">
-              <TeamLogo
-                src={awayLogo}
-                alt={awayTeam}
-                imgClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 border border-zinc-200 dark:border-transparent p-1 shadow"
-                shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-[#232632] border border-zinc-300 dark:border-zinc-700/80 flex items-center justify-center"
-                shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
-              />
+              <div className="relative inline-flex">
+                <TeamLogo
+                  src={awayLogo}
+                  alt={awayTeam}
+                  imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 p-1 shadow ${
+                    winnerSide === 'away'
+                      ? 'border-2 border-amber-400 ring-2 ring-amber-400/30'
+                      : 'border border-zinc-200 dark:border-transparent'
+                  }`}
+                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-200 dark:bg-[#232632] border border-zinc-300 dark:border-zinc-700/80 flex items-center justify-center"
+                  shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
+                />
+                {winnerSide === 'away' && (
+                  <span
+                    title={t('winnerBadgeLabel')}
+                    aria-label={t('winnerBadgeLabel')}
+                    className="absolute -top-1 -right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-400 text-zinc-950 border-2 border-zinc-100 dark:border-[#13151C] shadow flex items-center justify-center"
+                  >
+                    <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
+                  </span>
+                )}
+              </div>
               <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-snug break-words">
                 {awayTeam}
               </span>
@@ -582,6 +614,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 awayTeam={awayTeam}
                 homeLogo={homeLogo}
                 awayLogo={awayLogo}
+                penaltyScoreText={penaltyScoreText}
               />
             ) : (
               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#1D202A] overflow-hidden">
@@ -932,68 +965,98 @@ const MatchEventsCard: React.FC<{
   awayTeam: string;
   homeLogo?: string;
   awayLogo?: string;
-}> = ({ events, homeTeam, awayTeam, homeLogo, awayLogo }) => {
+  penaltyScoreText?: string;
+}> = ({ events, homeTeam, awayTeam, homeLogo, awayLogo, penaltyScoreText }) => {
   const { lang, t } = useLanguage();
   const [filter, setFilter] = useState<EventFilterType>('all');
 
-  const goalCount = events.filter((e) => e.type === 'goal').length;
-  const yellowCount = events.filter((e) => e.type === 'yellow-card').length;
-  const redCount = events.filter(
+  const inPlayEvents = React.useMemo(
+    () => events.filter((e) => !isShootoutEvent(e)),
+    [events]
+  );
+  const shootoutEvents = React.useMemo(
+    () => events.filter((e) => isShootoutEvent(e)),
+    [events]
+  );
+
+  const goalCount = inPlayEvents.filter((e) => e.type === 'goal').length;
+  const yellowCount = inPlayEvents.filter((e) => e.type === 'yellow-card').length;
+  const redCount = inPlayEvents.filter(
     (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
   ).length;
-  const subCount = events.filter((e) => e.type === 'substitution').length;
-  const nonStatusCount = events.filter((e) => e.type !== 'status').length;
+  const subCount = inPlayEvents.filter((e) => e.type === 'substitution').length;
+  const nonStatusCount =
+    inPlayEvents.filter((e) => e.type !== 'status').length + shootoutEvents.length;
 
   const filteredEvents = React.useMemo(() => {
     const base =
       filter === 'all'
-        ? events
+        ? inPlayEvents
         : filter === 'goal'
-          ? events.filter((e) => e.type === 'goal')
+          ? inPlayEvents.filter((e) => e.type === 'goal')
           : filter === 'yellow'
-            ? events.filter((e) => e.type === 'yellow-card')
+            ? inPlayEvents.filter((e) => e.type === 'yellow-card')
             : filter === 'red'
-              ? events.filter((e) => e.type === 'red-card' || e.type === 'yellow-red-card')
-              : events.filter((e) => e.type === 'substitution');
+              ? inPlayEvents.filter((e) => e.type === 'red-card' || e.type === 'yellow-red-card')
+              : inPlayEvents.filter((e) => e.type === 'substitution');
 
-    // Automatically insert a Half Time visual divider between 1st half (<=45+x) and 2nd half (>=46)
+    // Automatically insert Half Time and Extra Time dividers for chronological flow
     if (filter !== 'all') return base;
     const hasExplicitHalfTime = base.some(
       (ev) =>
         ev.side === 'neutral' &&
         (ev.minute === 'İY' ||
           ev.minute === 'HT' ||
-          (ev.detail || '').toLowerCase().includes('devre') ||
-          (ev.detail || '').toLowerCase().includes('half'))
+          (!(ev.detail || '').toLowerCase().includes('uzatma') &&
+            ((ev.detail || '').toLowerCase().includes('devre') ||
+              (ev.detail || '').toLowerCase().includes('half'))))
     );
-    if (hasExplicitHalfTime) return base;
+    const hasExplicitExtraTime = base.some(
+      (ev) =>
+        ev.side === 'neutral' &&
+        ((ev.detail || '').toLowerCase().includes('uzatma') ||
+          ev.minute === 'UZT' ||
+          ev.minute === 'ET')
+    );
 
     const firstHalfEvents: KtffMatchTimelineEvent[] = [];
     const secondHalfEvents: KtffMatchTimelineEvent[] = [];
+    const extraTimeEvents: KtffMatchTimelineEvent[] = [];
+
     for (const ev of base) {
       const mVal = extractNumericMinute(ev.minute);
       if (mVal > 0 && mVal <= 4599) {
         firstHalfEvents.push(ev);
+      } else if (mVal >= 9100 && mVal < 20000) {
+        extraTimeEvents.push(ev);
       } else {
         secondHalfEvents.push(ev);
       }
     }
 
-    if (firstHalfEvents.length > 0 && secondHalfEvents.length > 0) {
-      return [
-        ...firstHalfEvents,
-        {
-          minute: t('halfTimeShort'),
-          side: 'neutral' as const,
-          type: 'status' as const,
-          detail: t('halfTime'),
-        },
-        ...secondHalfEvents,
-      ];
+    const composed: KtffMatchTimelineEvent[] = [];
+    composed.push(...firstHalfEvents);
+    if (!hasExplicitHalfTime && firstHalfEvents.length > 0 && (secondHalfEvents.length > 0 || extraTimeEvents.length > 0)) {
+      composed.push({
+        minute: t('halfTimeShort'),
+        side: 'neutral' as const,
+        type: 'status' as const,
+        detail: t('halfTime'),
+      });
     }
+    composed.push(...secondHalfEvents);
+    if (!hasExplicitExtraTime && extraTimeEvents.length > 0) {
+      composed.push({
+        minute: t('extraTimeDividerShort'),
+        side: 'neutral' as const,
+        type: 'status' as const,
+        detail: t('extraTimeDivider'),
+      });
+    }
+    composed.push(...extraTimeEvents);
 
-    return base;
-  }, [events, filter, t]);
+    return composed;
+  }, [inPlayEvents, filter, t]);
 
   const filterButtons: Array<{
     id: EventFilterType;
@@ -1145,7 +1208,7 @@ const MatchEventsCard: React.FC<{
 
       {/* Timeline Event Cards */}
       <div className="p-3.5 sm:p-4 space-y-2">
-        {filteredEvents.length === 0 ? (
+        {filteredEvents.length === 0 && !(filter === 'all' && shootoutEvents.length > 0) ? (
           <div className="py-6 text-center text-xs text-zinc-500 dark:text-zinc-300">
             {t('noFilteredEvents')}
           </div>
@@ -1153,6 +1216,161 @@ const MatchEventsCard: React.FC<{
           filteredEvents.map((ev, idx) => (
             <TimelineRow key={`${ev.minute}-${ev.type}-${idx}`} event={ev} />
           ))
+        )}
+
+        {filter === 'all' && shootoutEvents.length > 0 && (
+          <div className="pt-3 space-y-2">
+            <div className="flex items-center gap-3 py-1 px-1">
+              <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700/80" />
+              <span className="px-3 py-1 rounded-lg bg-amber-500/15 dark:bg-accent/15 border border-amber-500/40 dark:border-accent/40 text-[11px] font-bold text-amber-900 dark:text-accent inline-flex items-center gap-2 shrink-0">
+                <span className="font-mono uppercase">{t('penaltyBadge')}</span>
+                <span className="text-zinc-400 dark:text-zinc-500">·</span>
+                <span>{t('shootoutTitle')}</span>
+                {penaltyScoreText && (
+                  <>
+                    <span className="text-zinc-400 dark:text-zinc-500">·</span>
+                    <span className="font-mono font-extrabold tabular-nums">{penaltyScoreText}</span>
+                  </>
+                )}
+              </span>
+              <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700/80" />
+            </div>
+
+            {(() => {
+              const homeKicks = shootoutEvents.filter((ev) => ev.side === 'home');
+              const awayKicks = shootoutEvents.filter((ev) => ev.side === 'away');
+              if (homeKicks.length === 0 && awayKicks.length === 0) return null;
+              return (
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50/90 dark:bg-[#14161D] px-3 py-2.5">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {homeKicks.map((kick, idx) => {
+                      const missed = isShootoutMissedEvent(kick);
+                      return (
+                        <span
+                          key={`mh-${idx}`}
+                          title={`${kick.minute || 'P'} · ${kick.player || ''}`}
+                          className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black text-white shadow-2xs ${
+                            missed ? 'bg-rose-500' : 'bg-emerald-500'
+                          }`}
+                        >
+                          {missed ? '✕' : '✓'}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 border-l border-zinc-200 dark:border-zinc-700/80 pl-3">
+                    {awayKicks.map((kick, idx) => {
+                      const missed = isShootoutMissedEvent(kick);
+                      return (
+                        <span
+                          key={`ma-${idx}`}
+                          title={`${kick.minute || 'P'} · ${kick.player || ''}`}
+                          className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black text-white shadow-2xs ${
+                            missed ? 'bg-rose-500' : 'bg-emerald-500'
+                          }`}
+                        >
+                          {missed ? '✕' : '✓'}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {shootoutEvents.map((ev, idx) => (
+              <ShootoutKickRow key={`pen-${ev.minute}-${idx}`} event={ev} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const ShootoutKickRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => {
+  const { t } = useLanguage();
+  const isMissed = isShootoutMissedEvent(event);
+
+  const cardStyle = isMissed
+    ? 'border-rose-500/35 bg-rose-50/70 dark:bg-[#261218] hover:border-rose-500/60'
+    : 'border-emerald-500/40 bg-emerald-50/70 dark:bg-[#112419] hover:border-emerald-500/65';
+
+  const badgeIcon = isMissed ? (
+    <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-400 shrink-0">
+      <XCircle className="w-4 h-4" />
+    </span>
+  ) : (
+    <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/40 shrink-0">
+      <SoccerBallIcon className="w-4 h-4" />
+    </span>
+  );
+
+  const minuteCls = isMissed
+    ? 'bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
+    : 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/45';
+
+  const snapCls = isMissed
+    ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/35 text-rose-700 dark:text-rose-300'
+    : 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300';
+
+  const renderKickBody = (align: 'left' | 'right') => {
+    const isRightText = align === 'left';
+    const outcomeText = isMissed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel');
+    return (
+      <div className={`min-w-0 ${isRightText ? 'text-right' : 'text-left'}`}>
+        <div
+          className={`flex flex-wrap items-center gap-1.5 ${
+            isRightText ? 'justify-end' : 'justify-start'
+          }`}
+        >
+          <span className="text-xs font-semibold text-zinc-950 dark:text-white leading-snug break-words">
+            {event.player || outcomeText}
+          </span>
+          {event.scoreSnapshot && (
+            <span
+              className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold tabular-nums shrink-0 ${snapCls}`}
+            >
+              {event.scoreSnapshot}
+            </span>
+          )}
+        </div>
+        <p
+          className={`mt-0.5 text-[10px] font-semibold leading-snug ${
+            isMissed ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'
+          }`}
+        >
+          {outcomeText}
+        </p>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-3 rounded-xl border px-3 py-2.5 transition-colors ${cardStyle}`}
+    >
+      <div className="flex items-center justify-end gap-2.5 min-w-0">
+        {event.side === 'home' && (
+          <>
+            {renderKickBody('left')}
+            {badgeIcon}
+          </>
+        )}
+      </div>
+
+      <span
+        className={`min-w-[2.5rem] h-7 px-1.5 rounded-lg font-mono text-xs font-bold flex items-center justify-center tabular-nums border shrink-0 ${minuteCls}`}
+      >
+        {event.minute || 'P'}
+      </span>
+
+      <div className="flex items-center justify-start gap-2.5 min-w-0">
+        {event.side === 'away' && (
+          <>
+            {badgeIcon}
+            {renderKickBody('right')}
+          </>
         )}
       </div>
     </div>
@@ -1324,6 +1542,11 @@ const TimelineRow: React.FC<{ event: KtffMatchTimelineEvent }> = ({ event }) => 
           {event.type === 'goal' && isOwnGoal && (
             <span className="px-1 py-0.2 rounded bg-red-500/15 border border-red-500/35 font-mono text-[9.5px] font-bold text-red-700 dark:text-red-300 shrink-0">
               {lang === 'en' ? 'OG' : 'KK'}
+            </span>
+          )}
+          {event.type === 'goal' && isExtraTimeGoalMinute(event.minute) && (
+            <span className="px-1.5 py-0.2 rounded bg-amber-400/20 border border-amber-400/50 font-mono text-[9.5px] font-extrabold text-amber-700 dark:text-amber-300 shrink-0">
+              [{t('extraTimeBadge')}]
             </span>
           )}
           {event.scoreSnapshot && (
