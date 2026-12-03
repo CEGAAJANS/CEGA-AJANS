@@ -194,6 +194,98 @@ async function fetchPublishedAlbumBySlug(slug: string): Promise<AlbumRow | null>
   return matched;
 }
 
+interface ResolvedOgImage {
+  url: string;
+  width: string;
+  height: string;
+  type: string;
+}
+
+function inferImageMimeType(url: string): string {
+  const lower = url.toLowerCase().split('?')[0];
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.png')) return 'image/png';
+  return 'image/jpeg';
+}
+
+function buildSocialShareCandidateUrl(
+  coverUrl: string,
+  kind: 'album' | 'news',
+  albumId?: string
+): string {
+  if (!coverUrl) return '';
+  try {
+    const parsed = new URL(coverUrl);
+    const host = parsed.hostname.toLowerCase();
+    const isR2OrCdn =
+      host.endsWith('.r2.dev') ||
+      host.endsWith('.r2.cloudflarestorage.com') ||
+      host === 'media.cegaajansphoto.com' ||
+      host === 'cdn.cegaajansphoto.com';
+    if (!isR2OrCdn) return '';
+
+    if (kind === 'album' && albumId) {
+      return `${parsed.origin}/albums/${encodeURIComponent(albumId)}/og-share.jpg`;
+    }
+    if (kind === 'news') {
+      const upgradedPath = parsed.pathname.replace(/\.(webp|jpe?g|png)$/i, '-og.jpg');
+      if (upgradedPath !== parsed.pathname) {
+        return `${parsed.origin}${upgradedPath}`;
+      }
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return '';
+}
+
+async function resolveSocialShareImage(
+  rawCoverUrl: string | null | undefined,
+  kind: 'album' | 'news',
+  albumId?: string
+): Promise<ResolvedOgImage> {
+  const cleanCover = sanitizeAbsoluteImageUrl(rawCoverUrl);
+  if (!cleanCover) {
+    return {
+      url: DEFAULT_IMAGE,
+      width: '512',
+      height: '512',
+      type: 'image/jpeg',
+    };
+  }
+
+  const candidateUrl = buildSocialShareCandidateUrl(cleanCover, kind, albumId);
+  if (candidateUrl) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 900);
+      const headRes = await fetch(candidateUrl, {
+        method: 'HEAD',
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const ctype = (headRes.headers.get('content-type') || '').toLowerCase();
+      if (headRes.ok && (!ctype || ctype.startsWith('image/'))) {
+        return {
+          url: candidateUrl,
+          width: '1600',
+          height: '840',
+          type: 'image/jpeg',
+        };
+      }
+    } catch {
+      // Fallback cleanly to stored cover URL
+    }
+  }
+
+  return {
+    url: cleanCover,
+    width: '',
+    height: '',
+    type: inferImageMimeType(cleanCover),
+  };
+}
+
 function replaceTag(html: string, pattern: RegExp, replacement: string): string {
   return pattern.test(html) ? html.replace(pattern, replacement) : html;
 }
@@ -205,6 +297,9 @@ function injectOpenGraphHtml(
     ogTitle: string;
     description: string;
     image: string;
+    imageWidth: string;
+    imageHeight: string;
+    imageType: string;
     url: string;
     type: 'article' | 'website';
     imageAlt: string;
@@ -216,6 +311,7 @@ function injectOpenGraphHtml(
   const safeImg = escapeHtml(meta.image);
   const safeUrl = escapeHtml(meta.url);
   const safeAlt = escapeHtml(meta.imageAlt);
+  const safeType = escapeHtml(meta.imageType || 'image/jpeg');
 
   let out = html;
   out = replaceTag(out, /<title>[\s\S]*?<\/title>/i, `<title>${safeDocTitle}</title>`);
@@ -256,10 +352,26 @@ function injectOpenGraphHtml(
   );
   out = replaceTag(
     out,
+    /<meta\s+property=["']og:image:type["'][^>]*>/i,
+    `<meta property="og:image:type" content="${safeType}" />`
+  );
+  out = replaceTag(
+    out,
     /<meta\s+property=["']og:image:alt["'][^>]*>/i,
     `<meta property="og:image:alt" content="${safeAlt}" />`
   );
-  if (meta.image !== DEFAULT_IMAGE) {
+  if (meta.imageWidth && meta.imageHeight) {
+    out = replaceTag(
+      out,
+      /<meta\s+property=["']og:image:width["'][^>]*>/i,
+      `<meta property="og:image:width" content="${escapeHtml(meta.imageWidth)}" />`
+    );
+    out = replaceTag(
+      out,
+      /<meta\s+property=["']og:image:height["'][^>]*>/i,
+      `<meta property="og:image:height" content="${escapeHtml(meta.imageHeight)}" />`
+    );
+  } else {
     out = out.replace(/<meta\s+property=["']og:image:(?:width|height)["'][^>]*>\s*/gi, '');
   }
   out = replaceTag(
@@ -315,6 +427,9 @@ export async function onRequest(context: {
       ogTitle: string;
       description: string;
       image: string;
+      imageWidth: string;
+      imageHeight: string;
+      imageType: string;
       url: string;
       type: 'article' | 'website';
       imageAlt: string;
@@ -327,11 +442,15 @@ export async function onRequest(context: {
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 190);
+        const resolvedImg = await resolveSocialShareImage(article.cover_url, 'news');
         meta = {
           docTitle: `${article.title} — CEGA AJANS`,
           ogTitle: article.title,
           description: summary || DEFAULT_DESC,
-          image: sanitizeAbsoluteImageUrl(article.cover_url) || DEFAULT_IMAGE,
+          image: resolvedImg.url,
+          imageWidth: resolvedImg.width,
+          imageHeight: resolvedImg.height,
+          imageType: resolvedImg.type,
           url: `${CANONICAL_ORIGIN}/?haber=${encodeURIComponent(haberSlug)}`,
           type: 'article',
           imageAlt: article.title,
@@ -355,11 +474,15 @@ export async function onRequest(context: {
         const formattedDate = formatAlbumDateTr(album.match_date);
         if (formattedDate) parts.push(formattedDate);
         const desc = `${parts.join(' · ')} — CegaAjans Photography maç fotoğraf albümü.`;
+        const resolvedImg = await resolveSocialShareImage(album.cover_url, 'album', album.id);
         meta = {
           docTitle: `${album.title} — CEGA AJANS`,
           ogTitle: album.title,
           description: desc,
-          image: sanitizeAbsoluteImageUrl(album.cover_url) || DEFAULT_IMAGE,
+          image: resolvedImg.url,
+          imageWidth: resolvedImg.width,
+          imageHeight: resolvedImg.height,
+          imageType: resolvedImg.type,
           url: `${CANONICAL_ORIGIN}/?album=${encodeURIComponent(albumSlug)}`,
           type: 'website',
           imageAlt: album.title,

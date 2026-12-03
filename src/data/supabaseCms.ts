@@ -409,6 +409,7 @@ export async function deleteAlbumFromSupabase(albumId: string): Promise<{
   }
   const coverKey = extractR2KeyFromUrl((albumRow as { cover_url?: string } | null)?.cover_url);
   if (coverKey) r2Keys.push(coverKey);
+  r2Keys.push(`albums/${albumId}/og-share.jpg`);
 
   // 2. Attempt R2 deletion (best-effort; never block DB deletion if R2 fails or reports missing object)
   let r2Result = { deleted: 0, failed: 0 };
@@ -771,8 +772,10 @@ export async function updateNewsStatusInSupabase(
 export async function deleteNewsFromSupabase(newsId: string, coverUrl?: string): Promise<void> {
   const key = extractR2KeyFromUrl(coverUrl);
   if (key) {
+    const ogKey = key.replace(/\.(webp|jpe?g|png)$/i, '-og.jpg');
+    const keysToDelete = ogKey !== key ? [key, ogKey] : [key];
     try {
-      await deleteR2Keys([key], 1);
+      await deleteR2Keys(keysToDelete, 2);
     } catch (err) {
       console.warn('[R2] Haber kapak görseli silinemedi, veritabanı kaydı yine siliniyor:', err);
     }

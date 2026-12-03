@@ -878,8 +878,8 @@ export async function processMatchPhotoForR2(
 
 export async function processNewsCoverForR2(
   file: File,
-  maxWidth = 1400,
-  quality = 0.84,
+  maxWidth = 1600,
+  quality = 0.9,
   preferredMimeType: 'image/webp' | 'image/jpeg' = 'image/webp'
 ): Promise<{ blob: Blob; width: number; height: number; mimeType: 'image/webp' | 'image/jpeg' }> {
   let bitmap: ImageBitmap | null = null;
@@ -932,3 +932,168 @@ export async function processNewsCoverForR2(
   }
 }
 
+/**
+ * Dedicated 1600x840 (1.905:1) high-quality JPEG generator for Facebook / WhatsApp / X link previews.
+ * - Uses upper-weighted sports framing (yBias=0.22) so players' heads are not sliced off by 1.91:1 crop.
+ * - Preserves watermark for albums (`watermarked: true`) and leaves news covers clean (`watermarked: false`).
+ * - Encodes directly as high-bitrate JPEG (0.92) to avoid WebP->JPEG double compression artifacts on Facebook.
+ */
+export async function createSocialShareOgJpeg(
+  file: File,
+  options: {
+    watermarked: boolean;
+    watermarkCode?: string;
+    targetW?: number;
+    targetH?: number;
+    quality?: number;
+  }
+): Promise<{ blob: Blob; width: number; height: number; mimeType: 'image/jpeg' }> {
+  const targetW = options.targetW ?? 1600;
+  const targetH = options.targetH ?? 840;
+  const quality = options.quality ?? 0.92;
+
+  const logoSource = options.watermarked ? await ensureWatermarkLogoLoaded() : null;
+
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImg: HTMLImageElement | null = null;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+    } else {
+      fallbackImg = await loadImageFromFile(file);
+    }
+  } catch {
+    fallbackImg = await loadImageFromFile(file);
+  }
+
+  const natW = bitmap ? bitmap.width : fallbackImg ? fallbackImg.naturalWidth || fallbackImg.width : 0;
+  const natH = bitmap ? bitmap.height : fallbackImg ? fallbackImg.naturalHeight || fallbackImg.height : 0;
+  if (!natW || !natH) {
+    bitmap?.close();
+    throw new Error(`Sosyal medya kapağı okunamadı: ${file.name}`);
+  }
+
+  // Cover-fit crop to exact 1600x840 with upper-third bias for sports photography
+  const srcRatio = natW / natH;
+  const targetRatio = targetW / targetH;
+  let cropX = 0;
+  let cropY = 0;
+  let cropW = natW;
+  let cropH = natH;
+
+  if (srcRatio > targetRatio) {
+    cropW = Math.round(natH * targetRatio);
+    cropX = Math.max(0, Math.round((natW - cropW) / 2));
+  } else if (srcRatio < targetRatio) {
+    cropH = Math.round(natW / targetRatio);
+    cropY = Math.max(0, Math.round((natH - cropH) * 0.22));
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap?.close();
+    throw new Error('Canvas 2D bağlamı oluşturulamadı.');
+  }
+
+  try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (bitmap) {
+      ctx.drawImage(bitmap, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+    }
+
+    bitmap?.close();
+    bitmap = null;
+    fallbackImg = null;
+
+    if (options.watermarked) {
+      ctx.save();
+      ctx.globalAlpha = 0.24;
+      const baseUnit = Math.max(targetW, targetH);
+
+      if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
+        const tileW = Math.max(138, Math.round(baseUnit * 0.135));
+        const tileH = Math.max(44, Math.round((tileW * logoSource.height) / logoSource.width));
+        const stepX = Math.round(tileW * 1.32);
+        const stepY = Math.round(tileH * 1.75);
+
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+        ctx.shadowBlur = 2;
+
+        let row = 0;
+        for (let y = Math.round(tileH * 0.55); y < targetH + tileH; y += stepY) {
+          const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
+          for (let x = -stepX + offsetX; x < targetW + tileW; x += stepX) {
+            ctx.drawImage(logoSource.element, x, y - tileH / 2, tileW, tileH);
+          }
+          row += 1;
+        }
+      } else {
+        const fontSize = Math.max(20, Math.round(baseUnit * 0.02));
+        ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.lineWidth = Math.max(1.5, fontSize * 0.08);
+
+        const brandText = 'CEGAAJANS PHOTOGRAPHY';
+        const measured = ctx.measureText(brandText).width;
+        const stepX = Math.round(measured + fontSize * 2.4);
+        const stepY = Math.round(fontSize * 3.6);
+
+        let row = 0;
+        for (let y = Math.round(stepY * 0.4); y < targetH + stepY; y += stepY) {
+          const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
+          for (let x = -stepX + offsetX; x < targetW + stepX; x += stepX) {
+            ctx.strokeText(brandText, x, y);
+            ctx.fillText(brandText, x, y);
+          }
+          row += 1;
+        }
+      }
+      ctx.restore();
+
+      if (options.watermarkCode) {
+        ctx.save();
+        const pillFontSize = Math.max(22, Math.round(targetH * 0.03));
+        ctx.font = `800 ${pillFontSize}px "JetBrains Mono", "Plus Jakarta Sans", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const textWidth = ctx.measureText(options.watermarkCode).width;
+        const padX = Math.round(pillFontSize * 0.85);
+        const padY = Math.round(pillFontSize * 0.42);
+        const pillW = Math.round(textWidth + padX * 2);
+        const pillH = Math.round(pillFontSize + padY * 2);
+        const pillX = Math.round((targetW - pillW) / 2);
+        const pillY = Math.round(targetH - pillH - Math.round(targetH * 0.032));
+
+        drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, pillFontSize * 0.06);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(options.watermarkCode, targetW / 2, pillY + pillH / 2 + 1);
+        ctx.restore();
+      }
+    }
+
+    const blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+    if (!blob) {
+      throw new Error('HD JPEG sosyal medya kapağı oluşturulamadı.');
+    }
+    return { blob, width: targetW, height: targetH, mimeType: 'image/jpeg' };
+  } finally {
+    bitmap?.close();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}

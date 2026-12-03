@@ -89,6 +89,7 @@ import {
   type AdminManualMatchPhase,
 } from '../data/supabaseMatches';
 import {
+  createSocialShareOgJpeg,
   formatFileSize,
   processMatchPhotoForR2,
   processNewsCoverForR2,
@@ -253,6 +254,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const albumOgInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingAlbumOg, setUploadingAlbumOg] = useState(false);
   const [albumFormError, setAlbumFormError] = useState('');
   const [albumFormSuccess, setAlbumFormSuccess] = useState('');
   const [uploadProgress, setUploadProgress] = useState<UploadProgressState>({
@@ -627,6 +630,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleUploadAlbumOgCover = async (file: File | undefined) => {
+    if (!file || !editingAlbumId) return;
+    setAlbumFormError('');
+    setUploadingAlbumOg(true);
+    try {
+      const ogRes = await createSocialShareOgJpeg(file, {
+        watermarked: true,
+        targetW: 1600,
+        targetH: 840,
+        quality: 0.92,
+      });
+      await uploadSingleFileToR2(`albums/${editingAlbumId}/og-share.jpg`, ogRes.blob, ogRes.mimeType);
+      const msg = 'Albüm için 1600×840 HD Filigranlı Facebook paylaşım kapağı güncellendi!';
+      setAlbumFormSuccess(msg);
+      onNotify(msg);
+    } catch (err) {
+      setAlbumFormError(
+        err instanceof Error ? err.message : 'HD sosyal medya paylaşım kapağı yüklenemedi.'
+      );
+    } finally {
+      setUploadingAlbumOg(false);
+    }
+  };
+
   const handleAddFiles = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setAlbumFormError('');
@@ -862,6 +889,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await flushingPromise;
       await flushPendingRows(true);
 
+      // Generate and upload dedicated 1600x840 HD watermarked JPEG social share cover (og-share.jpg)
+      if (!hadExistingCover && filesToUpload[0]) {
+        try {
+          const ogRes = await createSocialShareOgJpeg(filesToUpload[0], {
+            watermarked: true,
+            watermarkCode: formatPhotoCode(startSeq),
+            targetW: 1600,
+            targetH: 840,
+            quality: 0.92,
+          });
+          await uploadSingleFileToR2(`albums/${targetAlbum.id}/og-share.jpg`, ogRes.blob, ogRes.mimeType);
+        } catch (ogErr) {
+          console.warn('[OG] Albüm sosyal medya kapağı yüklenemedi:', ogErr);
+        }
+      }
+
       // Update album cover_url (first uploaded photo), total photo_count, and finalize status
       // only AFTER photos and cover are ready (never publish an empty/coverless album!)
       const finalPhotoCount = existingCount + uploadedCount;
@@ -995,13 +1038,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     try {
       const canEncodeWebp = await supportsWebpEncoding();
       const targetMime: 'image/webp' | 'image/jpeg' = canEncodeWebp ? 'image/webp' : 'image/jpeg';
-      const { blob, mimeType } = await processNewsCoverForR2(file, 1400, 0.84, targetMime);
-      const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
-      const safeName = slugifyTr(file.name.replace(/\.[^.]+$/, '')) || 'haber-kapak';
-      const key = `news/${Date.now()}-${safeName}.${ext}`;
-      const publicUrl = await uploadSingleFileToR2(key, blob, mimeType);
+      const ext = targetMime === 'image/webp' ? 'webp' : 'jpg';
+      const baseSlug = slugifyTr(file.name.replace(/\.[^.]+$/, '')) || 'haber-kapak';
+      const stamp = Date.now();
+      const key = `news/${stamp}-${baseSlug}.${ext}`;
+      const ogKey = `news/${stamp}-${baseSlug}-og.jpg`;
+
+      const [siteCover, ogCover] = await Promise.all([
+        processNewsCoverForR2(file, 1600, 0.9, targetMime),
+        createSocialShareOgJpeg(file, {
+          watermarked: false,
+          targetW: 1600,
+          targetH: 840,
+          quality: 0.92,
+        }),
+      ]);
+
+      const [publicUrl] = await Promise.all([
+        uploadSingleFileToR2(key, siteCover.blob, siteCover.mimeType),
+        uploadSingleFileToR2(ogKey, ogCover.blob, ogCover.mimeType).catch((ogErr) => {
+          console.warn('[OG] Haber sosyal medya kapağı yüklenemedi:', ogErr);
+          return '';
+        }),
+      ]);
       setNewsCoverUrl(publicUrl);
-      onNotify('Haber kapak fotoğrafı Cloudflare R2’ye yüklendi.');
+      onNotify('Haber kapak fotoğrafı ve 1600×840 HD Facebook paylaşım kapağı R2’ye yüklendi.');
     } catch (err) {
       setNewsError(
         err instanceof Error ? err.message : 'Kapak fotoğrafı R2’ye yüklenirken hata oluştu.'
@@ -1057,7 +1118,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         if (newsOriginalCoverUrl && newsOriginalCoverUrl !== nextCoverUrl) {
           const oldKey = extractR2KeyFromUrl(newsOriginalCoverUrl);
           if (oldKey) {
-            void deleteR2Keys([oldKey], 1).catch(() => undefined);
+            const oldOgKey = oldKey.replace(/\.(webp|jpe?g|png)$/i, '-og.jpg');
+            const toDelete = oldOgKey !== oldKey ? [oldKey, oldOgKey] : [oldKey];
+            void deleteR2Keys(toDelete, 2).catch(() => undefined);
           }
         }
         const msg =
@@ -1813,6 +1876,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="flex items-start gap-2.5 p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{albumFormSuccess}</span>
+              </div>
+            )}
+
+            {/* Dedicated HD Social Share Cover Upgrade (for existing albums) */}
+            {editingAlbumId && (
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0A0A0D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                    Sosyal Medya Paylaşım Kapağı (1600×840 HD JPEG · Filigranlı)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                    Mevcut albümün Facebook / WhatsApp önizleme kalitesini yükseltmek için kapak fotoğrafını buradan güncelleyebilirsiniz.
+                  </p>
+                </div>
+                <div className="shrink-0">
+                  <input
+                    ref={albumOgInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      void handleUploadAlbumOgCover(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingAlbumOg || uploadProgress.active}
+                    onClick={() => albumOgInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-accent/50 bg-accent/10 text-xs font-bold text-accent hover:bg-accent/20 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {uploadingAlbumOg ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <UploadCloud className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {uploadingAlbumOg ? 'HD Kapak Yükleniyor...' : 'HD Paylaşım Kapağı Güncelle'}
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
 
