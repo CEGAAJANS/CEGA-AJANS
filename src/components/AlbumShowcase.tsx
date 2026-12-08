@@ -512,10 +512,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
 
                     <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
                       <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-accent truncate">
+                          {album.category}
+                          {album.shootDate ? ` · ${formatAlbumDateTr(album.shootDate)}` : ''}
+                        </p>
                         <button
                           type="button"
                           onClick={() => onSelectAlbum(album)}
-                          className="text-xs font-bold text-zinc-950 dark:text-white hover:text-accent transition-colors truncate block w-full text-left cursor-pointer"
+                          className="mt-0.5 text-xs font-bold text-zinc-950 dark:text-white hover:text-accent transition-colors truncate block w-full text-left cursor-pointer"
                         >
                           {album.title}
                         </button>

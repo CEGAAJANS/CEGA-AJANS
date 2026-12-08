@@ -2596,6 +2596,10 @@ export default function App() {
             type: 'photo',
             photoId: photo.id,
             albumId: photo.albumId,
+            albumTitle: album?.title,
+            league: album?.category,
+            matchDate: album?.shootDate,
+            photoLabel: displayTitle,
             title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
             subtitle: `${photo.filename || ''} · ${label}`,
             thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
@@ -2604,7 +2608,9 @@ export default function App() {
           },
         ];
       });
-      showToast(`"${displayTitle}" sepete eklendi.`);
+      showToast(
+        `"${displayTitle}"${album?.category ? ` (${album.category})` : ''} sepete eklendi.`
+      );
     },
     [showToast]
   );
@@ -2622,6 +2628,10 @@ export default function App() {
             type: 'photo',
             photoId: photo.id,
             albumId: photo.albumId,
+            albumTitle: album?.title,
+            league: album?.category,
+            matchDate: album?.shootDate,
+            photoLabel: displayTitle,
             title: `${displayTitle}${album?.title ? ` · ${album.title}` : ''}`,
             subtitle: `${photo.filename || ''} · Web & Sosyal Medya Lisansı`,
             thumbnailUrl: photo.thumbnailUrl || photo.previewUrl,
@@ -2654,6 +2664,9 @@ export default function App() {
             id: `cart-alb-${album.id}`,
             type: 'album',
             albumId: album.id,
+            albumTitle: album.title,
+            league: album.category,
+            matchDate: album.shootDate,
             title: `${album.title} (Tüm Albüm Paketi)`,
             subtitle: `${totalCount} adet filigransız orijinal kare`,
             thumbnailUrl: thumb,
@@ -3114,6 +3127,7 @@ export default function App() {
       <CartDrawer
         open={cartOpen}
         items={cartItems}
+        albums={cmsAlbums}
         contactSettings={state.contactSettings}
         onClose={() => setCartOpen(false)}
         onRemoveItem={(id) => setCartItems((prev) => prev.filter((i) => i.id !== id))}

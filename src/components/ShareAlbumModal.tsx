@@ -25,12 +25,12 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
   const albumDesc =
     album.description ||
     `${album.category}${album.shootDate ? ` · ${album.shootDate}` : ''} — CegaAjans Photography (${photoCount} kare)`;
-  const whatsappText = `${album.title}\n\n${albumDesc}\n\nAlbümü incele: ${shareUrl}`;
+  const whatsappText = `[${album.category}] ${album.title}\n\n${albumDesc}\n\nAlbümü incele: ${shareUrl}`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
   const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-  const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(album.title)}&url=${encodeURIComponent(shareUrl)}`;
+  const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`[${album.category}] ${album.title}`)}&url=${encodeURIComponent(shareUrl)}`;
 
-  const inviteText = `Merhaba, CegaAjans Foto üzerinden "${album.title}" albümündeki ${photoCount} adet filigranlı kareyi sizinle paylaşıyorum.\n\nAlbümü incelemek ve lisanslamak için:\n${shareUrl}${
+  const inviteText = `Merhaba, CegaAjans Foto üzerinden [${album.category}] "${album.title}" albümündeki ${photoCount} adet filigranlı kareyi sizinle paylaşıyorum.\n\nAlbümü incelemek ve lisanslamak için:\n${shareUrl}${
     album.visibility === 'pin' ? '\n\n(Bu albüm şifre korumalıdır; erişim PIN kodunu ayrıca ileteceğim.)' : ''
   }`;
 

@@ -8,9 +8,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { CartItem, ContactSettings } from '../types';
+import type { Album, CartItem, ContactSettings } from '../types';
 import { ProtectedPhoto } from './ProtectedPhoto';
 import { useLanguage } from '../lib/i18n';
+import { formatAlbumDateTr } from '../data/supabaseCms';
 
 const MessengerLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -21,6 +22,7 @@ const MessengerLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4'
 interface CartDrawerProps {
   open: boolean;
   items: CartItem[];
+  albums?: Album[];
   contactSettings: ContactSettings;
   onClose: () => void;
   onRemoveItem: (id: string) => void;
@@ -30,6 +32,7 @@ interface CartDrawerProps {
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   open,
   items,
+  albums = [],
   contactSettings,
   onClose,
   onRemoveItem,
@@ -40,6 +43,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerNote, setCustomerNote] = useState('');
   const [copiedList, setCopiedList] = useState(false);
 
+  const albumById = useMemo(() => {
+    const map = new Map<string, Album>();
+    for (const alb of albums) {
+      map.set(alb.id, alb);
+    }
+    return map;
+  }, [albums]);
+
+  const resolveItemContext = useMemo(() => {
+    return (item: CartItem) => {
+      const album = albumById.get(item.albumId);
+      const league = (item.league || album?.category || '').trim();
+      const rawDate = (item.matchDate || album?.shootDate || '').trim();
+      const dateLabel = rawDate ? formatAlbumDateTr(rawDate) : '';
+      const albumTitle = (item.albumTitle || album?.title || '').trim();
+      return { league, dateLabel, albumTitle };
+    };
+  }, [albumById]);
+
   const messageText = useMemo(() => {
     const header = customerName.trim()
       ? `Merhaba CegaAjans Foto, ben ${customerName.trim()}.`
@@ -49,13 +71,36 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return `${header} Filigransız fotoğraflar hakkında iletişime geçmek istiyorum.`;
     }
 
-    const lines = items.map((item, idx) => `${idx + 1}. ${item.title}`);
+    const lines = items.map((item, idx) => {
+      const { league, dateLabel, albumTitle } = resolveItemContext(item);
+      const leagueTag = league ? `[${league}] ` : '';
+      const dateSuffix = dateLabel ? ` (${dateLabel})` : '';
+
+      if (item.type === 'album') {
+        const baseTitle = albumTitle ? `${albumTitle} (Tüm Albüm Paketi)` : item.title;
+        return `${idx + 1}. ${leagueTag}${baseTitle}${dateSuffix}`;
+      }
+
+      if (item.photoLabel && albumTitle) {
+        return `${idx + 1}. ${item.photoLabel} · ${leagueTag}${albumTitle}${dateSuffix}`;
+      }
+
+      const sepIdx = item.title.indexOf(' · ');
+      if (sepIdx > 0) {
+        const head = item.title.slice(0, sepIdx);
+        const rest = item.title.slice(sepIdx + 3);
+        return `${idx + 1}. ${head} · ${leagueTag}${rest}${dateSuffix}`;
+      }
+
+      const metaParts = [league, dateLabel].filter(Boolean);
+      return `${idx + 1}. ${item.title}${metaParts.length > 0 ? ` · [${metaParts.join(' · ')}]` : ''}`;
+    });
     const noteLine = customerNote.trim() ? `\nNot: ${customerNote.trim()}` : '';
 
     return `${header}\nAşağıdaki filigransız fotoğrafları / albümleri talep etmek istiyorum:\n\n${lines.join(
       '\n'
     )}${noteLine}`;
-  }, [customerName, customerNote, items]);
+  }, [customerName, customerNote, items, resolveItemContext]);
 
   const cleanPhone = (contactSettings.whatsappPhone || '905338889018').replace(/[^0-9]/g, '');
   const cleanIg = (contactSettings.instagramHandle || 'cegaajans')
@@ -171,41 +216,49 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </button>
               </div>
 
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ProtectedPhoto
-                      src={item.thumbnailUrl}
-                      alt={item.title}
-                      isPreWatermarked={
-                        item.thumbnailUrl.startsWith('/uploads/') ||
-                        item.thumbnailUrl.startsWith('data:') ||
-                        item.thumbnailUrl.startsWith('https://') ||
-                        item.thumbnailUrl.startsWith('http://')
-                      }
-                      maxEdge={160}
-                      sizes="56px"
-                      loading="lazy"
-                      className="w-14 h-14 rounded-lg shrink-0 border border-zinc-200 dark:border-zinc-700"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-zinc-950 dark:text-white truncate">{item.title}</p>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-300 truncate mt-0.5">{item.subtitle}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`${item.title} sepetten çıkar`}
-                    onClick={() => onRemoveItem(item.id)}
-                    className="p-2 rounded-lg text-zinc-400 dark:text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer shrink-0"
+              {items.map((item) => {
+                const { league, dateLabel } = resolveItemContext(item);
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] flex items-center justify-between gap-3"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ProtectedPhoto
+                        src={item.thumbnailUrl}
+                        alt={item.title}
+                        isPreWatermarked={
+                          item.thumbnailUrl.startsWith('/uploads/') ||
+                          item.thumbnailUrl.startsWith('data:') ||
+                          item.thumbnailUrl.startsWith('https://') ||
+                          item.thumbnailUrl.startsWith('http://')
+                        }
+                        maxEdge={160}
+                        sizes="56px"
+                        loading="lazy"
+                        className="w-14 h-14 rounded-lg shrink-0 border border-zinc-200 dark:border-zinc-700"
+                      />
+                      <div className="min-w-0">
+                        {(league || dateLabel) && (
+                          <p className="text-[11px] font-bold text-accent truncate mb-0.5">
+                            {[league, dateLabel].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
+                        <p className="text-sm font-semibold text-zinc-950 dark:text-white truncate">{item.title}</p>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-300 truncate mt-0.5">{item.subtitle}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`${item.title} sepetten çıkar`}
+                      onClick={() => onRemoveItem(item.id)}
+                      className="p-2 rounded-lg text-zinc-400 dark:text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
 
               {/* Contact / Inquiry Section instead of payment */}
               <div className="pt-6 mt-6 border-t border-zinc-200 dark:border-zinc-700/80 space-y-4">

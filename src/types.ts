@@ -78,6 +78,10 @@ export interface CartItem {
   type: 'photo' | 'album';
   photoId?: string;
   albumId: string;
+  albumTitle?: string;
+  league?: string;
+  matchDate?: string;
+  photoLabel?: string;
   title: string;
   subtitle: string;
   thumbnailUrl: string;
