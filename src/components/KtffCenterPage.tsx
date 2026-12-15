@@ -104,28 +104,43 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     return Array.from(map.values());
   }, [supabaseLeagues, supabaseMatches, supabaseStandings, supabaseTopScorers]);
 
-  const [selectedSlug, setSelectedSlug] = useState<string>(
-    initialLeagueSlug || 'aksa-super-lig-163'
-  );
+  const safeInitialLeagueSlug =
+    typeof initialLeagueSlug === 'string' && initialLeagueSlug.trim()
+      ? initialLeagueSlug.trim()
+      : 'aksa-super-lig-163';
+
+  const [selectedSlug, setSelectedSlug] = useState<string>(safeInitialLeagueSlug);
   const [hubTab, setHubTab] = useState<CenterHubTab>('overview');
   const [selectedWeek, setSelectedWeek] = useState<number | 'all' | 'auto'>('auto');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   useEffect(() => {
-    if (initialLeagueSlug) {
-      setSelectedSlug(initialLeagueSlug);
+    if (typeof initialLeagueSlug === 'string' && initialLeagueSlug.trim()) {
+      setSelectedSlug(initialLeagueSlug.trim());
       setSelectedWeek('auto');
     }
   }, [initialLeagueSlug]);
 
-  const isAllLeagues = selectedSlug === 'all';
+  const effectiveSelectedSlug = useMemo(() => {
+    if (selectedSlug === 'all') return 'all';
+    if (leagues.some((lg) => lg.slug === selectedSlug)) return selectedSlug;
+    return leagues[0]?.slug || 'aksa-super-lig-163';
+  }, [leagues, selectedSlug]);
+
+  useEffect(() => {
+    if (effectiveSelectedSlug !== selectedSlug) {
+      setSelectedSlug(effectiveSelectedSlug);
+    }
+  }, [effectiveSelectedSlug, selectedSlug]);
+
+  const isAllLeagues = effectiveSelectedSlug === 'all';
 
   const selectedLeague = useMemo(
     () =>
       isAllLeagues
         ? { slug: 'all', name: t('allLeagues'), shortName: t('all') }
-        : leagues.find((lg) => lg.slug === selectedSlug) || leagues[0],
-    [isAllLeagues, leagues, selectedSlug, t]
+        : leagues.find((lg) => lg.slug === effectiveSelectedSlug) || leagues[0],
+    [isAllLeagues, leagues, effectiveSelectedSlug, t]
   );
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('tr-TR');
@@ -133,7 +148,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   const leagueSupabaseMatches = useMemo(() => {
     const filtered = isAllLeagues
       ? supabaseMatches
-      : supabaseMatches.filter((m) => m.leagueSlug === selectedSlug);
+      : supabaseMatches.filter((m) => m.leagueSlug === effectiveSelectedSlug);
     return [...filtered].sort((a, b) => {
       const tsDiff = getMatchSortTimestamp(a) - getMatchSortTimestamp(b);
       if (tsDiff !== 0) return tsDiff;
@@ -142,11 +157,11 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         'tr'
       );
     });
-  }, [supabaseMatches, selectedSlug, isAllLeagues]);
+  }, [supabaseMatches, effectiveSelectedSlug, isAllLeagues]);
 
   const officialLeagueStandings = useMemo(
-    () => (!isAllLeagues ? supabaseStandings[selectedSlug] || [] : []),
-    [isAllLeagues, supabaseStandings, selectedSlug]
+    () => (!isAllLeagues ? supabaseStandings[effectiveSelectedSlug] || [] : []),
+    [isAllLeagues, supabaseStandings, effectiveSelectedSlug]
   );
 
   const isUsingOfficialStandings = officialLeagueStandings.length > 0;

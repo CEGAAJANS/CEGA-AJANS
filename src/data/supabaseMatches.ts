@@ -993,6 +993,17 @@ export interface CupMatchDisplayMeta {
   hasShootoutKicks: boolean;
 }
 
+export function isCupOrKnockoutCompetition(
+  leagueSlug?: string | null,
+  leagueName?: string | null
+): boolean {
+  const key = normalizeText(`${leagueName || ''} ${leagueSlug || ''}`);
+  if (!key) return false;
+  return /\bkupa\b|kupasi|\bcup\b|\beleme\b|play[- ]?off|\bbaraj\b|\bfinal\b|super\s*kupa/i.test(
+    key
+  );
+}
+
 export function getCupMatchDisplayMeta(
   match: Pick<
     KtffMatchItem,
@@ -1010,6 +1021,22 @@ export function getCupMatchDisplayMeta(
     | 'events'
   >
 ): CupMatchDisplayMeta {
+  // Regular league matches can never go to extra time, penalty shootouts, or "Tur Atladı"
+  const isCupOrKnockout = isCupOrKnockoutCompetition(match.leagueSlug, match.leagueName);
+  if (!isCupOrKnockout) {
+    return {
+      isExtraTime: false,
+      isPenalty: false,
+      isCupOrKnockout: false,
+      penaltyScoreText: undefined,
+      regularScoreText: undefined,
+      winnerSide: null,
+      homeShootoutKicks: [],
+      awayShootoutKicks: [],
+      hasShootoutKicks: false,
+    };
+  }
+
   const events = match.events || [];
   const shootoutEvents = events.filter((ev) => isShootoutEvent(ev));
   const statusStr = String(match.status || '');
@@ -1087,10 +1114,6 @@ export function getCupMatchDisplayMeta(
       regularScoreText = `${homeNum} - ${awayNum}`;
     }
   }
-
-  const leagueKey = normalizeText(`${match.leagueName || ''} ${match.leagueSlug || ''}`);
-  const isCupOrKnockout =
-    /kupa|cup|eleme|play[- ]?off/.test(leagueKey) || isExtraTime || isPenalty;
 
   let winnerSide: 'home' | 'away' | null = null;
   const isFinished = Boolean(match.isPlayed) && !match.isLive && !match.isHalfTime;
@@ -2034,46 +2057,62 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     return undefined;
   })();
 
-  const penaltyScoreText = inferredPenScore;
+  const isKnockoutComp = isCupOrKnockoutCompetition(leagueSlug, leagueName);
+  const penaltyScoreText = isKnockoutComp ? inferredPenScore : undefined;
 
-  const resolvedStatus =
-    phase.isPlayed && penaltyScoreText && !phase.statusLabel.toLowerCase().includes('pen.')
+  const normalizedPhaseStatus = !isKnockoutComp
+    ? phase.isPlayed && /uzt|uzatma|pen\.|penalt/i.test(phase.statusLabel)
+      ? 'Maç Sonucu'
+      : phase.isHalfTime && /uzt|uzatma/i.test(phase.statusLabel)
+        ? 'Devre Arası'
+        : phase.isLive && /uzt|uzatma|penalt/i.test(phase.statusLabel)
+          ? 'Canlı'
+          : phase.statusLabel
+    : phase.statusLabel;
+
+  const resolvedStatus = isKnockoutComp
+    ? phase.isPlayed && penaltyScoreText && !normalizedPhaseStatus.toLowerCase().includes('pen.')
       ? `Maç Sonucu · Pen. ${penaltyScoreText.replace(/\s+/g, '')}`
-      : phase.isPlayed && hasExtraTimeGoal && phase.statusLabel === 'Maç Sonucu'
+      : phase.isPlayed && hasExtraTimeGoal && normalizedPhaseStatus === 'Maç Sonucu'
         ? 'Uzatma Sonucu'
-        : phase.statusLabel;
+        : normalizedPhaseStatus
+    : normalizedPhaseStatus;
 
   const statusLower = normalizeText(resolvedStatus);
   const hasExtraTimeStatus =
-    hasExtraTimeGoal ||
-    statusLower.includes('uzatma') ||
-    statusLower.includes('uzt') ||
-    statusLower === 'aet' ||
-    rawStatusLower.includes('uzatma') ||
-    rawStatusLower.includes('uzt') ||
-    rawStatusLower === 'aet' ||
-    rawStatusLower === 'extra_time';
+    isKnockoutComp &&
+    (hasExtraTimeGoal ||
+      statusLower.includes('uzatma') ||
+      statusLower.includes('uzt') ||
+      statusLower === 'aet' ||
+      rawStatusLower.includes('uzatma') ||
+      rawStatusLower.includes('uzt') ||
+      rawStatusLower === 'aet' ||
+      rawStatusLower === 'extra_time');
   const hasPenalties =
-    Boolean(penaltyScoreText) ||
-    shootoutEvents.length > 0 ||
-    statusLower.includes('pen.') ||
-    statusLower.includes('penalt') ||
-    rawStatusLower.includes('pen.') ||
-    rawStatusLower.includes('penalt');
+    isKnockoutComp &&
+    (Boolean(penaltyScoreText) ||
+      shootoutEvents.length > 0 ||
+      statusLower.includes('pen.') ||
+      statusLower.includes('penalt') ||
+      rawStatusLower.includes('pen.') ||
+      rawStatusLower.includes('penalt'));
 
-  const explicitRegularRaw = readString(row, [
-    'regular_score',
-    'regularScore',
-    'normal_score',
-    'normalScore',
-    'score_90',
-  ]);
+  const explicitRegularRaw = isKnockoutComp
+    ? readString(row, [
+        'regular_score',
+        'regularScore',
+        'normal_score',
+        'normalScore',
+        'score_90',
+      ])
+    : undefined;
   const explicitRegMatch = explicitRegularRaw?.match(/(\d{1,2})\s*[-:]\s*(\d{1,2})/);
 
   let regularScoreText: string | undefined;
   if (explicitRegMatch) {
     regularScoreText = `${explicitRegMatch[1]} - ${explicitRegMatch[2]}`;
-  } else if ((phase.isLive || phase.isPlayed) && (hasExtraTimeStatus || hasPenalties)) {
+  } else if (isKnockoutComp && (phase.isLive || phase.isPlayed) && (hasExtraTimeStatus || hasPenalties)) {
     const finalHomeNum = Number.parseInt(normalizedHomeScore || '0', 10);
     const finalAwayNum = Number.parseInt(normalizedAwayScore || '0', 10);
     if (!Number.isNaN(finalHomeNum) && !Number.isNaN(finalAwayNum)) {
@@ -2489,6 +2528,132 @@ function isUnknownColumnError(error: { code?: string; message?: string } | null)
   return code === '42703' || code === 'PGRST204' || msg.includes('column') || msg.includes('schema cache');
 }
 
+function getFixtureDedupeDateKey(m: KtffMatchItem): string {
+  if (m.kickoffIso) {
+    const ms = Date.parse(m.kickoffIso);
+    if (Number.isFinite(ms)) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Nicosia',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(ms));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(parts)) return parts;
+    }
+  }
+  if (m.dateLabel) {
+    const clean = normalizeText(m.dateLabel);
+    const trHit = clean.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (trHit) {
+      const month = TR_MONTH_LOOKUP[trHit[2]];
+      if (month !== undefined) {
+        return `${trHit[3]}-${String(month + 1).padStart(2, '0')}-${trHit[1].padStart(2, '0')}`;
+      }
+    }
+    const dotHit = m.dateLabel.match(/(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+    if (dotHit) {
+      return `${dotHit[3]}-${dotHit[2].padStart(2, '0')}-${dotHit[1].padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+function scoreMatchRichness(m: KtffMatchItem): number {
+  let score = 0;
+  if (/^\d+$/.test(String(m.id || '').trim())) score += 1000;
+  if (m.matchUrl) score += 200;
+  if (m.events && m.events.length > 0) score += 20 + Math.min(m.events.length * 5, 120);
+  if (m.lineups && ((m.lineups.home?.starting?.length || 0) + (m.lineups.away?.starting?.length || 0) > 0)) {
+    score += 80;
+  }
+  if (m.referees && m.referees.length > 0) score += 30;
+  if (m.stadium && !/^belirtilmedi$/i.test(m.stadium.trim())) score += 15;
+  if (m.isPlayed) score += 40;
+  else if (m.isLive) score += 35;
+  if (m.halfTimeScore) score += 10;
+  return score;
+}
+
+/**
+ * Deduplicates duplicate fixture rows that represent the exact same match on the same Cyprus date
+ * (for example, when KTFF URL structure changes and a synthetic slug row coexists with the canonical numeric match ID row).
+ * Always keeps the canonical numeric ID / richer row while merging fresher score/status updates if needed.
+ */
+export function deduplicateMatchesByFixture(matches: KtffMatchItem[]): KtffMatchItem[] {
+  if (matches.length <= 1) return matches;
+  const byFixtureKey = new Map<string, KtffMatchItem>();
+  const order: string[] = [];
+
+  for (const item of matches) {
+    const dateKey = getFixtureDedupeDateKey(item);
+    const leagueKey = normalizeText(item.leagueSlug || item.leagueName || '');
+    const homeKey = normalizeText(item.homeTeam || '');
+    const awayKey = normalizeText(item.awayTeam || '');
+    if (!dateKey || !leagueKey || !homeKey || !awayKey) {
+      const uniqueKey = `__id__:${item.id}`;
+      byFixtureKey.set(uniqueKey, item);
+      order.push(uniqueKey);
+      continue;
+    }
+
+    const fixtureKey = `${leagueKey}|${homeKey}|${awayKey}|${dateKey}`;
+    const existing = byFixtureKey.get(fixtureKey);
+    if (!existing) {
+      byFixtureKey.set(fixtureKey, item);
+      order.push(fixtureKey);
+      continue;
+    }
+
+    const existingScore = scoreMatchRichness(existing);
+    const itemScore = scoreMatchRichness(item);
+    const primary = existingScore >= itemScore ? existing : item;
+    const secondary = existingScore >= itemScore ? item : existing;
+
+    // If the secondary row has a newer played/live result (e.g. primary numeric row stayed 'Programda' while slug duplicate got final score),
+    // carry over the fresher score/status while keeping the canonical numeric ID & rich metadata.
+    const secondaryHasFresherResult =
+      (!primary.isPlayed && secondary.isPlayed) ||
+      (!primary.isPlayed && !primary.isLive && secondary.isLive);
+
+    const merged: KtffMatchItem = {
+      ...primary,
+      ...(secondaryHasFresherResult
+        ? {
+            homeScore: secondary.homeScore,
+            awayScore: secondary.awayScore,
+            scoreText: secondary.scoreText,
+            status: secondary.status,
+            minute: secondary.minute,
+            isLive: secondary.isLive,
+            isPlayed: secondary.isPlayed,
+            isHalfTime: secondary.isHalfTime,
+            halfTimeScore: primary.halfTimeScore || secondary.halfTimeScore,
+            updatedAt: secondary.updatedAt || primary.updatedAt,
+          }
+        : {}),
+      events:
+        (primary.events?.length || 0) >= (secondary.events?.length || 0)
+          ? primary.events
+          : secondary.events,
+      lineups: primary.lineups ?? secondary.lineups,
+      referees:
+        (primary.referees?.length || 0) >= (secondary.referees?.length || 0)
+          ? primary.referees
+          : secondary.referees,
+      officials:
+        (primary.officials?.length || 0) >= (secondary.officials?.length || 0)
+          ? primary.officials
+          : secondary.officials,
+      stadium: primary.stadium || secondary.stadium,
+      matchUrl: primary.matchUrl || secondary.matchUrl,
+      week: primary.week ?? secondary.week,
+    };
+    byFixtureKey.set(fixtureKey, merged);
+  }
+
+  return order.map((k) => byFixtureKey.get(k)!).filter(Boolean);
+}
+
 export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
   if (isSupabaseQuotaCoolingDown()) {
     throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
@@ -2549,7 +2714,7 @@ export async function fetchMatchesFromSupabase(): Promise<KtffMatchItem[]> {
     if (item) mapped.push(item);
   }
 
-  return mapped;
+  return deduplicateMatchesByFixture(mapped);
 }
 
 /**
@@ -2606,7 +2771,7 @@ export async function fetchActiveWindowMatchesFromSupabase(): Promise<KtffMatchI
       if (item) mapped.push(item);
     }
   }
-  return mapped;
+  return deduplicateMatchesByFixture(mapped);
 }
 
 export function mergeMatchesById(
@@ -2635,7 +2800,7 @@ export function mergeMatchesById(
       next.push(item);
     }
   }
-  return next;
+  return deduplicateMatchesByFixture(next);
 }
 
 export async function fetchMatchByIdFromSupabase(matchId: string): Promise<KtffMatchItem | null> {

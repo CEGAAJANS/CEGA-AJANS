@@ -2526,7 +2526,9 @@ export default function App() {
   }, []);
 
   const handleOpenKtffPage = useCallback((leagueSlug?: string) => {
-    if (leagueSlug) setKtffLeagueSlug(leagueSlug);
+    if (typeof leagueSlug === 'string' && leagueSlug.trim()) {
+      setKtffLeagueSlug(leagueSlug.trim());
+    }
     setSelectedAlbumId(null);
     setSelectedNewsSlug(null);
     setActiveView('ktff');
@@ -2857,15 +2859,13 @@ export default function App() {
                   liveMatchesCount={ktffLive?.liveMatches?.length || 0}
                   onOpenAlbums={handleOpenAlbumsView}
                   onOpenNews={handleOpenNewsView}
-                  onOpenKtff={handleOpenKtffPage}
+                  onOpenKtff={() => handleOpenKtffPage()}
                 />
 
                 {/* Büyük Ekran Görselli Albüm Vitrini */}
                 <HeroSection
                   albums={publishedAlbums}
                   photos={allLoadedPhotos}
-                  albumCount={publishedAlbums.length}
-                  photoCount={totalSupabasePhotoCount}
                   watermarkConfig={state.globalWatermark}
                   onExploreAlbums={handleOpenAlbumsView}
                   onSelectAlbum={handleSelectAlbum}

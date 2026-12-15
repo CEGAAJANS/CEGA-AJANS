@@ -2,10 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  Camera,
   ChevronLeft,
   ChevronRight,
-  Images,
 } from 'lucide-react';
 import type { Album, PhotoItem, WatermarkConfig } from '../types';
 import { ProtectedPhoto } from './ProtectedPhoto';
@@ -14,8 +12,6 @@ import { useLanguage } from '../lib/i18n';
 interface HeroSectionProps {
   albums: Album[];
   photos: PhotoItem[];
-  albumCount: number;
-  photoCount: number;
   watermarkConfig: WatermarkConfig;
   onExploreAlbums: () => void;
   onSelectAlbum: (album: Album) => void;
@@ -35,8 +31,6 @@ interface HeroSlide {
 export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
   albums,
   photos,
-  albumCount,
-  photoCount,
   watermarkConfig,
   onExploreAlbums,
   onSelectAlbum,
@@ -425,38 +419,6 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
           </div>
         </div>
 
-        {/* Responsive 2-column architectural stat cards (mobile + desktop) */}
-        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-200/90 dark:border-zinc-800/90 grid grid-cols-2 gap-2.5 sm:gap-4">
-          <div className="rounded-xl sm:rounded-2xl border border-slate-200/95 dark:border-zinc-700/85 bg-white dark:bg-gradient-to-b dark:from-[#21242E] dark:to-[#161820] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-[0_6px_18px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
-            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-zinc-700/75 text-slate-700 dark:text-zinc-200 flex items-center justify-center mb-2 sm:mb-2.5">
-              <Images className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
-            </span>
-            <p className="font-mono text-xl sm:text-2xl font-extrabold text-slate-950 dark:text-white tabular-nums leading-none">
-              {albumCount}
-            </p>
-            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-slate-800 dark:text-white leading-tight">
-              {t('publishedAlbums')}
-            </p>
-            <p className="mt-0.5 text-[10px] sm:text-xs text-slate-500 dark:text-zinc-300 leading-tight">
-              {t('activeArchive')}
-            </p>
-          </div>
-
-          <div className="rounded-xl sm:rounded-2xl border border-amber-300/80 dark:border-accent/45 bg-gradient-to-b from-amber-50/85 to-white dark:from-[#282315] dark:to-[#19160E] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center text-center shadow-[0_6px_18px_rgba(242,183,5,0.12)] dark:shadow-[inset_0_1px_0_rgba(242,183,5,0.2)]">
-            <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-500/15 dark:bg-accent/15 text-amber-700 dark:text-accent flex items-center justify-center mb-2 sm:mb-2.5">
-              <Camera className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
-            </span>
-            <p className="font-mono text-xl sm:text-2xl font-extrabold text-amber-700 dark:text-accent tabular-nums leading-none">
-              {photoCount}
-            </p>
-            <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-sm font-bold text-slate-900 dark:text-white leading-tight">
-              {t('totalPhotos')}
-            </p>
-            <p className="mt-0.5 text-[10px] sm:text-xs text-slate-500 dark:text-zinc-300 leading-tight">
-              {t('highResolution')}
-            </p>
-          </div>
-        </div>
       </div>
     </section>
   );

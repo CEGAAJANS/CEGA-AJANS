@@ -331,6 +331,7 @@ async function fetchHtml(
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
         'Cache-Control': 'no-cache',
+        Referer: `${KTFF_BASE}/`,
       },
       redirect: 'follow',
       signal: controller.signal,
@@ -605,6 +606,64 @@ function attachWeekHash(rawUrl: string | null, weekNumber?: number): string | nu
 /**
  * Parses fixtures/results from https://ktff.org/ligler/<slug>/fikstur (or /kupalar/<slug>/fikstur).
  */
+/**
+ * Strictly identifies cup / knockout / play-off / baraj competitions that can legally enter Extra Time or Penalties.
+ * Regular season league competitions (AKSA Süper Lig, AKSA 1. Lig, A2, BTM, U17, etc.) return false.
+ */
+function isCupOrKnockoutCompetition(leagueSlug?: string | null, leagueName?: string | null): boolean {
+  const key = normalizeTr(`${leagueName || ''} ${leagueSlug || ''}`);
+  if (!key) return false;
+  return /\bkupa\b|kupasi|\bcup\b|\beleme\b|play[- ]?off|\bbaraj\b|\bfinal\b|super\s*kupa/i.test(
+    key
+  );
+}
+
+/**
+ * Extracts both legacy (/maclar/25420) and new SEO (/maclar/aksa-super-lig-14-...-25420/25420) KTFF match URLs + numeric IDs.
+ */
+function extractKtffMatchLinkFromHtml(
+  fragment: string
+): { matchUrl: string; matchId: string } | null {
+  const hrefMatch = fragment.match(
+    /href=["']((?:https?:\/\/(?:www\.)?ktff\.org)?\/maclar\/(?:[^"'/?#]+\/)?(\d+)(?:[?#][^"']*)?)["']/i
+  );
+  if (!hrefMatch) return null;
+  const rawHref = hrefMatch[1];
+  const matchId = hrefMatch[2];
+  if (!matchId) return null;
+  return {
+    matchUrl: toAbsoluteUrl(rawHref),
+    matchId,
+  };
+}
+
+function isStrictExtraTimeClockMinute(raw?: string | null): boolean {
+  if (!raw) return false;
+  const trimmed = String(raw).trim();
+  if (!trimmed || /^\d+\.\s*p\b/i.test(trimmed)) return false;
+  // Guard against operator stoppage-time typos such as "99+3'" on regular league matches
+  if (trimmed.includes('+')) {
+    const plusHit = trimmed.match(/^(\d{1,3})\+(\d{1,2})/);
+    if (!plusHit) return false;
+    const base = Number.parseInt(plusHit[1], 10);
+    return base === 105 || base === 120;
+  }
+  const base = parseClockMinuteBase(trimmed);
+  return base !== null && base >= 91 && base <= 125;
+}
+
+function getCyprusDateKeyFromIso(iso?: string | null): string {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const offsetHours = getCyprusUtcOffsetHours(ms);
+  const local = new Date(ms + offsetHours * 3_600_000);
+  const y = local.getUTCFullYear();
+  const m = String(local.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(local.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function parseFixturesFromHtml(
   html: string,
   league: LeagueSeed,
@@ -613,6 +672,7 @@ function parseFixturesFromHtml(
   weekNumber?: number
 ): ScrapedMatch[] {
   const matches: ScrapedMatch[] = [];
+  const isKnockoutComp = isCupOrKnockoutCompetition(league.slug, league.name);
   const sectionParts = html.split(/<section[^>]*class=["'][^"']*league-fixture-day[^"']*["'][^>]*>/i).slice(1);
 
   for (const section of sectionParts) {
@@ -624,16 +684,20 @@ function parseFixturesFromHtml(
     );
     const dayHeading = headingMatch ? stripTags(headingMatch[1]) : '';
 
-    const matchChunks = sectionBody.split(/<a[^>]*class=["'][^"']*league-fixture-match[^"']*["']/i).slice(1);
-    for (const chunk of matchChunks) {
-      const aEnd = chunk.indexOf('</a>');
-      const card = aEnd >= 0 ? chunk.slice(0, aEnd) : chunk;
+    // Capture BOTH opening tag attributes and inner card HTML so attribute ordering (href before/after class) never drops match links
+    const matchTagIter = sectionBody.matchAll(
+      /<a([^>]*class=["'][^"']*league-fixture-match[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi
+    );
+    for (const matchTag of matchTagIter) {
+      const aAttrs = matchTag[1] || '';
+      const card = matchTag[2] || '';
 
-      const hrefMatch = card.match(/href=["']([^"']*\/maclar\/(\d+)[^"']*)["']/i);
+      const linkInfo =
+        extractKtffMatchLinkFromHtml(aAttrs) || extractKtffMatchLinkFromHtml(card);
       const matchNoMeta = card.match(/Maç\s*No\s*:\s*(\d+)/i);
-      const matchId = hrefMatch ? hrefMatch[2] : matchNoMeta ? matchNoMeta[1] : null;
-      const baseMatchUrl = hrefMatch
-        ? toAbsoluteUrl(hrefMatch[1])
+      const matchId = linkInfo ? linkInfo.matchId : matchNoMeta ? matchNoMeta[1] : null;
+      const baseMatchUrl = linkInfo
+        ? linkInfo.matchUrl
         : matchId
           ? `${KTFF_BASE}/maclar/${matchId}`
           : null;
@@ -665,12 +729,12 @@ function parseFixturesFromHtml(
       const timeText = timeBlockMatch ? stripTags(timeBlockMatch[1]) : '';
       const scoreText = scoreBlockMatch ? stripTags(scoreBlockMatch[1]) : '';
 
-      const extraTimeCardMatch = scoreText.match(
-        /(?:uzt\.?|uzatma|aet)[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i
-      );
-      const penaltyCardMatch = scoreText.match(
-        /(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i
-      );
+      const extraTimeCardMatch = isKnockoutComp
+        ? scoreText.match(/(?:uzt\.?|uzatma|aet)[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i)
+        : null;
+      const penaltyCardMatch = isKnockoutComp
+        ? scoreText.match(/(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i)
+        : null;
       const scoreParts = extraTimeCardMatch || scoreText.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
       const hasScore = Boolean(scoreParts);
       const homeScore = scoreParts ? Number.parseInt(scoreParts[1], 10) : 0;
@@ -684,7 +748,8 @@ function parseFixturesFromHtml(
         (matchId !== null && liveMatchIds.has(matchId)) ||
         rawHalfTime ||
         Boolean(minuteMatch) ||
-        /canlı|oynanıyor|live|uzatma|penalt[ıi]lar/i.test(combinedStatusHint) ||
+        /canlı|oynanıyor|live/i.test(combinedStatusHint) ||
+        (isKnockoutComp && /uzatma|penalt[ıi]lar/i.test(combinedStatusHint)) ||
         /league-fixture-result__score--live|is-live/i.test(card);
 
       const isPostponed = /ertelendi|iptal/i.test(combinedStatusHint);
@@ -696,9 +761,9 @@ function parseFixturesFromHtml(
       const status = isHalfTime
         ? 'Devre Arası'
         : isLive
-          ? /penalt[ıi]/i.test(combinedStatusHint)
+          ? isKnockoutComp && /penalt[ıi]/i.test(combinedStatusHint)
             ? 'Canlı · Penaltılar'
-            : /uzatma|uzt/i.test(combinedStatusHint)
+            : isKnockoutComp && /uzatma|uzt/i.test(combinedStatusHint)
               ? 'Canlı · Uzatma'
               : 'Canlı'
           : isPostponed
@@ -749,6 +814,7 @@ function parseFixturesFromHtml(
 
 /**
  * Extracts live match IDs from https://ktff.org/canli-maclar
+ * Supports both legacy (/maclar/<id>) and SEO (/maclar/<slug>/<id>) paths.
  */
 function parseLiveMatchIdsFromHtml(html: string): Set<string> {
   const ids = new Set<string>();
@@ -757,7 +823,8 @@ function parseLiveMatchIdsFromHtml(html: string): Set<string> {
   // Scope to main content so sidebar/footer match links aren't misidentified as live
   const mainMatch = html.match(/<main[\s\S]*?<\/main>/i);
   const scope = mainMatch ? mainMatch[0] : html;
-  const linkRegex = /href=["'](?:https?:\/\/(?:www\.)?ktff\.org)?\/maclar\/(\d+)["']/gi;
+  const linkRegex =
+    /href=["'](?:https?:\/\/(?:www\.)?ktff\.org)?\/maclar\/(?:[^"'/?#]+\/)?(\d+)(?:[?#][^"']*)?["']/gi;
   let m: RegExpExecArray | null;
   while ((m = linkRegex.exec(scope)) !== null) {
     ids.add(m[1]);
@@ -1344,6 +1411,12 @@ function hasMissingGoalEvents(m: ScrapedMatch): boolean {
 
 function needsCupOrShootoutRefresh(m: ScrapedMatch, prev?: Record<string, unknown>): boolean {
   if (!m._isPlayed) return false;
+  const isKnockout = isCupOrKnockoutCompetition(m.league_slug, m.league);
+  if (!isKnockout) {
+    // Also repair stale league rows previously marked 'Maç Sonucu · Uzt.' by operator minute typos
+    const prevStatus = normalizeTr(String(prev?.status || m.status || ''));
+    return prevStatus.includes('uzt') || prevStatus.includes('uzatma');
+  }
   const hasLegacyShootoutGoal = m.events.some(
     (e) => e.type === 'goal' && isShootoutParsedEvent(e)
   );
@@ -1351,9 +1424,7 @@ function needsCupOrShootoutRefresh(m: ScrapedMatch, prev?: Record<string, unknow
   const prevStatus = normalizeTr(String(prev?.status || m.status || ''));
   const hasShootout = m.events.some((e) => isShootoutParsedEvent(e));
   if (hasShootout && !prevStatus.includes('pen.')) return true;
-  const isCupMatch = /kupa|cup|eleme|play/i.test(`${m.league_slug} ${m.league}`);
   if (
-    isCupMatch &&
     m.home_score === m.away_score &&
     !prevStatus.includes('pen.') &&
     !prevStatus.includes('penaltilarla')
@@ -1478,25 +1549,29 @@ function derivePrevPhase(prev: Record<string, unknown>): {
   const minute = normalizeTr(String(prev.minute || ''));
   const prevMinBase = parseClockMinuteBase(String(prev.minute || ''));
   const prevEvents = Array.isArray(prev.events) ? (prev.events as ParsedMatchEvent[]) : [];
-  const hadEtEvent = prevEvents.some((e) => {
-    const base = parseClockMinuteBase(e?.minute);
-    return base !== null && base >= 91 && base <= 135;
-  });
-  const hadShootoutEvent = prevEvents.some((e) => isShootoutParsedEvent(e));
+  const isKnockout = isCupOrKnockoutCompetition(
+    String(prev.league_slug || ''),
+    String(prev.league || '')
+  );
+  const hadEtEvent =
+    isKnockout && prevEvents.some((e) => isStrictExtraTimeClockMinute(e?.minute));
+  const hadShootoutEvent = isKnockout && prevEvents.some((e) => isShootoutParsedEvent(e));
 
   const wasPens =
-    status.includes('pen.') ||
-    status.includes('penalt') ||
-    minute === 'pen' ||
-    minute.includes('penalt') ||
-    hadShootoutEvent;
+    isKnockout &&
+    (status.includes('pen.') ||
+      status.includes('penalt') ||
+      minute === 'pen' ||
+      minute.includes('penalt') ||
+      hadShootoutEvent);
   const wasET =
-    wasPens ||
-    hadEtEvent ||
-    status.includes('uzatma') ||
-    status.includes('uzt') ||
-    minute.includes('uzt') ||
-    (prevMinBase !== null && prevMinBase >= 91 && prevMinBase <= 135);
+    isKnockout &&
+    (wasPens ||
+      hadEtEvent ||
+      status.includes('uzatma') ||
+      status.includes('uzt') ||
+      minute.includes('uzt') ||
+      (prevMinBase !== null && prevMinBase >= 91 && prevMinBase <= 125));
   const wasETHT =
     wasET &&
     (Boolean(prev.is_half_time) ||
@@ -1507,7 +1582,7 @@ function derivePrevPhase(prev: Record<string, unknown>): {
     !wasETHT &&
     (status.includes('uzatma 2') ||
       status.includes('2. uzatma') ||
-      (prevMinBase !== null && prevMinBase >= 106 && prevMinBase <= 135));
+      (prevMinBase !== null && prevMinBase >= 106 && prevMinBase <= 125));
   const wasHT =
     !wasET &&
     (Boolean(prev.is_half_time) ||
@@ -2077,7 +2152,31 @@ async function sendNativeWebPushForMatchEvent(
     phase === 'goal' && meta?.scoreText
       ? `_${meta.scoreText.replace(/[^0-9a-zA-Z]+/g, '')}`
       : '';
-  const topic = `m_${matchId}_${phase}${scoreSuffix}`.slice(0, 32);
+  const phaseCodeMap: Record<PushMatchPhase, string> = {
+    reminder: 'rem',
+    kickoff: 'ko',
+    goal: 'g',
+    halftime: 'ht',
+    secondhalf: '2h',
+    extratime: 'et',
+    extratimeht: 'eth',
+    extratime2h: 'et2',
+    penalties: 'pen',
+    fulltime: 'ft',
+    test: 'tst',
+  };
+  const compactMatchId = /^\d+$/.test(matchId)
+    ? matchId
+    : (() => {
+        let h = 2166136261;
+        for (let i = 0; i < matchId.length; i += 1) {
+          h ^= matchId.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(36);
+      })();
+  // Always keep phase + score BEFORE any 32-char APNs Topic limit so phases NEVER collide or replace each other
+  const topic = `m${compactMatchId}_${phaseCodeMap[phase] || phase.slice(0, 3)}${scoreSuffix}`.slice(0, 32);
 
   const payloadTr = JSON.stringify({
     title: headingTr,
@@ -2162,8 +2261,24 @@ Deno.serve(async (req) => {
 
   try {
     const url = new URL(req.url);
-    const modeParam = url.searchParams.get('mode') || '';
-    const forceFull = url.searchParams.get('force') === 'true';
+    let bodyParams: Record<string, unknown> = {};
+    if (req.method === 'POST') {
+      try {
+        const parsedBody = await req.clone().json();
+        if (parsedBody && typeof parsedBody === 'object') {
+          bodyParams = parsedBody as Record<string, unknown>;
+        }
+      } catch {
+        // Ignore empty or non-JSON body
+      }
+    }
+    const modeParam =
+      url.searchParams.get('mode') ||
+      (typeof bodyParams.mode === 'string' ? bodyParams.mode : '');
+    const forceFull =
+      url.searchParams.get('force') === 'true' ||
+      bodyParams.force === true ||
+      bodyParams.force === 'true';
     const liveOnlyMode = modeParam === 'live' && !forceFull;
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -2273,12 +2388,12 @@ Deno.serve(async (req) => {
     //    to avoid unnecessary Supabase DB egress.
     const prevRows: Record<string, unknown>[] = [];
     let selectCols =
-      'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, manual_override, updated_at';
+      'id, league, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, manual_override, updated_at';
     const nowCheckMs = Date.now();
     const livePrevWindowStartIso = new Date(nowCheckMs - 36 * 60 * 60 * 1000).toISOString();
     const livePrevWindowEndIso = new Date(nowCheckMs + 24 * 60 * 60 * 1000).toISOString();
     const livePrevUpdatedSinceIso = new Date(nowCheckMs - 12 * 60 * 60 * 1000).toISOString();
-    const livePrevFilter = `updated_at.gte.${livePrevUpdatedSinceIso},and(match_time.gte.${livePrevWindowStartIso},match_time.lte.${livePrevWindowEndIso}),status.eq.Canlı,status.eq.Devre Arası`;
+    const livePrevFilter = `updated_at.gte.${livePrevUpdatedSinceIso},and(match_time.gte.${livePrevWindowStartIso},match_time.lte.${livePrevWindowEndIso}),status.ilike.Canlı%,status.ilike.%Devre Arası%`;
 
     for (let from = 0; from < 10000; from += 1000) {
       let query = supabase
@@ -2292,7 +2407,7 @@ Deno.serve(async (req) => {
       let { data: chunk, error: prevErr } = await query;
       if (prevErr && /manual_override/i.test(prevErr.message || '')) {
         selectCols =
-          'id, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, updated_at';
+          'id, league, league_slug, home_team, away_team, home_score, away_score, status, minute, is_half_time, half_time_score, match_time, match_url, stadium, events, referees, lineups, updated_at';
         let retryQuery = supabase
           .from('matches')
           .select(selectCols)
@@ -2752,14 +2867,15 @@ Deno.serve(async (req) => {
           playedNeedingDetail,
           recentPlayedAuditTargets,
         ];
+    const detailCap = forceFull ? 90 : 40;
     for (const bucket of detailBuckets) {
       for (const item of bucket) {
         if (!detailTargetsMap.has(item.id)) {
           detailTargetsMap.set(item.id, item);
         }
-        if (detailTargetsMap.size >= 40) break;
+        if (detailTargetsMap.size >= detailCap) break;
       }
-      if (detailTargetsMap.size >= 40) break;
+      if (detailTargetsMap.size >= detailCap) break;
     }
     const detailTargets = Array.from(detailTargetsMap.values());
 
@@ -2802,21 +2918,24 @@ Deno.serve(async (req) => {
         }
 
         const elapsedMin = getElapsedMin(match);
+        const isKnockout = isCupOrKnockoutCompetition(match.league_slug, match.league);
         const hsNorm = parsed.heroStatus ? normalizeTr(parsed.heroStatus) : '';
         const minM = parsed.heroStatus
           ? parsed.heroStatus.match(/(\d{1,3}(?:\+\d{1,2})?)\s*['’]/)
           : null;
         const parsedClockBase = minM ? Number.parseInt(minM[1].split('+')[0], 10) : null;
         const hasExtraTime =
-          Boolean(parsed.extraTimeScore) ||
-          hsNorm.includes('uzatma') ||
-          hsNorm.includes('uzt') ||
-          (parsedClockBase !== null && parsedClockBase >= 91 && parsedClockBase <= 135) ||
-          match.events.some((e) => {
-            const base = parseClockMinuteBase(e.minute);
-            return base !== null && base >= 91 && base <= 135;
-          });
-        const hasShootoutRows = match.events.some((e) => isShootoutParsedEvent(e));
+          isKnockout &&
+          (Boolean(parsed.extraTimeScore) ||
+            hsNorm.includes('uzatma') ||
+            hsNorm.includes('uzt') ||
+            (parsedClockBase !== null &&
+              parsedClockBase >= 91 &&
+              parsedClockBase <= 125 &&
+              !String(minM?.[1] || '').includes('+')) ||
+            match.events.some((e) => isStrictExtraTimeClockMinute(e.minute)));
+        const hasShootoutRows =
+          isKnockout && match.events.some((e) => isShootoutParsedEvent(e));
         const isHeroHalfTime =
           hsNorm.includes('devre arasi') ||
           hsNorm === 'devre' ||
@@ -2825,16 +2944,19 @@ Deno.serve(async (req) => {
           hsNorm === 'ht' ||
           hsNorm === 'da';
         const isExtraTimeBreak =
+          isKnockout &&
           isHeroHalfTime &&
           (hsNorm.includes('uzatma') ||
             Boolean(prevPhase?.wasET) ||
             hasExtraTime ||
             (Number.isFinite(elapsedMin) && elapsedMin >= 112));
         const isPenaltyShootoutCompleted =
-          hsNorm.includes('penaltilarla') ||
-          Boolean(parsed.penaltyScoreText) ||
-          (hasShootoutRows && parsed.hasTimelineFullTime && hsNorm.includes('sonucu'));
+          isKnockout &&
+          (hsNorm.includes('penaltilarla') ||
+            Boolean(parsed.penaltyScoreText) ||
+            (hasShootoutRows && parsed.hasTimelineFullTime && hsNorm.includes('sonucu')));
         const isPenaltyShootoutLive =
+          isKnockout &&
           !isPenaltyShootoutCompleted &&
           !hsNorm.includes('sonucu') &&
           (hsNorm.includes('penalti') || hsNorm.includes('seri penalti'));
@@ -2854,7 +2976,7 @@ Deno.serve(async (req) => {
           hsNorm.includes('2. yari') ||
           hsNorm.includes('1. devre') ||
           hsNorm.includes('2. devre') ||
-          (hsNorm.includes('uzatma') && !hsNorm.includes('sonucu')) ||
+          (isKnockout && hsNorm.includes('uzatma') && !hsNorm.includes('sonucu')) ||
           isPenaltyShootoutLive;
 
         const liveAllowed = isLiveTrackedLeague(match.league_slug, match.league);
@@ -2889,7 +3011,7 @@ Deno.serve(async (req) => {
               ? `${minM[1]}'`
               : isPenaltyShootoutLive
                 ? 'PEN'
-                : hsNorm.includes('uzatma')
+                : isKnockout && hsNorm.includes('uzatma')
                   ? 'UZT'
                   : match.minute || 'CANLI';
             const confirmedSecondHalf =
@@ -2944,11 +3066,12 @@ Deno.serve(async (req) => {
             match._isLive = true;
             match._isPlayed = false;
           } else {
-            match.status = parsed.penaltyScoreText
-              ? `Maç Sonucu · Pen. ${parsed.penaltyScoreText}`
-              : hasExtraTime
-                ? 'Maç Sonucu · Uzt.'
-                : 'Maç Sonucu';
+            match.status =
+              isKnockout && parsed.penaltyScoreText
+                ? `Maç Sonucu · Pen. ${parsed.penaltyScoreText}`
+                : hasExtraTime
+                  ? 'Maç Sonucu · Uzt.'
+                  : 'Maç Sonucu';
             match.minute = '';
             match.is_half_time = false;
             match._isLive = false;
@@ -2993,13 +3116,12 @@ Deno.serve(async (req) => {
       } else {
         // Detail page fetch failed temporarily: never flip an active live/HT match to Maç Sonucu prematurely
         const elapsedMin = getElapsedMin(match);
+        const isKnockoutFallback = isCupOrKnockoutCompetition(match.league_slug, match.league);
         const hadExtraTimePrev =
-          Boolean(prevPhase?.wasET) ||
-          match.events.some((e) => {
-            const base = parseClockMinuteBase(e.minute);
-            return base !== null && base >= 91 && base <= 135;
-          }) ||
-          /uzt|uzatma|pen/i.test(String(prev?.minute || prev?.status || ''));
+          isKnockoutFallback &&
+          (Boolean(prevPhase?.wasET) ||
+            match.events.some((e) => isStrictExtraTimeClockMinute(e.minute)) ||
+            /uzt|uzatma|pen/i.test(String(prev?.minute || prev?.status || '')));
         if (
           (prevPhase?.wasLive || prevPhase?.wasHT || prevPhase?.wasETHT) &&
           Number.isFinite(elapsedMin) &&
@@ -3123,6 +3245,39 @@ Deno.serve(async (req) => {
           .from('matches')
           .upsert(batch, { onConflict: 'id' });
         if (mErr) dbErrors.push(`upsert matches[${i}]: ${mErr.message}`);
+      }
+
+      // 5b. Auto-clean orphan synthetic-slug duplicate rows whenever a canonical numeric-ID match exists
+      //     for the exact same (league_slug, home_team, away_team, cyprusDate).
+      if (!liveOnlyMode) {
+        const canonicalNumericFixtureKeys = new Set<string>();
+        for (const m of allScrapedMatches) {
+          if (!/^\d+$/.test(m.id)) continue;
+          const dKey = getCyprusDateKeyFromIso(m.match_time);
+          if (!dKey) continue;
+          canonicalNumericFixtureKeys.add(
+            `${normalizeTr(m.league_slug)}|${normalizeTr(m.home_team)}|${normalizeTr(m.away_team)}|${dKey}`
+          );
+        }
+        const orphanSyntheticIds: string[] = [];
+        for (const row of prevRows) {
+          const rowId = String(row.id || '');
+          if (!rowId || /^\d+$/.test(rowId)) continue;
+          if (row.manual_override === true) continue;
+          const dKey = getCyprusDateKeyFromIso(
+            typeof row.match_time === 'string' ? row.match_time : null
+          );
+          if (!dKey) continue;
+          const key = `${normalizeTr(String(row.league_slug || ''))}|${normalizeTr(String(row.home_team || ''))}|${normalizeTr(String(row.away_team || ''))}|${dKey}`;
+          if (canonicalNumericFixtureKeys.has(key)) {
+            orphanSyntheticIds.push(rowId);
+          }
+        }
+        for (let i = 0; i < orphanSyntheticIds.length; i += 100) {
+          const delBatch = orphanSyntheticIds.slice(i, i + 100);
+          const { error: delErr } = await supabase.from('matches').delete().in('id', delBatch);
+          if (delErr) dbErrors.push(`delete orphan duplicates[${i}]: ${delErr.message}`);
+        }
       }
     }
 
@@ -3298,7 +3453,9 @@ Deno.serve(async (req) => {
       const nextStatusNorm = normalizeTr(next.status || '');
       const nextMinuteNorm = normalizeTr(next.minute || '');
       const nextClockBase = parseClockMinuteBase(next.minute);
+      const nextIsKnockout = isCupOrKnockoutCompetition(next.league_slug, next.league);
       const nextIsPenLive =
+        nextIsKnockout &&
         !next._isPlayed &&
         next._isLive &&
         (nextStatusNorm.includes('penalt') ||
@@ -3306,16 +3463,15 @@ Deno.serve(async (req) => {
           nextMinuteNorm.includes('penalt') ||
           next.events.some((e) => isShootoutParsedEvent(e)));
       const nextIsET =
-        nextStatusNorm.includes('uzatma') ||
-        nextStatusNorm.includes('uzt') ||
-        nextMinuteNorm.includes('uzt') ||
-        (nextClockBase !== null && nextClockBase >= 91 && nextClockBase <= 135) ||
-        next.events.some((e) => {
-          const b = parseClockMinuteBase(e.minute);
-          return b !== null && b >= 91 && b <= 135;
-        });
+        nextIsKnockout &&
+        (nextStatusNorm.includes('uzatma') ||
+          nextStatusNorm.includes('uzt') ||
+          nextMinuteNorm.includes('uzt') ||
+          (nextClockBase !== null && nextClockBase >= 91 && nextClockBase <= 125) ||
+          next.events.some((e) => isStrictExtraTimeClockMinute(e.minute)));
       const nextIsETHT = nextIsET && next.is_half_time;
       const nextIsET2H =
+        nextIsKnockout &&
         next._isLive &&
         !next._isPlayed &&
         !next.is_half_time &&
@@ -3323,7 +3479,7 @@ Deno.serve(async (req) => {
         (wasETHT ||
           nextStatusNorm.includes('uzatma 2') ||
           nextStatusNorm.includes('2. uzatma') ||
-          (nextClockBase !== null && nextClockBase >= 106 && nextClockBase <= 135));
+          (nextClockBase !== null && nextClockBase >= 106 && nextClockBase <= 125));
 
       // R) 30-Minute Pre-Match Reminder (targets match slots m1..m4, fav_team, or all_matches subscribers)
       const hasKnownKickoffPre = Boolean(next.match_time) && !isCyprusMidnightIso(next.match_time);
@@ -3624,11 +3780,17 @@ Deno.serve(async (req) => {
       }
 
       // D) Full Time (MS / UZT / PEN) — skip historical matches >18h AND block premature <92m FT pushes
-      const penScoreMatch = next.status.match(/pen\.\s*(\d+\s*[-:]\s*\d+)/i);
+      const penScoreMatch = nextIsKnockout
+        ? next.status.match(/pen\.\s*(\d+\s*[-:]\s*\d+)/i)
+        : null;
       const penScoreRaw = penScoreMatch ? penScoreMatch[1].replace(/\s+/g, '') : '';
       const penScorePretty = penScoreRaw ? penScoreRaw.replace('-', ' - ') : '';
-      const isPenFinish = Boolean(penScoreRaw) || nextStatusNorm.includes('penaltilarla');
-      const isEtFinish = !isPenFinish && (nextStatusNorm.includes('uzatma') || nextStatusNorm.includes('uzt') || nextIsET);
+      const isPenFinish =
+        nextIsKnockout && (Boolean(penScoreRaw) || nextStatusNorm.includes('penaltilarla'));
+      const isEtFinish =
+        nextIsKnockout &&
+        !isPenFinish &&
+        (nextStatusNorm.includes('uzatma') || nextStatusNorm.includes('uzt') || nextIsET);
 
       const isPlausibleFullTime =
         isPenFinish ||

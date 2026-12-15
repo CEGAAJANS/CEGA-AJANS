@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v68';
+const CACHE_NAME = 'cegaajans-pwa-v69';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -310,17 +310,23 @@ async function runSwBackgroundNotificationSync() {
           const evListSw = Array.isArray(row.events) ? row.events : [];
           const minDigitHit = String(row.minute || row.status || '').match(/^(\d{1,3})/);
           const clockMinNum = minDigitHit ? Number.parseInt(minDigitHit[1], 10) : 0;
+          const isKnockoutSw = /\bkupa\b|kupasi|\bcup\b|\beleme\b|play[- ]?off|\bbaraj\b|\bfinal\b|super\s*kupa/i.test(
+            normSw(row.league || '')
+          );
           const isPenLive =
+            isKnockoutSw &&
             isLive &&
             !isPlayed &&
             (combinedSw.includes('penalt') || evListSw.some((ev) => isShootoutSw(ev)));
           const isET2HLive =
+            isKnockoutSw &&
             isLive &&
             !isHT &&
             !isPlayed &&
             !isPenLive &&
             (clockMinNum >= 106 || combinedSw.includes('uzatma 2'));
           const isETLive =
+            isKnockoutSw &&
             isLive &&
             !isPlayed &&
             (isETHT ||
