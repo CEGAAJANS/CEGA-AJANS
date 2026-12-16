@@ -851,7 +851,13 @@ const SwissMatchTimeline: React.FC<{
     [events]
   );
 
-  const goalCount = inPlayEvents.filter((e) => e.type === 'goal').length;
+  const shootoutGoalEvents = useMemo(
+    () => shootoutEvents.filter((e) => !isShootoutMissedEvent(e)),
+    [shootoutEvents]
+  );
+
+  const inPlayGoalCount = inPlayEvents.filter((e) => e.type === 'goal').length;
+  const goalCount = inPlayGoalCount + shootoutGoalEvents.length;
   const yellowCount = inPlayEvents.filter((e) => e.type === 'yellow-card').length;
   const redCount = inPlayEvents.filter(
     (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
@@ -968,6 +974,9 @@ const SwissMatchTimeline: React.FC<{
     return raw;
   };
 
+  const hasVisibleShootoutInAll = filter === 'all' && shootoutEvents.length > 0;
+  const hasVisibleShootoutGoals = filter === 'goal' && shootoutGoalEvents.length > 0;
+
   return (
     <div>
       {/* Quiet Unboxed Interactive Filter Strip */}
@@ -993,226 +1002,284 @@ const SwissMatchTimeline: React.FC<{
       </div>
 
       {/* Vertical Thread Timeline */}
-      {filteredEvents.length === 0 && !(filter === 'all' && shootoutEvents.length > 0) ? (
+      {filteredEvents.length === 0 && !hasVisibleShootoutInAll && !hasVisibleShootoutGoals ? (
         <div className="py-8 text-center text-xs text-zinc-400 dark:text-zinc-500">
           {t('noFilteredEvents')}
         </div>
       ) : (
-        <div className="relative pl-12 space-y-4">
-          <div
-            aria-hidden="true"
-            className="absolute left-[38px] top-2 bottom-2 w-px bg-zinc-200 dark:bg-white/[0.09]"
-          />
-
-          {filteredEvents.map((ev, idx) => {
-            if (ev.side === 'neutral') {
-              return (
-                <div
-                  key={`div-${ev.minute}-${idx}`}
-                  className="relative -ml-12 py-1.5 flex items-center gap-3"
-                >
-                  <div className="h-px flex-1 bg-zinc-100 dark:bg-white/[0.07]" />
-                  <span className="px-2.5 bg-white dark:bg-[#0E1015] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500 shrink-0">
-                    {ev.minute ? `${ev.minute} · ` : ''}
-                    {ev.detail}
-                  </span>
-                  <div className="h-px flex-1 bg-zinc-100 dark:bg-white/[0.07]" />
-                </div>
-              );
-            }
-
-            const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
-            const dotColor =
-              ev.type === 'goal'
-                ? 'bg-emerald-500'
-                : ev.type === 'yellow-card'
-                  ? 'bg-amber-400'
-                  : ev.type === 'red-card' || ev.type === 'yellow-red-card'
-                    ? 'bg-rose-500'
-                    : ev.type === 'substitution'
-                      ? 'bg-sky-500'
-                      : 'bg-zinc-400';
-
-            const isPenalty = (ev.detail || '').toLowerCase().includes('penalt');
-            const isOwnGoal = (ev.detail || '').toLowerCase().includes('kendi');
-            const localizedNote = localizeEventDetail(ev);
-            const showNote =
-              ev.type === 'goal'
-                ? isPenalty || isOwnGoal
-                : Boolean(localizedNote && ev.type !== 'substitution');
-
-            return (
+        <>
+          {filteredEvents.length > 0 && (
+            <div className="relative pl-12 space-y-4">
               <div
-                key={`ev-${ev.minute}-${ev.type}-${idx}`}
-                className="relative flex items-start justify-between gap-3"
-              >
-                {/* Tabular Minute */}
-                <span className="absolute -left-12 top-0.5 w-8 text-right font-mono text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums">
-                  {ev.minute || '·'}
+                aria-hidden="true"
+                className="absolute left-[38px] top-2 bottom-2 w-px bg-zinc-200 dark:bg-white/[0.09]"
+              />
+
+              {filteredEvents.map((ev, idx) => {
+                if (ev.side === 'neutral') {
+                  return (
+                    <div
+                      key={`div-${ev.minute}-${idx}`}
+                      className="relative -ml-12 py-1.5 flex items-center gap-3"
+                    >
+                      <div className="h-px flex-1 bg-zinc-100 dark:bg-white/[0.07]" />
+                      <span className="px-2.5 bg-white dark:bg-[#0E1015] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500 shrink-0">
+                        {ev.minute ? `${ev.minute} · ` : ''}
+                        {ev.detail}
+                      </span>
+                      <div className="h-px flex-1 bg-zinc-100 dark:bg-white/[0.07]" />
+                    </div>
+                  );
+                }
+
+                const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
+                const dotColor =
+                  ev.type === 'goal'
+                    ? 'bg-emerald-500'
+                    : ev.type === 'yellow-card'
+                      ? 'bg-amber-400'
+                      : ev.type === 'red-card' || ev.type === 'yellow-red-card'
+                        ? 'bg-rose-500'
+                        : ev.type === 'substitution'
+                          ? 'bg-sky-500'
+                          : 'bg-zinc-400';
+
+                const isPenalty = (ev.detail || '').toLowerCase().includes('penalt');
+                const isOwnGoal = (ev.detail || '').toLowerCase().includes('kendi');
+                const localizedNote = localizeEventDetail(ev);
+                const showNote =
+                  ev.type === 'goal'
+                    ? isPenalty || isOwnGoal
+                    : Boolean(localizedNote && ev.type !== 'substitution');
+
+                return (
+                  <div
+                    key={`ev-${ev.minute}-${ev.type}-${idx}`}
+                    className="relative flex items-start justify-between gap-3"
+                  >
+                    {/* Tabular Minute */}
+                    <span className="absolute -left-12 top-0.5 w-8 text-right font-mono text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums">
+                      {ev.minute || '·'}
+                    </span>
+
+                    {/* Thread Node */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[15.5px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#0E1015] border border-zinc-200 dark:border-white/15 flex items-center justify-center"
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
+                    </span>
+
+                    {/* Event Content */}
+                    <div className="min-w-0 flex-1 pl-2">
+                      {ev.type === 'substitution' ? (
+                        <>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <SubArrowIcon />
+                            <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {ev.playerIn || ev.player || localizeEventDetail(ev)}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
+                            {teamLabel}
+                            {ev.playerOut ? ` · Çıkan: ${ev.playerOut}` : ''}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {ev.type === 'goal' && <SoccerBallIcon className="w-3.5 h-3.5" />}
+                            {ev.type === 'yellow-card' && <MiniCardIcon color="yellow" />}
+                            {ev.type === 'red-card' && <MiniCardIcon color="red" />}
+                            {ev.type === 'yellow-red-card' && <DualCardIcon />}
+                            <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {ev.player || localizedNote}
+                            </span>
+                            {ev.type === 'goal' && isPenalty && (
+                              <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                (P)
+                              </span>
+                            )}
+                            {ev.type === 'goal' && isOwnGoal && (
+                              <span className="font-mono text-[10px] font-bold text-rose-500 shrink-0">
+                                ({lang === 'en' ? 'OG' : 'KK'})
+                              </span>
+                            )}
+                            {ev.type === 'goal' && isExtraTimeGoalMinute(ev.minute) && (
+                              <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-accent shrink-0">
+                                [{t('extraTimeBadge')}]
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
+                            {teamLabel}
+                            {showNote && localizedNote ? ` · ${localizedNote}` : ''}
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Right-aligned Running Score (Goals only) */}
+                    {ev.scoreSnapshot && (
+                      <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0 pt-0.5">
+                        {ev.scoreSnapshot}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Penalty Shootout Scored Goals inside Goller tab under "Penaltılar" heading */}
+          {hasVisibleShootoutGoals && (
+            <div
+              className={
+                filteredEvents.length > 0
+                  ? 'mt-6 pt-5 border-t border-zinc-100 dark:border-white/[0.07]'
+                  : ''
+              }
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
+                  {lang === 'en' ? 'Penalties' : 'Penaltılar'}
                 </span>
-
-                {/* Thread Node */}
-                <span
-                  aria-hidden="true"
-                  className="absolute -left-[15.5px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#0E1015] border border-zinc-200 dark:border-white/15 flex items-center justify-center"
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-                </span>
-
-                {/* Event Content */}
-                <div className="min-w-0 flex-1 pl-2">
-                  {ev.type === 'substitution' ? (
-                    <>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <SubArrowIcon />
-                        <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                          {ev.playerIn || ev.player || localizeEventDetail(ev)}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
-                        {teamLabel}
-                        {ev.playerOut ? ` · Çıkan: ${ev.playerOut}` : ''}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {ev.type === 'goal' && <SoccerBallIcon className="w-3.5 h-3.5" />}
-                        {ev.type === 'yellow-card' && <MiniCardIcon color="yellow" />}
-                        {ev.type === 'red-card' && <MiniCardIcon color="red" />}
-                        {ev.type === 'yellow-red-card' && <DualCardIcon />}
-                        <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                          {ev.player || localizedNote}
-                        </span>
-                        {ev.type === 'goal' && isPenalty && (
-                          <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                            (P)
-                          </span>
-                        )}
-                        {ev.type === 'goal' && isOwnGoal && (
-                          <span className="font-mono text-[10px] font-bold text-rose-500 shrink-0">
-                            ({lang === 'en' ? 'OG' : 'KK'})
-                          </span>
-                        )}
-                        {ev.type === 'goal' && isExtraTimeGoalMinute(ev.minute) && (
-                          <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-accent shrink-0">
-                            [{t('extraTimeBadge')}]
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
-                        {teamLabel}
-                        {showNote && localizedNote ? ` · ${localizedNote}` : ''}
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                {/* Right-aligned Running Score (Goals only) */}
-                {ev.scoreSnapshot && (
-                  <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0 pt-0.5">
-                    {ev.scoreSnapshot}
+                {penaltyScoreText && (
+                  <span className="font-mono text-xs font-extrabold text-zinc-900 dark:text-white tabular-nums">
+                    {penaltyScoreText}
                   </span>
                 )}
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* Penalty Shootout Section (Cup Matches) */}
-      {filter === 'all' && shootoutEvents.length > 0 && (
-        <div className="mt-6 pt-5 border-t border-zinc-100 dark:border-white/[0.07]">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
-              {t('shootoutTitle')}
-            </span>
-            {penaltyScoreText && (
-              <span className="font-mono text-xs font-extrabold text-zinc-900 dark:text-white tabular-nums">
-                {penaltyScoreText}
-              </span>
-            )}
-          </div>
-
-          {(() => {
-            const homeKicks = shootoutEvents.filter((ev) => ev.side === 'home');
-            const awayKicks = shootoutEvents.filter((ev) => ev.side === 'away');
-            if (homeKicks.length === 0 && awayKicks.length === 0) return null;
-            return (
-              <div className="grid grid-cols-2 gap-4 py-2.5 mb-4 border-y border-zinc-100 dark:border-white/[0.07]">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {homeKicks.map((kick, i) => {
-                    const missed = isShootoutMissedEvent(kick);
-                    return (
-                      <span
-                        key={`sh-h-${i}`}
-                        title={`${kick.minute || 'P'} · ${kick.player || ''}`}
-                        className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black text-white ${
-                          missed ? 'bg-rose-500' : 'bg-emerald-500'
-                        }`}
-                      >
-                        {missed ? '✕' : '✓'}
-                      </span>
-                    );
-                  })}
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                  {awayKicks.map((kick, i) => {
-                    const missed = isShootoutMissedEvent(kick);
-                    return (
-                      <span
-                        key={`sh-a-${i}`}
-                        title={`${kick.minute || 'P'} · ${kick.player || ''}`}
-                        className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black text-white ${
-                          missed ? 'bg-rose-500' : 'bg-emerald-500'
-                        }`}
-                      >
-                        {missed ? '✕' : '✓'}
-                      </span>
-                    );
-                  })}
-                </div>
+              <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
+                {shootoutGoalEvents.map((ev, idx) => {
+                  const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
+                  return (
+                    <div
+                      key={`pen-goal-${ev.minute}-${idx}`}
+                      className="py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
+                          {ev.minute || 'P'}
+                        </span>
+                        <SoccerBallIcon className="w-3.5 h-3.5" />
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {ev.player || t('scoredPenaltyLabel')}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
+                            {teamLabel} · {t('scoredPenaltyLabel')}
+                          </p>
+                        </div>
+                      </div>
+                      {ev.scoreSnapshot && (
+                        <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0">
+                          {ev.scoreSnapshot}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })()}
+            </div>
+          )}
 
-          <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
-            {shootoutEvents.map((ev, idx) => {
-              const missed = isShootoutMissedEvent(ev);
-              const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
-              return (
-                <div
-                  key={`pen-${ev.minute}-${idx}`}
-                  className="py-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-7 font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
-                      {ev.minute || 'P'}
-                    </span>
-                    {missed ? (
-                      <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    ) : (
-                      <SoccerBallIcon className="w-3.5 h-3.5" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                        {ev.player || (missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel'))}
-                      </p>
-                      <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
-                        {teamLabel} · {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
-                      </p>
+          {/* Full Penalty Shootout Section (All Events tab) */}
+          {hasVisibleShootoutInAll && (
+            <div className="mt-6 pt-5 border-t border-zinc-100 dark:border-white/[0.07]">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
+                  {t('shootoutTitle')}
+                </span>
+                {penaltyScoreText && (
+                  <span className="font-mono text-xs font-extrabold text-zinc-900 dark:text-white tabular-nums">
+                    {penaltyScoreText}
+                  </span>
+                )}
+              </div>
+
+              {(() => {
+                const homeKicks = shootoutEvents.filter((ev) => ev.side === 'home');
+                const awayKicks = shootoutEvents.filter((ev) => ev.side === 'away');
+                if (homeKicks.length === 0 && awayKicks.length === 0) return null;
+                return (
+                  <div className="grid grid-cols-2 gap-4 py-2.5 mb-4 border-y border-zinc-100 dark:border-white/[0.07]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {homeKicks.map((kick, i) => {
+                        const missed = isShootoutMissedEvent(kick);
+                        return (
+                          <span
+                            key={`sh-h-${i}`}
+                            title={`${kick.minute || 'P'} · ${kick.player || ''}`}
+                            className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black text-white ${
+                              missed ? 'bg-rose-500' : 'bg-emerald-500'
+                            }`}
+                          >
+                            {missed ? '✕' : '✓'}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {awayKicks.map((kick, i) => {
+                        const missed = isShootoutMissedEvent(kick);
+                        return (
+                          <span
+                            key={`sh-a-${i}`}
+                            title={`${kick.minute || 'P'} · ${kick.player || ''}`}
+                            className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black text-white ${
+                              missed ? 'bg-rose-500' : 'bg-emerald-500'
+                            }`}
+                          >
+                            {missed ? '✕' : '✓'}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
-                  {ev.scoreSnapshot && (
-                    <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0">
-                      {ev.scoreSnapshot}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                );
+              })()}
+
+              <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
+                {shootoutEvents.map((ev, idx) => {
+                  const missed = isShootoutMissedEvent(ev);
+                  const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
+                  return (
+                    <div
+                      key={`pen-${ev.minute}-${idx}`}
+                      className="py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
+                          {ev.minute || 'P'}
+                        </span>
+                        {missed ? (
+                          <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        ) : (
+                          <SoccerBallIcon className="w-3.5 h-3.5" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {ev.player || (missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel'))}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
+                            {teamLabel} · {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
+                          </p>
+                        </div>
+                      </div>
+                      {ev.scoreSnapshot && (
+                        <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0">
+                          {ev.scoreSnapshot}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

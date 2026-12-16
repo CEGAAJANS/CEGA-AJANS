@@ -2636,12 +2636,20 @@ Deno.serve(async (req) => {
       const pending: Array<{
         id: string;
         match_url: string;
+        isLive: boolean;
+        isStartingSoon: boolean;
+        homeScore: number;
+        awayScore: number;
+        goalEventsCount: number;
         needSummary: boolean;
         needEvents: boolean;
         needInfo: boolean;
         needLineups: boolean;
         priority: number;
       }> = [];
+
+      let liveCount = 0;
+      let startingSoonCount = 0;
 
       for (const row of candidateRows || []) {
         const matchUrl = typeof row.match_url === 'string' ? stripUrlHash(row.match_url) : '';
@@ -2654,7 +2662,20 @@ Deno.serve(async (req) => {
           !isLive &&
           (statusNorm.includes('mac sonucu') || statusNorm === 'ms' || statusNorm === 'ft');
         const kickoffMs =
-          typeof row.match_time === 'string' ? Date.parse(row.match_time) : Number.NaN;
+          typeof row.match_time === 'string' && !isCyprusMidnightIso(row.match_time)
+            ? Date.parse(row.match_time)
+            : Number.NaN;
+        const isLiveLeague = isLiveTrackedLeague(
+          String(row.league_slug || ''),
+          String(row.league || '')
+        );
+        const isStartingSoon =
+          !isLive &&
+          !isPlayed &&
+          isLiveLeague &&
+          Number.isFinite(kickoffMs) &&
+          kickoffMs - nowCheckMs <= 25 * 60 * 1000 &&
+          kickoffMs - nowCheckMs >= -150 * 60 * 1000;
         const isUpcomingSoon =
           !isLive &&
           !isPlayed &&
@@ -2662,27 +2683,35 @@ Deno.serve(async (req) => {
           kickoffMs - nowCheckMs <= 2 * 60 * 60 * 1000 &&
           kickoffMs - nowCheckMs >= -30 * 60 * 1000;
 
-        if (!isLive && !isPlayed && !isUpcomingSoon) continue;
+        if (isLive) liveCount += 1;
+        if (isStartingSoon) startingSoonCount += 1;
+        if (!isLive && !isPlayed && !isUpcomingSoon && !isStartingSoon) continue;
 
         const homeScore = Number(row.home_score ?? 0) || 0;
         const awayScore = Number(row.away_score ?? 0) || 0;
         const events = Array.isArray(row.events) ? (row.events as ParsedMatchEvent[]) : [];
         const referees = Array.isArray(row.referees) ? row.referees : [];
         const stadium = typeof row.stadium === 'string' ? row.stadium : '';
+        const goalEventsCount = countGoalEvents(events);
         const needEvents =
           (isLive && homeScore + awayScore > 0) ||
-          (homeScore + awayScore > 0 && countGoalEvents(events) < homeScore + awayScore) ||
+          (homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
           (isPlayed && events.length === 0);
         const needInfo = referees.length === 0 || !stadium || /^belirtilmedi$/i.test(stadium.trim());
         const needLineups = !hasCompleteLineups(row.lineups);
         const needSummary = isLive || needEvents || !stadium || /^belirtilmedi$/i.test(stadium.trim());
 
-        if (!needEvents && !needInfo && !needLineups && !isLive) continue;
+        if (!needEvents && !needInfo && !needLineups && !isLive && !isStartingSoon) continue;
 
-        const priority = isLive ? 100 : needEvents ? 80 : needLineups ? 60 : 40;
+        const priority = isLive ? 100 : isStartingSoon ? 90 : needEvents ? 80 : needLineups ? 60 : 40;
         pending.push({
           id: String(row.id),
           match_url: matchUrl,
+          isLive,
+          isStartingSoon,
+          homeScore,
+          awayScore,
+          goalEventsCount,
           needSummary,
           needEvents,
           needInfo,
@@ -2696,8 +2725,12 @@ Deno.serve(async (req) => {
       return new Response(
         JSON.stringify({
           ok: true,
-          count: Math.min(15, pending.length),
-          pending: pending.slice(0, 15),
+          hasLiveMatches: liveCount > 0,
+          hasStartingSoon: startingSoonCount > 0,
+          liveCount,
+          startingSoonCount,
+          count: Math.min(30, pending.length),
+          pending: pending.slice(0, 30),
         }),
         { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
       );
@@ -2722,7 +2755,7 @@ Deno.serve(async (req) => {
 
       const { data: existingRow, error: rowErr } = await supabase
         .from('matches')
-        .select('id, home_score, away_score, stadium, events, referees, lineups, match_time')
+        .select('id, league, league_slug, status, home_score, away_score, stadium, events, referees, lineups, match_time')
         .eq('id', matchId)
         .maybeSingle();
 
@@ -2750,7 +2783,12 @@ Deno.serve(async (req) => {
         (parsedEvents?.events?.length || 0) >= (parsedSummary?.events?.length || 0)
           ? parsedEvents?.events || []
           : parsedSummary?.events || [];
-      if (candidateEvents.length > 0 && candidateEvents.length >= nextEvents.length) {
+      const existingHasSnapshots = nextEvents.some((e) => Boolean(e.scoreSnapshot));
+      const candidateHasSnapshots = candidateEvents.some((e) => Boolean(e.scoreSnapshot));
+      if (
+        candidateEvents.length > 0 &&
+        (candidateEvents.length >= nextEvents.length || (!existingHasSnapshots && candidateHasSnapshots))
+      ) {
         nextEvents = candidateEvents;
       }
 
@@ -2781,15 +2819,27 @@ Deno.serve(async (req) => {
         nextReferees = parsedOfficials.referees;
       }
 
+      const updatePayload: Record<string, unknown> = {
+        events: nextEvents,
+        lineups: nextLineups,
+        stadium: nextStadium,
+        referees: nextReferees,
+        updated_at: new Date().toISOString(),
+      };
+
+      const existingStatusNorm = normalizeTr(String(existingRow.status || ''));
+      const isKnockoutRow = isCupOrKnockoutCompetition(
+        String(existingRow.league_slug || ''),
+        String(existingRow.league || '')
+      );
+      const parsedPenText = parsedSummary?.penaltyScoreText || parsedEvents?.penaltyScoreText || null;
+      if (isKnockoutRow && existingStatusNorm.includes('mac sonucu') && parsedPenText) {
+        updatePayload.status = `Maç Sonucu · Pen. ${parsedPenText}`;
+      }
+
       const { error: updErr } = await supabase
         .from('matches')
-        .update({
-          events: nextEvents,
-          lineups: nextLineups,
-          stadium: nextStadium,
-          referees: nextReferees,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updatePayload)
         .eq('id', matchId);
 
       if (updErr) {
@@ -3440,14 +3490,17 @@ Deno.serve(async (req) => {
         missingGoalsOrLineups ||
         (match._isPlayed && (match.referees.length === 0 || isPlaceholderStadium(match.stadium)));
 
-      // Ultra credit-saver solver gate (~100 free monthly Scrape.do calls last all month):
-      // - forceFull: recent missing matches (up to 10/run)
-      // - isChanged (goal/HT/FT/just-kickoff): immediately fetch (max 2/run)
-      // - full cron (~20m): ONLY AKSA Süper Lig / 1. Lig / Kıbrıs Kupası <36h old & missing goals/lineups on hourly sweep
+      // Ultra credit-saver solver gate:
+      // - When GitHub Actions live worker has ALREADY ingested goals & lineups, spend 0 external solver credits!
+      // - Only fall back to external solver (e.g. Scrape.do) if critical goals/shootout/lineups are still missing.
+      const isChangedStillMissingDetail =
+        hasMissingGoalEvents(match) ||
+        needsCupOrShootoutRefresh(match, prev) ||
+        (!hasAnyLineups(match.lineups) && !match._isPlayed);
       const allowSolverForMatch = forceFull
         ? isMissingCriticalDetail && isRecentMatch
         : isChanged
-          ? true
+          ? isChangedStillMissingDetail
           : !liveOnlyMode &&
             isLiveLeague &&
             isWithin36h &&
