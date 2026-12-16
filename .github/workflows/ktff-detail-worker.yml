@@ -1,0 +1,54 @@
+name: KTFF Match Detail Worker
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [ktff-sync-details]
+  schedule:
+    # Cyprus match hours (12:00-22:59 EET / 10:00-20:59 UTC): check every 10 mins
+    - cron: '*/10 10-20 * * *'
+    # Off-hours safety sweep: once an hour to catch late official updates
+    - cron: '15 0-9,21-23 * * *'
+
+concurrency:
+  group: ktff-detail-worker
+  cancel-in-progress: false
+
+jobs:
+  sync-details:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check if any matches need details (fast check)
+        id: precheck
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 scripts/ktff_detail_worker.py --check-only
+
+      - name: Cache pip packages
+        if: steps.precheck.outputs.has_work == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-sb-v1
+
+      - name: Install SeleniumBase browser helper
+        if: steps.precheck.outputs.has_work == 'true'
+        run: pip install --quiet seleniumbase
+
+      - name: Fetch KTFF match details & update Supabase
+        if: steps.precheck.outputs.has_work == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: xvfb-run --auto-servernum python3 scripts/ktff_detail_worker.py
