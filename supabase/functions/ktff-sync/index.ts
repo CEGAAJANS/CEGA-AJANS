@@ -315,19 +315,125 @@ function isWithinCyprusMatchWindow(): boolean {
 }
 
 let browserlessUsedThisRun = 0;
-const MAX_BROWSERLESS_PER_RUN = 2;
+let maxBrowserlessThisRun = 6;
+let detailDirectBlockedCount = 0;
+
+function isCloudflareBlockedHtml(text: string): boolean {
+  return (
+    text.length < 400 ||
+    /cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare|challenges\.cloudflare\.com/i.test(
+      text
+    )
+  );
+}
+
+async function fetchViaCloudflareSolver(url: string): Promise<string> {
+  const browserlessKey = Deno.env.get('BROWSERLESS_API_KEY')?.trim();
+  if (browserlessKey) {
+    // 1. Browserless v2 /unblock (purpose-built for Cloudflare Managed Challenge)
+    try {
+      const unblockCtrl = new AbortController();
+      const unblockTimer = setTimeout(() => unblockCtrl.abort(), 32000);
+      const uRes = await fetch(
+        `https://production-sfo.browserless.io/unblock?token=${encodeURIComponent(browserlessKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            content: true,
+            cookies: false,
+            screenshot: false,
+            browserWSEndpoint: false,
+            ttl: 0,
+          }),
+          signal: unblockCtrl.signal,
+        }
+      ).finally(() => clearTimeout(unblockTimer));
+
+      if (uRes.ok) {
+        const raw = await uRes.text();
+        let html = raw;
+        try {
+          const parsed = JSON.parse(raw) as { content?: string };
+          if (typeof parsed?.content === 'string') {
+            html = parsed.content;
+          }
+        } catch {
+          // Raw HTML response
+        }
+        if (html && !isCloudflareBlockedHtml(html)) {
+          return html;
+        }
+      }
+    } catch (err) {
+      console.warn(`[ktff-sync] Browserless /unblock failed for ${url}:`, err);
+    }
+
+    // 2. Fallback: Browserless /content with stealth mode
+    try {
+      const contentCtrl = new AbortController();
+      const contentTimer = setTimeout(() => contentCtrl.abort(), 30000);
+      const bRes = await fetch(
+        `https://production-sfo.browserless.io/content?token=${encodeURIComponent(browserlessKey)}&stealth=true`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            gotoOptions: { waitUntil: 'networkidle2', timeout: 25000 },
+          }),
+          signal: contentCtrl.signal,
+        }
+      ).finally(() => clearTimeout(contentTimer));
+      if (bRes.ok) {
+        const html = await bRes.text();
+        if (html && !isCloudflareBlockedHtml(html)) {
+          return html;
+        }
+      }
+    } catch (err) {
+      console.warn(`[ktff-sync] Browserless /content failed for ${url}:`, err);
+    }
+  }
+
+  // 3. Optional Scrape.do fallback if SCRAPEDO_API_KEY secret is configured
+  const scrapeDoKey = Deno.env.get('SCRAPEDO_API_KEY')?.trim();
+  if (scrapeDoKey) {
+    try {
+      const sdCtrl = new AbortController();
+      const sdTimer = setTimeout(() => sdCtrl.abort(), 32000);
+      const sdRes = await fetch(
+        `https://api.scrape.do/?token=${encodeURIComponent(scrapeDoKey)}&url=${encodeURIComponent(url)}&super=true`,
+        { signal: sdCtrl.signal }
+      ).finally(() => clearTimeout(sdTimer));
+      if (sdRes.ok) {
+        const html = await sdRes.text();
+        if (html && !isCloudflareBlockedHtml(html)) {
+          return html;
+        }
+      }
+    } catch (err) {
+      console.warn(`[ktff-sync] Scrape.do fallback failed for ${url}:`, err);
+    }
+  }
+
+  return '';
+}
 
 async function fetchHtml(
   url: string,
-  allowBrowserless: boolean
-): Promise<{ html: string; via: 'direct' | 'browserless' | 'failed' }> {
+  allowBrowserless: boolean,
+  bypassWindow = false
+): Promise<{ html: string; via: 'direct' | 'browserless' | 'failed'; blocked?: boolean }> {
+  let directWasBlocked = false;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     const res = await fetch(url, {
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
         'Cache-Control': 'no-cache',
@@ -339,49 +445,34 @@ async function fetchHtml(
 
     if (res.ok) {
       const text = await res.text();
-      const blocked =
-        text.length < 400 ||
-        /cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare/i.test(text);
-      if (!blocked) {
+      if (!isCloudflareBlockedHtml(text)) {
         return { html: text, via: 'direct' };
       }
+      directWasBlocked = true;
+    } else if (res.status === 403 || res.status === 503 || res.status === 429) {
+      directWasBlocked = true;
     }
   } catch (err) {
     console.warn(`[ktff-sync] Direct fetch failed for ${url}:`, err);
   }
 
-  const browserlessKey = Deno.env.get('BROWSERLESS_API_KEY')?.trim();
+  const hasSolverKey = Boolean(
+    Deno.env.get('BROWSERLESS_API_KEY')?.trim() || Deno.env.get('SCRAPEDO_API_KEY')?.trim()
+  );
   if (
     allowBrowserless &&
-    browserlessKey &&
-    browserlessUsedThisRun < MAX_BROWSERLESS_PER_RUN &&
-    isWithinCyprusMatchWindow()
+    hasSolverKey &&
+    browserlessUsedThisRun < maxBrowserlessThisRun &&
+    (bypassWindow || isWithinCyprusMatchWindow())
   ) {
-    try {
-      browserlessUsedThisRun += 1;
-      const bRes = await fetch(
-        `https://production-sfo.browserless.io/content?token=${encodeURIComponent(browserlessKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            url,
-            gotoOptions: { waitUntil: 'networkidle2', timeout: 25000 },
-          }),
-        }
-      );
-      if (bRes.ok) {
-        const html = await bRes.text();
-        if (html.length > 400) {
-          return { html, via: 'browserless' };
-        }
-      }
-    } catch (err) {
-      console.warn(`[ktff-sync] Browserless fallback failed for ${url}:`, err);
+    browserlessUsedThisRun += 1;
+    const html = await fetchViaCloudflareSolver(url);
+    if (html) {
+      return { html, via: 'browserless' };
     }
   }
 
-  return { html: '', via: 'failed' };
+  return { html: '', via: 'failed', blocked: directWasBlocked };
 }
 
 /**
@@ -2257,6 +2348,7 @@ Deno.serve(async (req) => {
 
   const startedAt = Date.now();
   browserlessUsedThisRun = 0;
+  detailDirectBlockedCount = 0;
   const dbErrors: string[] = [];
 
   try {
@@ -2280,6 +2372,7 @@ Deno.serve(async (req) => {
       bodyParams.force === true ||
       bodyParams.force === 'true';
     const liveOnlyMode = modeParam === 'live' && !forceFull;
+    maxBrowserlessThisRun = forceFull ? 15 : liveOnlyMode ? 3 : 3;
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -2816,14 +2909,22 @@ Deno.serve(async (req) => {
         );
       })
       .sort((a, b) => {
-        // Prioritize cup shootout refreshes & missing goal scorers first, then newest matches
-        const aMissingGoals =
-          hasMissingGoalEvents(a) || needsCupOrShootoutRefresh(a, prevById.get(a.id)) ? 1 : 0;
-        const bMissingGoals =
-          hasMissingGoalEvents(b) || needsCupOrShootoutRefresh(b, prevById.get(b.id)) ? 1 : 0;
-        if (aMissingGoals !== bMissingGoals) return bMissingGoals - aMissingGoals;
+        // Prioritize cup shootout refreshes & recent missing goal scorers first, then newest matches
+        // (ignores >10 day old 3-0 walkover/forfeit rows without timeline goals)
+        const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
         const ta = a.match_time ? Date.parse(a.match_time) || 0 : 0;
         const tb = b.match_time ? Date.parse(b.match_time) || 0 : 0;
+        const aMissingGoals =
+          ((ta > 0 && nowMs - ta <= tenDaysMs && hasMissingGoalEvents(a)) ||
+            needsCupOrShootoutRefresh(a, prevById.get(a.id)))
+            ? 1
+            : 0;
+        const bMissingGoals =
+          ((tb > 0 && nowMs - tb <= tenDaysMs && hasMissingGoalEvents(b)) ||
+            needsCupOrShootoutRefresh(b, prevById.get(b.id)))
+            ? 1
+            : 0;
+        if (aMissingGoals !== bMissingGoals) return bMissingGoals - aMissingGoals;
         return tb - ta;
       });
 
@@ -2879,23 +2980,84 @@ Deno.serve(async (req) => {
     }
     const detailTargets = Array.from(detailTargetsMap.values());
 
-    await runWithConcurrency(detailTargets, 6, async (match) => {
+    const hasSolverConfigured = Boolean(
+      Deno.env.get('BROWSERLESS_API_KEY')?.trim() || Deno.env.get('SCRAPEDO_API_KEY')?.trim()
+    );
+    const changedTargetIds = new Set(changedTargets.map((m) => m.id));
+    const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+
+    await runWithConcurrency(detailTargets, hasSolverConfigured ? 3 : 6, async (match) => {
       if (!match.match_url) return;
       const prev = prevById.get(match.id);
       const prevPhase = prev ? derivePrevPhase(prev) : null;
       const cleanMatchUrl = stripUrlHash(match.match_url);
       const isRecentAudit = recentAuditIds.has(match.id);
+      const isChanged = changedTargetIds.has(match.id);
+      const kickoffMs =
+        match.match_time && !isCyprusMidnightIso(match.match_time)
+          ? Date.parse(match.match_time)
+          : Number.NaN;
+      const isRecentMatch =
+        Number.isFinite(kickoffMs) &&
+        nowMs - kickoffMs <= FIVE_DAYS_MS &&
+        kickoffMs - nowMs <= 2 * 60 * 60 * 1000;
+      const prevUpdatedMs =
+        typeof prev?.updated_at === 'string' ? Date.parse(prev.updated_at) : Number.NaN;
+      const msSincePrevUpdate = Number.isFinite(prevUpdatedMs)
+        ? Math.max(0, nowMs - prevUpdatedMs)
+        : Number.POSITIVE_INFINITY;
+      const missingGoalsOrLineups =
+        hasMissingGoalEvents(match) ||
+        !hasCompleteLineups(match.lineups) ||
+        (match.events.length === 0 && match.home_score + match.away_score > 0);
+      const isMissingCriticalDetail =
+        match._isLive ||
+        missingGoalsOrLineups ||
+        (match._isPlayed && (match.referees.length === 0 || isPlaceholderStadium(match.stadium)));
+
+      // Credit-safe solver gate: never burn free solver credits on old 0-0 / walkover matches or every 20s idle tick.
+      const allowSolverForMatch = forceFull
+        ? isMissingCriticalDetail && isRecentMatch
+        : isChanged
+          ? true
+          : match._isLive
+            ? missingGoalsOrLineups && msSincePrevUpdate >= 3 * 60_000
+            : !liveOnlyMode &&
+              isRecentMatch &&
+              isMissingCriticalDetail &&
+              msSincePrevUpdate >= 20 * 60_000;
+
+      const detailRes = await fetchHtml(cleanMatchUrl, allowSolverForMatch, forceFull);
+      if (detailRes.blocked) {
+        detailDirectBlockedCount += 1;
+      }
+
+      // If the main match page is Cloudflare-blocked and solver did not succeed, skip sub-tabs
+      // to save execution time and avoid burning redundant solver credits.
+      const skipSubTabsDueToBlock = detailRes.via === 'failed' && Boolean(detailRes.blocked);
       const needOfficials =
-        isRecentAudit || match.referees.length === 0 || isPlaceholderStadium(match.stadium);
-      const needLineups = isRecentAudit || !hasCompleteLineups(match.lineups);
-      const [detailRes, infoRes, lineupsRes] = await Promise.all([
-        fetchHtml(cleanMatchUrl, false),
+        !skipSubTabsDueToBlock &&
+        (isRecentAudit || match.referees.length === 0 || isPlaceholderStadium(match.stadium));
+      const needLineups =
+        !skipSubTabsDueToBlock && (isRecentAudit || !hasCompleteLineups(match.lineups));
+
+      const [infoRes, lineupsRes] = await Promise.all([
         needOfficials
-          ? fetchHtml(`${cleanMatchUrl}?tab=information`, false)
-          : Promise.resolve({ html: '', via: 'direct' as const }),
+          ? fetchHtml(
+              `${cleanMatchUrl}?tab=information`,
+              allowSolverForMatch &&
+                (!liveOnlyMode || forceFull) &&
+                (match.referees.length === 0 || isPlaceholderStadium(match.stadium)),
+              forceFull
+            )
+          : Promise.resolve({ html: '', via: 'direct' as const, blocked: false }),
         needLineups
-          ? fetchHtml(`${cleanMatchUrl}?tab=lineups`, false)
-          : Promise.resolve({ html: '', via: 'direct' as const }),
+          ? fetchHtml(
+              `${cleanMatchUrl}?tab=lineups`,
+              allowSolverForMatch && !hasCompleteLineups(match.lineups),
+              forceFull
+            )
+          : Promise.resolve({ html: '', via: 'direct' as const, blocked: false }),
       ]);
 
       if (detailRes.html) {
@@ -3880,8 +4042,12 @@ Deno.serve(async (req) => {
         ok: dbErrors.length === 0,
         mode: liveOnlyMode ? 'live' : 'full',
         elapsedMs: Date.now() - startedAt,
-        fetchMode: fetchModeLabel,
+        fetchMode: browserlessUsedThisRun > 0 ? 'browserless' : fetchModeLabel,
         browserlessUnitsUsed: browserlessUsedThisRun,
+        hasCloudflareSolverKey: Boolean(
+          Deno.env.get('BROWSERLESS_API_KEY')?.trim() || Deno.env.get('SCRAPEDO_API_KEY')?.trim()
+        ),
+        detailDirectBlockedCount,
         leaguesCount: discoveredLeagues.length,
         liveNowCount: liveMatchIds.size,
         matchesSynced: allScrapedMatches.length,
