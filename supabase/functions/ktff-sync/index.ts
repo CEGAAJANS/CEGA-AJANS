@@ -317,6 +317,30 @@ function isWithinCyprusMatchWindow(): boolean {
 let browserlessUsedThisRun = 0;
 let maxBrowserlessThisRun = 6;
 let detailDirectBlockedCount = 0;
+let solverDiag: { calls: number; ok: number; errors: string[] } = {
+  calls: 0,
+  ok: 0,
+  errors: [],
+};
+let solverQuotaExhaustedThisRun = false;
+let scrapeDoExhaustedThisRun = false;
+let scraperApiExhaustedThisRun = false;
+let solverMutex: Promise<void> = Promise.resolve();
+
+function runSerializedSolver<T>(fn: () => Promise<T>): Promise<T> {
+  const next = solverMutex.then(fn, fn);
+  solverMutex = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+function recordSolverError(msg: string) {
+  if (solverDiag.errors.length < 8) {
+    solverDiag.errors.push(msg);
+  }
+}
 
 function isCloudflareBlockedHtml(text: string): boolean {
   return (
@@ -328,97 +352,167 @@ function isCloudflareBlockedHtml(text: string): boolean {
 }
 
 async function fetchViaCloudflareSolver(url: string): Promise<string> {
-  const browserlessKey = Deno.env.get('BROWSERLESS_API_KEY')?.trim();
-  if (browserlessKey) {
-    // 1. Browserless v2 /unblock (purpose-built for Cloudflare Managed Challenge)
-    try {
-      const unblockCtrl = new AbortController();
-      const unblockTimer = setTimeout(() => unblockCtrl.abort(), 32000);
-      const uRes = await fetch(
-        `https://production-sfo.browserless.io/unblock?token=${encodeURIComponent(browserlessKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            url,
-            content: true,
-            cookies: false,
-            screenshot: false,
-            browserWSEndpoint: false,
-            ttl: 0,
-          }),
-          signal: unblockCtrl.signal,
-        }
-      ).finally(() => clearTimeout(unblockTimer));
-
-      if (uRes.ok) {
-        const raw = await uRes.text();
-        let html = raw;
-        try {
-          const parsed = JSON.parse(raw) as { content?: string };
-          if (typeof parsed?.content === 'string') {
-            html = parsed.content;
+  return runSerializedSolver(async () => {
+    solverDiag.calls += 1;
+    const browserlessKey = Deno.env.get('BROWSERLESS_API_KEY')?.trim();
+    if (browserlessKey && !solverQuotaExhaustedThisRun) {
+      // 1. Browserless v2 /unblock (purpose-built for Cloudflare Managed Challenge)
+      try {
+        const unblockCtrl = new AbortController();
+        const unblockTimer = setTimeout(() => unblockCtrl.abort(), 32000);
+        const uRes = await fetch(
+          `https://production-sfo.browserless.io/unblock?token=${encodeURIComponent(browserlessKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              url,
+              content: true,
+              cookies: false,
+              screenshot: false,
+              browserWSEndpoint: false,
+              ttl: 0,
+            }),
+            signal: unblockCtrl.signal,
           }
-        } catch {
-          // Raw HTML response
+        ).finally(() => clearTimeout(unblockTimer));
+
+        if (uRes.ok) {
+          const raw = await uRes.text();
+          let html = raw;
+          try {
+            const parsed = JSON.parse(raw) as { content?: string };
+            if (typeof parsed?.content === 'string') {
+              html = parsed.content;
+            }
+          } catch {
+            // Raw HTML response
+          }
+          if (html && !isCloudflareBlockedHtml(html)) {
+            solverDiag.ok += 1;
+            return html;
+          }
+          recordSolverError(`unblock:blocked(${html.length})`);
+        } else {
+          const errBody = await uRes.text().catch(() => '');
+          recordSolverError(`unblock:${uRes.status}:${errBody.slice(0, 60)}`);
+          if (
+            uRes.status === 401 ||
+            uRes.status === 402 ||
+            /quota|limit|credit|payment/i.test(errBody)
+          ) {
+            solverQuotaExhaustedThisRun = true;
+          }
         }
-        if (html && !isCloudflareBlockedHtml(html)) {
-          return html;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'err';
+        recordSolverError(`unblock:exc:${msg.slice(0, 50)}`);
+        console.warn(`[ktff-sync] Browserless /unblock failed for ${url}:`, err);
+      }
+
+      // 2. Fallback: Browserless /content with stealth mode (only if quota not exhausted)
+      if (!solverQuotaExhaustedThisRun) {
+        try {
+          const contentCtrl = new AbortController();
+          const contentTimer = setTimeout(() => contentCtrl.abort(), 30000);
+          const bRes = await fetch(
+            `https://production-sfo.browserless.io/content?token=${encodeURIComponent(browserlessKey)}&stealth=true`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                url,
+                gotoOptions: { waitUntil: 'networkidle2', timeout: 25000 },
+              }),
+              signal: contentCtrl.signal,
+            }
+          ).finally(() => clearTimeout(contentTimer));
+          if (bRes.ok) {
+            const html = await bRes.text();
+            if (html && !isCloudflareBlockedHtml(html)) {
+              solverDiag.ok += 1;
+              return html;
+            }
+            recordSolverError(`content:blocked(${html.length})`);
+          } else {
+            const errBody = await bRes.text().catch(() => '');
+            recordSolverError(`content:${bRes.status}:${errBody.slice(0, 60)}`);
+            if (bRes.status === 401 || bRes.status === 402) {
+              solverQuotaExhaustedThisRun = true;
+            }
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'err';
+          recordSolverError(`content:exc:${msg.slice(0, 50)}`);
+          console.warn(`[ktff-sync] Browserless /content failed for ${url}:`, err);
         }
       }
-    } catch (err) {
-      console.warn(`[ktff-sync] Browserless /unblock failed for ${url}:`, err);
     }
 
-    // 2. Fallback: Browserless /content with stealth mode
-    try {
-      const contentCtrl = new AbortController();
-      const contentTimer = setTimeout(() => contentCtrl.abort(), 30000);
-      const bRes = await fetch(
-        `https://production-sfo.browserless.io/content?token=${encodeURIComponent(browserlessKey)}&stealth=true`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            url,
-            gotoOptions: { waitUntil: 'networkidle2', timeout: 25000 },
-          }),
-          signal: contentCtrl.signal,
+    // 3. Scrape.do fallback (SCRAPEDO_API_KEY)
+    const scrapeDoKey = Deno.env.get('SCRAPEDO_API_KEY')?.trim();
+    if (scrapeDoKey && !scrapeDoExhaustedThisRun) {
+      try {
+        const sdCtrl = new AbortController();
+        const sdTimer = setTimeout(() => sdCtrl.abort(), 35000);
+        const sdRes = await fetch(
+          `https://api.scrape.do/?token=${encodeURIComponent(scrapeDoKey)}&url=${encodeURIComponent(url)}&super=true`,
+          { signal: sdCtrl.signal }
+        ).finally(() => clearTimeout(sdTimer));
+        if (sdRes.ok) {
+          const html = await sdRes.text();
+          if (html && !isCloudflareBlockedHtml(html)) {
+            solverDiag.ok += 1;
+            return html;
+          }
+          recordSolverError(`scrapedo:blocked(${html.length})`);
+        } else {
+          const errBody = await sdRes.text().catch(() => '');
+          recordSolverError(`scrapedo:${sdRes.status}:${errBody.slice(0, 50)}`);
+          if (sdRes.status === 401 || sdRes.status === 402 || sdRes.status === 403) {
+            scrapeDoExhaustedThisRun = true;
+          }
         }
-      ).finally(() => clearTimeout(contentTimer));
-      if (bRes.ok) {
-        const html = await bRes.text();
-        if (html && !isCloudflareBlockedHtml(html)) {
-          return html;
-        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'err';
+        recordSolverError(`scrapedo:exc:${msg.slice(0, 50)}`);
+        console.warn(`[ktff-sync] Scrape.do fallback failed for ${url}:`, err);
       }
-    } catch (err) {
-      console.warn(`[ktff-sync] Browserless /content failed for ${url}:`, err);
     }
-  }
 
-  // 3. Optional Scrape.do fallback if SCRAPEDO_API_KEY secret is configured
-  const scrapeDoKey = Deno.env.get('SCRAPEDO_API_KEY')?.trim();
-  if (scrapeDoKey) {
-    try {
-      const sdCtrl = new AbortController();
-      const sdTimer = setTimeout(() => sdCtrl.abort(), 32000);
-      const sdRes = await fetch(
-        `https://api.scrape.do/?token=${encodeURIComponent(scrapeDoKey)}&url=${encodeURIComponent(url)}&super=true`,
-        { signal: sdCtrl.signal }
-      ).finally(() => clearTimeout(sdTimer));
-      if (sdRes.ok) {
-        const html = await sdRes.text();
-        if (html && !isCloudflareBlockedHtml(html)) {
-          return html;
+    // 4. ScraperAPI fallback (SCRAPERAPI_API_KEY)
+    const scraperApiKey = Deno.env.get('SCRAPERAPI_API_KEY')?.trim();
+    if (scraperApiKey && !scraperApiExhaustedThisRun) {
+      try {
+        const saCtrl = new AbortController();
+        const saTimer = setTimeout(() => saCtrl.abort(), 35000);
+        const saRes = await fetch(
+          `https://api.scraperapi.com/?api_key=${encodeURIComponent(scraperApiKey)}&url=${encodeURIComponent(url)}`,
+          { signal: saCtrl.signal }
+        ).finally(() => clearTimeout(saTimer));
+        if (saRes.ok) {
+          const html = await saRes.text();
+          if (html && !isCloudflareBlockedHtml(html)) {
+            solverDiag.ok += 1;
+            return html;
+          }
+          recordSolverError(`scraperapi:blocked(${html.length})`);
+        } else {
+          const errBody = await saRes.text().catch(() => '');
+          recordSolverError(`scraperapi:${saRes.status}:${errBody.slice(0, 50)}`);
+          if (saRes.status === 401 || saRes.status === 403 || saRes.status === 429) {
+            scraperApiExhaustedThisRun = true;
+          }
         }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'err';
+        recordSolverError(`scraperapi:exc:${msg.slice(0, 50)}`);
+        console.warn(`[ktff-sync] ScraperAPI fallback failed for ${url}:`, err);
       }
-    } catch (err) {
-      console.warn(`[ktff-sync] Scrape.do fallback failed for ${url}:`, err);
     }
-  }
 
-  return '';
+    return '';
+  });
 }
 
 async function fetchHtml(
@@ -456,9 +550,10 @@ async function fetchHtml(
     console.warn(`[ktff-sync] Direct fetch failed for ${url}:`, err);
   }
 
-  const hasSolverKey = Boolean(
-    Deno.env.get('BROWSERLESS_API_KEY')?.trim() || Deno.env.get('SCRAPEDO_API_KEY')?.trim()
-  );
+  const hasActiveBrowserless = Boolean(Deno.env.get('BROWSERLESS_API_KEY')?.trim()) && !solverQuotaExhaustedThisRun;
+  const hasActiveScrapeDo = Boolean(Deno.env.get('SCRAPEDO_API_KEY')?.trim()) && !scrapeDoExhaustedThisRun;
+  const hasActiveScraperApi = Boolean(Deno.env.get('SCRAPERAPI_API_KEY')?.trim()) && !scraperApiExhaustedThisRun;
+  const hasSolverKey = hasActiveBrowserless || hasActiveScrapeDo || hasActiveScraperApi;
   if (
     allowBrowserless &&
     hasSolverKey &&
@@ -755,10 +850,17 @@ function getCyprusDateKeyFromIso(iso?: string | null): string {
   return `${y}-${m}-${d}`;
 }
 
+interface LiveMatchSnapshot {
+  id: string;
+  minuteText: string;
+  homeScore: number | null;
+  awayScore: number | null;
+}
+
 function parseFixturesFromHtml(
   html: string,
   league: LeagueSeed,
-  liveMatchIds: Set<string>,
+  liveMatches: Map<string, LiveMatchSnapshot>,
   nowIso: string,
   weekNumber?: number
 ): ScrapedMatch[] {
@@ -819,6 +921,7 @@ function parseFixturesFromHtml(
 
       const timeText = timeBlockMatch ? stripTags(timeBlockMatch[1]) : '';
       const scoreText = scoreBlockMatch ? stripTags(scoreBlockMatch[1]) : '';
+      const liveSnapshot = matchId ? liveMatches.get(matchId) : undefined;
 
       const extraTimeCardMatch = isKnockoutComp
         ? scoreText.match(/(?:uzt\.?|uzatma|aet)[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i)
@@ -827,19 +930,27 @@ function parseFixturesFromHtml(
         ? scoreText.match(/(?:pen\.?|penalt[ıi])[^\d]{0,10}(\d{1,2})\s*[-–:]\s*(\d{1,2})/i)
         : null;
       const scoreParts = extraTimeCardMatch || scoreText.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
-      const hasScore = Boolean(scoreParts);
-      const homeScore = scoreParts ? Number.parseInt(scoreParts[1], 10) : 0;
-      const awayScore = scoreParts ? Number.parseInt(scoreParts[2], 10) : 0;
+      const hasScore = Boolean(scoreParts) || Boolean(liveSnapshot && liveSnapshot.homeScore !== null);
+      let homeScore = scoreParts ? Number.parseInt(scoreParts[1], 10) : 0;
+      let awayScore = scoreParts ? Number.parseInt(scoreParts[2], 10) : 0;
+      if (liveSnapshot && liveSnapshot.homeScore !== null && liveSnapshot.awayScore !== null) {
+        homeScore = liveSnapshot.homeScore;
+        awayScore = liveSnapshot.awayScore;
+      }
 
-      const combinedStatusHint = `${timeText} ${scoreText}`;
+      const combinedStatusHint = `${timeText} ${scoreText} ${liveSnapshot?.minuteText || ''}`;
       const liveAllowed = isLiveTrackedLeague(league.slug, league.name);
       const rawHalfTime = /devre\s*arası|\biy\b|\bht\b/i.test(combinedStatusHint);
       const minuteMatch = combinedStatusHint.match(/\b(\d{1,3}(?:\+\d{1,2})?)\s*['’]/);
+      const inPlayPeriodHint =
+        /birinci\s*yar[ıi]|ikinci\s*yar[ıi]|1\.\s*yar[ıi]|2\.\s*yar[ıi]|1\.\s*devre|2\.\s*devre|uzatma\s*devre|seri\s*penalt|canl[ıi]|oynan[ıi]yor|ba[şs]l[ıi]yor|\blive\b/i.test(
+          combinedStatusHint
+        );
       const rawMarkedLive =
-        (matchId !== null && liveMatchIds.has(matchId)) ||
+        Boolean(liveSnapshot) ||
         rawHalfTime ||
         Boolean(minuteMatch) ||
-        /canlı|oynanıyor|live/i.test(combinedStatusHint) ||
+        inPlayPeriodHint ||
         (isKnockoutComp && /uzatma|penalt[ıi]lar/i.test(combinedStatusHint)) ||
         /league-fixture-result__score--live|is-live/i.test(card);
 
@@ -867,7 +978,11 @@ function parseFixturesFromHtml(
                   : 'Maç Sonucu'
               : 'Programda';
 
-      const minute = isHalfTime ? 'İY' : minuteMatch ? `${minuteMatch[1]}'` : '';
+      const minute = isHalfTime
+        ? 'İY'
+        : minuteMatch
+          ? `${minuteMatch[1]}'`
+          : liveSnapshot?.minuteText || '';
       const parsedMatchTime = parseTurkishDateToCyprusIso(dayHeading, timeText);
       const finalId =
         matchId || `${league.slug}-${slugifyTr(homeTeam)}-${slugifyTr(awayTeam)}`;
@@ -904,23 +1019,59 @@ function parseFixturesFromHtml(
 }
 
 /**
- * Extracts live match IDs from https://ktff.org/canli-maclar
- * Supports both legacy (/maclar/<id>) and SEO (/maclar/<slug>/<id>) paths.
+ * Extracts live match IDs, exact live clock minutes, and live scores from https://ktff.org/canli-maclar
+ * Note: strips <style>/<script> first because KTFF embeds `.live-matches-empty` in inline CSS.
  */
-function parseLiveMatchIdsFromHtml(html: string): Set<string> {
-  const ids = new Set<string>();
-  if (!html || /live-matches-empty/i.test(html)) return ids;
+function parseLiveMatchesFromHtml(html: string): Map<string, LiveMatchSnapshot> {
+  const byId = new Map<string, LiveMatchSnapshot>();
+  if (!html) return byId;
 
-  // Scope to main content so sidebar/footer match links aren't misidentified as live
   const mainMatch = html.match(/<main[\s\S]*?<\/main>/i);
-  const scope = mainMatch ? mainMatch[0] : html;
-  const linkRegex =
-    /href=["'](?:https?:\/\/(?:www\.)?ktff\.org)?\/maclar\/(?:[^"'/?#]+\/)?(\d+)(?:[?#][^"']*)?["']/gi;
-  let m: RegExpExecArray | null;
-  while ((m = linkRegex.exec(scope)) !== null) {
-    ids.add(m[1]);
+  const rawScope = mainMatch ? mainMatch[0] : html;
+  const scope = rawScope
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '');
+
+  const cardRegex =
+    /<a([^>]*class=["'][^"']*live-match-card[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  let cardMatch: RegExpExecArray | null;
+  while ((cardMatch = cardRegex.exec(scope)) !== null) {
+    const attrs = cardMatch[1] || '';
+    const body = cardMatch[2] || '';
+    const link = extractKtffMatchLinkFromHtml(attrs) || extractKtffMatchLinkFromHtml(body);
+    if (!link?.matchId) continue;
+
+    const statusMatch = body.match(
+      /<span[^>]*class=["'][^"']*live-match-card__status[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+    );
+    const scoreMatch = body.match(
+      /<strong[^>]*class=["'][^"']*live-match-card__score[^"']*["'][^>]*>([\s\S]*?)<\/strong>/i
+    );
+    const minuteText = statusMatch ? stripTags(statusMatch[1]) : '';
+    const scorePair = scoreMatch
+      ? stripTags(scoreMatch[1]).match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/)
+      : null;
+
+    byId.set(link.matchId, {
+      id: link.matchId,
+      minuteText,
+      homeScore: scorePair ? Number.parseInt(scorePair[1], 10) : null,
+      awayScore: scorePair ? Number.parseInt(scorePair[2], 10) : null,
+    });
   }
-  return ids;
+
+  if (byId.size === 0) {
+    const linkRegex =
+      /href=["'](?:https?:\/\/(?:www\.)?ktff\.org)?\/maclar\/(?:[^"'/?#]+\/)?(\d+)(?:[?#][^"']*)?["']/gi;
+    let m: RegExpExecArray | null;
+    while ((m = linkRegex.exec(scope)) !== null) {
+      if (!byId.has(m[1])) {
+        byId.set(m[1], { id: m[1], minuteText: '', homeScore: null, awayScore: null });
+      }
+    }
+  }
+
+  return byId;
 }
 
 /**
@@ -1126,7 +1277,7 @@ function parseMatchDetailHtml(html: string): {
 
   // 2) Hero status & score (including Extra Time "(Uzt. X-Y)" and Penalties "(Pen. X-Y)")
   const heroStatusMatch = html.match(
-    /<div[^>]*class=["'][^"']*match-hero__status[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+    /<(?:div|span|p)[^>]*class=["'][^"']*match-hero__status[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|span|p)>/i
   );
   if (heroStatusMatch) {
     heroStatus = stripTags(heroStatusMatch[1]);
@@ -1197,7 +1348,7 @@ function parseMatchDetailHtml(html: string): {
   }
 
   // 3) Parse .match-timeline__row blocks
-  const rowChunks = html.split(/<div[^>]*class=["'][^"']*match-timeline__row[^"']*["'][^>]*>/i).slice(1);
+  const rowChunks = html.split(/<(?:div|li|article)[^>]*class=["'][^"']*match-timeline__row[^"']*["'][^>]*>/i).slice(1);
   for (const chunk of rowChunks) {
     // Limit chunk to this timeline row (up to next section/footer/script)
     const cutIdx = chunk.search(/<\/section>|<footer|<script/i);
@@ -1498,6 +1649,55 @@ function hasMissingGoalEvents(m: ScrapedMatch): boolean {
     return true;
   }
   return totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
+}
+
+function deriveGoalEventsFromLineups(
+  lineups: ParsedLineups | null | undefined
+): ParsedMatchEvent[] {
+  if (!lineups) return [];
+  const derived: ParsedMatchEvent[] = [];
+  const collectSide = (team: ParsedTeamLineup | undefined, side: 'home' | 'away') => {
+    if (!team) return;
+    const players = [...(team.starting || []), ...(team.substitutes || [])];
+    for (const p of players) {
+      if (!p?.name || !Array.isArray(p.badges)) continue;
+      for (const badge of p.badges) {
+        const b = String(badge || '').trim();
+        const m = b.match(/^(?:Gol|Penalt[ıi]|P|K\.K\.|KK|Kendi\s+Kalesine)\s*:\s*(.+)$/i);
+        if (!m) continue;
+        const rawMins = m[1]
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+        const isPen = /^penalt|^p\b/i.test(b);
+        const isOwn = /^k\.k\.|^kk\b|kendi\s+kalesine/i.test(b);
+        for (const minRaw of rawMins) {
+          const minClean = /\d/.test(minRaw)
+            ? minRaw.endsWith("'")
+              ? minRaw
+              : `${minRaw}'`
+            : '';
+          if (!minClean) continue;
+          derived.push({
+            minute: minClean,
+            side,
+            type: 'goal',
+            player: p.name,
+            detail: isOwn ? 'Kendi Kalesine (K.K.)' : isPen ? 'Penaltı (P)' : 'Gol',
+          });
+        }
+      }
+    }
+  };
+  collectSide(lineups.home, 'home');
+  collectSide(lineups.away, 'away');
+  return derived.sort((a, b) => {
+    const parseMin = (v: string) => {
+      const m = v.match(/(\d{1,3})(?:\+(\d{1,2}))?/);
+      return m ? Number(m[1]) * 100 + Number(m[2] || 0) : 0;
+    };
+    return parseMin(a.minute) - parseMin(b.minute);
+  });
 }
 
 function needsCupOrShootoutRefresh(m: ScrapedMatch, prev?: Record<string, unknown>): boolean {
@@ -2349,6 +2549,10 @@ Deno.serve(async (req) => {
   const startedAt = Date.now();
   browserlessUsedThisRun = 0;
   detailDirectBlockedCount = 0;
+  solverDiag = { calls: 0, ok: 0, errors: [] };
+  solverQuotaExhaustedThisRun = false;
+  scrapeDoExhaustedThisRun = false;
+  scraperApiExhaustedThisRun = false;
   const dbErrors: string[] = [];
 
   try {
@@ -2372,7 +2576,7 @@ Deno.serve(async (req) => {
       bodyParams.force === true ||
       bodyParams.force === 'true';
     const liveOnlyMode = modeParam === 'live' && !forceFull;
-    maxBrowserlessThisRun = forceFull ? 15 : liveOnlyMode ? 3 : 3;
+    maxBrowserlessThisRun = forceFull ? 10 : 2;
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -2387,6 +2591,223 @@ Deno.serve(async (req) => {
       const bundle = await ensureVapidKeys(supabase);
       return new Response(
         JSON.stringify({ ok: true, vapidPublicKey: bundle.publicKey }),
+        { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Authenticated worker auth check (GitHub Actions / external headless solver)
+    const isAuthorizedWorker = (() => {
+      const authHeader = (req.headers.get('authorization') || '').trim();
+      const workerSecret = (req.headers.get('x-worker-secret') || '').trim();
+      const customSecret = Deno.env.get('KTFF_WORKER_SECRET')?.trim() || '';
+      return (
+        authHeader === `Bearer ${serviceRoleKey}` ||
+        (customSecret.length > 0 && workerSecret === customSecret)
+      );
+    })();
+
+    // Worker endpoint 1: list matches that currently need detail enrichment (0 credits!)
+    if (modeParam === 'pending-details') {
+      if (!isAuthorizedWorker) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Unauthorized worker' }),
+          { status: 401, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const nowCheckMs = Date.now();
+      const sevenDaysAgoIso = new Date(nowCheckMs - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: candidateRows, error: candErr } = await supabase
+        .from('matches')
+        .select(
+          'id, league, league_slug, home_team, away_team, home_score, away_score, status, match_time, match_url, stadium, events, referees, lineups, updated_at'
+        )
+        .or(`match_time.gte.${sevenDaysAgoIso},status.ilike.Canlı%,status.ilike.%Devre Arası%`)
+        .order('match_time', { ascending: false })
+        .limit(200);
+
+      if (candErr) {
+        return new Response(
+          JSON.stringify({ ok: false, error: candErr.message }),
+          { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const pending: Array<{
+        id: string;
+        match_url: string;
+        needSummary: boolean;
+        needEvents: boolean;
+        needInfo: boolean;
+        needLineups: boolean;
+        priority: number;
+      }> = [];
+
+      for (const row of candidateRows || []) {
+        const matchUrl = typeof row.match_url === 'string' ? stripUrlHash(row.match_url) : '';
+        if (!matchUrl) continue;
+        const statusStr = String(row.status || '');
+        const statusNorm = normalizeTr(statusStr);
+        const isLive =
+          statusNorm.startsWith('canli') || statusNorm.includes('devre arasi');
+        const isPlayed =
+          !isLive &&
+          (statusNorm.includes('mac sonucu') || statusNorm === 'ms' || statusNorm === 'ft');
+        const kickoffMs =
+          typeof row.match_time === 'string' ? Date.parse(row.match_time) : Number.NaN;
+        const isUpcomingSoon =
+          !isLive &&
+          !isPlayed &&
+          Number.isFinite(kickoffMs) &&
+          kickoffMs - nowCheckMs <= 2 * 60 * 60 * 1000 &&
+          kickoffMs - nowCheckMs >= -30 * 60 * 1000;
+
+        if (!isLive && !isPlayed && !isUpcomingSoon) continue;
+
+        const homeScore = Number(row.home_score ?? 0) || 0;
+        const awayScore = Number(row.away_score ?? 0) || 0;
+        const events = Array.isArray(row.events) ? (row.events as ParsedMatchEvent[]) : [];
+        const referees = Array.isArray(row.referees) ? row.referees : [];
+        const stadium = typeof row.stadium === 'string' ? row.stadium : '';
+        const needEvents =
+          (isLive && homeScore + awayScore > 0) ||
+          (homeScore + awayScore > 0 && countGoalEvents(events) < homeScore + awayScore) ||
+          (isPlayed && events.length === 0);
+        const needInfo = referees.length === 0 || !stadium || /^belirtilmedi$/i.test(stadium.trim());
+        const needLineups = !hasCompleteLineups(row.lineups);
+        const needSummary = isLive || needEvents || !stadium || /^belirtilmedi$/i.test(stadium.trim());
+
+        if (!needEvents && !needInfo && !needLineups && !isLive) continue;
+
+        const priority = isLive ? 100 : needEvents ? 80 : needLineups ? 60 : 40;
+        pending.push({
+          id: String(row.id),
+          match_url: matchUrl,
+          needSummary,
+          needEvents,
+          needInfo,
+          needLineups,
+          priority,
+        });
+      }
+
+      pending.sort((a, b) => b.priority - a.priority);
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          count: Math.min(15, pending.length),
+          pending: pending.slice(0, 15),
+        }),
+        { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Worker endpoint 2: parse & ingest raw HTML fetched by the GitHub Actions browser worker
+    if (modeParam === 'ingest-detail') {
+      if (!isAuthorizedWorker) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Unauthorized worker' }),
+          { status: 401, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const matchId = typeof bodyParams.matchId === 'string' ? bodyParams.matchId.trim() : '';
+      if (!matchId) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'matchId is required' }),
+          { status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const { data: existingRow, error: rowErr } = await supabase
+        .from('matches')
+        .select('id, home_score, away_score, stadium, events, referees, lineups, match_time')
+        .eq('id', matchId)
+        .maybeSingle();
+
+      if (rowErr || !existingRow) {
+        return new Response(
+          JSON.stringify({ ok: false, error: rowErr?.message || 'Match not found' }),
+          { status: rowErr ? 500 : 404, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const summaryHtml = typeof bodyParams.summaryHtml === 'string' ? bodyParams.summaryHtml : '';
+      const eventsHtml = typeof bodyParams.eventsHtml === 'string' ? bodyParams.eventsHtml : '';
+      const infoHtml = typeof bodyParams.infoHtml === 'string' ? bodyParams.infoHtml : '';
+      const lineupsHtml = typeof bodyParams.lineupsHtml === 'string' ? bodyParams.lineupsHtml : '';
+
+      const parsedSummary = summaryHtml ? parseMatchDetailHtml(summaryHtml) : null;
+      const parsedEvents = eventsHtml ? parseMatchDetailHtml(eventsHtml) : null;
+      const parsedOfficials = infoHtml ? parseMatchOfficialsHtml(infoHtml) : null;
+      const parsedLineups = lineupsHtml ? parseMatchLineupsHtml(lineupsHtml) : null;
+
+      let nextEvents: ParsedMatchEvent[] = Array.isArray(existingRow.events)
+        ? (existingRow.events as ParsedMatchEvent[])
+        : [];
+      const candidateEvents =
+        (parsedEvents?.events?.length || 0) >= (parsedSummary?.events?.length || 0)
+          ? parsedEvents?.events || []
+          : parsedSummary?.events || [];
+      if (candidateEvents.length > 0 && candidateEvents.length >= nextEvents.length) {
+        nextEvents = candidateEvents;
+      }
+
+      let nextLineups = (existingRow.lineups as ParsedLineups | null) || null;
+      if (parsedLineups && hasAnyLineups(parsedLineups)) {
+        if (!hasAnyLineups(nextLineups) || hasCompleteLineups(parsedLineups) || !hasCompleteLineups(nextLineups)) {
+          nextLineups = parsedLineups;
+        }
+      }
+
+      if (nextEvents.length === 0 && nextLineups) {
+        const badgeGoals = deriveGoalEventsFromLineups(nextLineups);
+        if (badgeGoals.length > 0) {
+          nextEvents = badgeGoals;
+        }
+      }
+
+      let nextStadium = typeof existingRow.stadium === 'string' ? existingRow.stadium : 'Belirtilmedi';
+      const parsedStadium = parsedSummary?.stadium || parsedEvents?.stadium || parsedOfficials?.stadium;
+      if (parsedStadium && (!nextStadium || /^belirtilmedi$/i.test(nextStadium.trim()))) {
+        nextStadium = parsedStadium;
+      } else if (parsedOfficials?.stadium) {
+        nextStadium = parsedOfficials.stadium;
+      }
+
+      let nextReferees = Array.isArray(existingRow.referees) ? existingRow.referees : [];
+      if (parsedOfficials && parsedOfficials.referees.length > 0) {
+        nextReferees = parsedOfficials.referees;
+      }
+
+      const { error: updErr } = await supabase
+        .from('matches')
+        .update({
+          events: nextEvents,
+          lineups: nextLineups,
+          stadium: nextStadium,
+          referees: nextReferees,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', matchId);
+
+      if (updErr) {
+        return new Response(
+          JSON.stringify({ ok: false, error: updErr.message }),
+          { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          matchId,
+          eventsCount: nextEvents.length,
+          refereesCount: nextReferees.length,
+          hasLineups: hasAnyLineups(nextLineups),
+          stadium: nextStadium,
+        }),
         { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
       );
     }
@@ -2578,7 +2999,7 @@ Deno.serve(async (req) => {
 
     const nowIso = new Date().toISOString();
     let discoveredLeagues: LeagueSeed[] = [];
-    let liveMatchIds = new Set<string>();
+    let liveMatchMap = new Map<string, LiveMatchSnapshot>();
     let fetchModeLabel: 'direct' | 'browserless' | 'failed' = 'direct';
 
     if (liveOnlyMode) {
@@ -2601,9 +3022,9 @@ Deno.serve(async (req) => {
 
       const liveRes = await fetchHtml(`${KTFF_BASE}/canli-maclar`, false);
       fetchModeLabel = liveRes.via;
-      liveMatchIds = parseLiveMatchIdsFromHtml(liveRes.html);
+      liveMatchMap = parseLiveMatchesFromHtml(liveRes.html);
 
-      for (const liveId of liveMatchIds) {
+      for (const liveId of liveMatchMap.keys()) {
         const existing = prevById.get(liveId);
         if (
           existing &&
@@ -2640,7 +3061,7 @@ Deno.serve(async (req) => {
       // Strictly filter live polling to the 3 live competitions: AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası
       const liveEligiblePool = leaguePool.filter((lg) => isLiveTrackedLeague(lg.slug, lg.name));
       const hasUnmappedLiveId =
-        liveMatchIds.size > 0 && Array.from(liveMatchIds).some((id) => !prevById.has(id));
+        liveMatchMap.size > 0 && Array.from(liveMatchMap.keys()).some((id) => !prevById.has(id));
 
       discoveredLeagues = hasUnmappedLiveId
         ? liveEligiblePool
@@ -2668,7 +3089,7 @@ Deno.serve(async (req) => {
 
       fetchModeLabel = sezonRes.via;
       discoveredLeagues = discoverLeaguesAndCups(sezonRes.html, kupalarRes.html);
-      liveMatchIds = parseLiveMatchIdsFromHtml(liveRes.html);
+      liveMatchMap = parseLiveMatchesFromHtml(liveRes.html);
 
       // Upsert discovered leagues (deduped by slug)
       if (discoveredLeagues.length > 0) {
@@ -2716,7 +3137,7 @@ Deno.serve(async (req) => {
           const parsed = parseFixturesFromHtml(
             fixRes.html,
             league,
-            liveMatchIds,
+            liveMatchMap,
             nowIso,
             activeWeek
           );
@@ -2783,7 +3204,7 @@ Deno.serve(async (req) => {
         const parsed = parseFixturesFromHtml(
           res.html,
           league,
-          liveMatchIds,
+          liveMatchMap,
           nowIso,
           round.weekNumber
         );
@@ -2981,18 +3402,23 @@ Deno.serve(async (req) => {
     const detailTargets = Array.from(detailTargetsMap.values());
 
     const hasSolverConfigured = Boolean(
-      Deno.env.get('BROWSERLESS_API_KEY')?.trim() || Deno.env.get('SCRAPEDO_API_KEY')?.trim()
+      Deno.env.get('BROWSERLESS_API_KEY')?.trim() ||
+        Deno.env.get('SCRAPEDO_API_KEY')?.trim() ||
+        Deno.env.get('SCRAPERAPI_API_KEY')?.trim()
     );
     const changedTargetIds = new Set(changedTargets.map((m) => m.id));
     const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+    const THIRTY_SIX_HOURS_MS = 36 * 60 * 60 * 1000;
+    const isHourlyFullRetryWindow = new Date(nowMs).getUTCMinutes() < 20;
 
-    await runWithConcurrency(detailTargets, hasSolverConfigured ? 3 : 6, async (match) => {
+    await runWithConcurrency(detailTargets, hasSolverConfigured ? 2 : 6, async (match) => {
       if (!match.match_url) return;
       const prev = prevById.get(match.id);
       const prevPhase = prev ? derivePrevPhase(prev) : null;
       const cleanMatchUrl = stripUrlHash(match.match_url);
       const isRecentAudit = recentAuditIds.has(match.id);
       const isChanged = changedTargetIds.has(match.id);
+      const isLiveLeague = isLiveTrackedLeague(match.league_slug, match.league);
       const kickoffMs =
         match.match_time && !isCyprusMidnightIso(match.match_time)
           ? Date.parse(match.match_time)
@@ -3001,11 +3427,10 @@ Deno.serve(async (req) => {
         Number.isFinite(kickoffMs) &&
         nowMs - kickoffMs <= FIVE_DAYS_MS &&
         kickoffMs - nowMs <= 2 * 60 * 60 * 1000;
-      const prevUpdatedMs =
-        typeof prev?.updated_at === 'string' ? Date.parse(prev.updated_at) : Number.NaN;
-      const msSincePrevUpdate = Number.isFinite(prevUpdatedMs)
-        ? Math.max(0, nowMs - prevUpdatedMs)
-        : Number.POSITIVE_INFINITY;
+      const isWithin36h =
+        Number.isFinite(kickoffMs) &&
+        nowMs - kickoffMs <= THIRTY_SIX_HOURS_MS &&
+        kickoffMs - nowMs <= 2 * 60 * 60 * 1000;
       const missingGoalsOrLineups =
         hasMissingGoalEvents(match) ||
         !hasCompleteLineups(match.lineups) ||
@@ -3015,38 +3440,54 @@ Deno.serve(async (req) => {
         missingGoalsOrLineups ||
         (match._isPlayed && (match.referees.length === 0 || isPlaceholderStadium(match.stadium)));
 
-      // Credit-safe solver gate: never burn free solver credits on old 0-0 / walkover matches or every 20s idle tick.
+      // Ultra credit-saver solver gate (~100 free monthly Scrape.do calls last all month):
+      // - forceFull: recent missing matches (up to 10/run)
+      // - isChanged (goal/HT/FT/just-kickoff): immediately fetch (max 2/run)
+      // - full cron (~20m): ONLY AKSA Süper Lig / 1. Lig / Kıbrıs Kupası <36h old & missing goals/lineups on hourly sweep
       const allowSolverForMatch = forceFull
         ? isMissingCriticalDetail && isRecentMatch
         : isChanged
           ? true
-          : match._isLive
-            ? missingGoalsOrLineups && msSincePrevUpdate >= 3 * 60_000
-            : !liveOnlyMode &&
-              isRecentMatch &&
-              isMissingCriticalDetail &&
-              msSincePrevUpdate >= 20 * 60_000;
+          : !liveOnlyMode &&
+            isLiveLeague &&
+            isWithin36h &&
+            isHourlyFullRetryWindow &&
+            (hasMissingGoalEvents(match) || !hasAnyLineups(match.lineups));
 
-      const detailRes = await fetchHtml(cleanMatchUrl, allowSolverForMatch, forceFull);
+      // Live KTFF match pages show "MAÇ DEVAM EDİYOR" on summary tab, so fetch ?tab=events directly when live with goals
+      const preferEventsTabFirst =
+        match._isLive && !match._isPlayed && match.home_score + match.away_score > 0;
+      const primaryUrl = preferEventsTabFirst ? `${cleanMatchUrl}?tab=events` : cleanMatchUrl;
+      const detailRes = await fetchHtml(primaryUrl, allowSolverForMatch, forceFull);
       if (detailRes.blocked) {
         detailDirectBlockedCount += 1;
       }
 
-      // If the main match page is Cloudflare-blocked and solver did not succeed, skip sub-tabs
-      // to save execution time and avoid burning redundant solver credits.
       const skipSubTabsDueToBlock = detailRes.via === 'failed' && Boolean(detailRes.blocked);
+      const parsedFromPrimary = detailRes.html ? parseMatchDetailHtml(detailRes.html) : null;
+      const shouldCheckAltEventsTab =
+        !skipSubTabsDueToBlock &&
+        !preferEventsTabFirst &&
+        (!parsedFromPrimary || parsedFromPrimary.events.length === 0) &&
+        (match._isLive || match.home_score + match.away_score > 0);
       const needOfficials =
         !skipSubTabsDueToBlock &&
-        (isRecentAudit || match.referees.length === 0 || isPlaceholderStadium(match.stadium));
+        (match.referees.length === 0 ||
+          isPlaceholderStadium(match.stadium) ||
+          (!liveOnlyMode && isRecentAudit && forceFull));
       const needLineups =
-        !skipSubTabsDueToBlock && (isRecentAudit || !hasCompleteLineups(match.lineups));
+        !skipSubTabsDueToBlock &&
+        (!hasCompleteLineups(match.lineups) || (!liveOnlyMode && isRecentAudit && forceFull));
 
-      const [infoRes, lineupsRes] = await Promise.all([
+      const [eventsTabRes, infoRes, lineupsRes] = await Promise.all([
+        shouldCheckAltEventsTab
+          ? fetchHtml(`${cleanMatchUrl}?tab=events`, allowSolverForMatch, forceFull)
+          : Promise.resolve({ html: '', via: 'direct' as const, blocked: false }),
         needOfficials
           ? fetchHtml(
               `${cleanMatchUrl}?tab=information`,
               allowSolverForMatch &&
-                (!liveOnlyMode || forceFull) &&
+                (forceFull || !liveOnlyMode) &&
                 (match.referees.length === 0 || isPlaceholderStadium(match.stadium)),
               forceFull
             )
@@ -3054,14 +3495,24 @@ Deno.serve(async (req) => {
         needLineups
           ? fetchHtml(
               `${cleanMatchUrl}?tab=lineups`,
-              allowSolverForMatch && !hasCompleteLineups(match.lineups),
+              allowSolverForMatch &&
+                (forceFull || (!hasAnyLineups(match.lineups) && (!match._isLive || !prevPhase?.wasLive))),
               forceFull
             )
           : Promise.resolve({ html: '', via: 'direct' as const, blocked: false }),
       ]);
 
-      if (detailRes.html) {
-        const parsed = parseMatchDetailHtml(detailRes.html);
+      const parsedEventsTab = eventsTabRes.html ? parseMatchDetailHtml(eventsTabRes.html) : null;
+      const effectiveDetailHtml = detailRes.html || eventsTabRes.html;
+      if (effectiveDetailHtml) {
+        const parsed =
+          parsedFromPrimary &&
+          (parsedFromPrimary.events.length > 0 || !parsedEventsTab || parsedEventsTab.events.length === 0)
+            ? parsedFromPrimary
+            : parsedEventsTab || parseMatchDetailHtml(effectiveDetailHtml);
+        if (parsedEventsTab && parsedEventsTab.events.length > parsed.events.length) {
+          parsed.events = parsedEventsTab.events;
+        }
         if (parsed.events.length > 0) {
           match.events = parsed.events;
         }
@@ -3134,6 +3585,8 @@ Deno.serve(async (req) => {
           Boolean(minM) ||
           hsNorm.includes('canli') ||
           hsNorm.includes('oynaniyor') ||
+          hsNorm.includes('birinci yari') ||
+          hsNorm.includes('ikinci yari') ||
           hsNorm.includes('1. yari') ||
           hsNorm.includes('2. yari') ||
           hsNorm.includes('1. devre') ||
@@ -3261,13 +3714,15 @@ Deno.serve(async (req) => {
                 : 'Canlı';
           match.minute = keepAsRegHT
             ? 'İY'
-            : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
-              ? prev.minute
-              : prevPhase?.wasPens
-                ? 'PEN'
-                : hasExtraTime || prevPhase?.wasET
-                  ? 'UZT'
-                  : 'CANLI';
+            : /\d/.test(match.minute)
+              ? match.minute
+              : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
+                ? prev.minute
+                : prevPhase?.wasPens
+                  ? 'PEN'
+                  : hasExtraTime || prevPhase?.wasET
+                    ? 'UZT'
+                    : 'CANLI';
           match.is_half_time = keepAsRegHT;
           if (keepAsRegHT) {
             match.half_time_score = `${match.home_score} - ${match.away_score}`;
@@ -3285,23 +3740,31 @@ Deno.serve(async (req) => {
             match.events.some((e) => isStrictExtraTimeClockMinute(e.minute)) ||
             /uzt|uzatma|pen/i.test(String(prev?.minute || prev?.status || '')));
         if (
-          (prevPhase?.wasLive || prevPhase?.wasHT || prevPhase?.wasETHT) &&
-          Number.isFinite(elapsedMin) &&
-          elapsedMin < (hadExtraTimePrev ? 168 : 120)
+          !match._isPlayed &&
+          (match._isLive ||
+            ((prevPhase?.wasLive || prevPhase?.wasHT || prevPhase?.wasETHT) &&
+              Number.isFinite(elapsedMin) &&
+              elapsedMin < (hadExtraTimePrev ? 168 : 120)))
         ) {
-          const keepAsHT = prevPhase.wasHT && !hadExtraTimePrev && elapsedMin < 64;
+          const keepAsHT =
+            match.is_half_time ||
+            (Boolean(prevPhase?.wasHT) && !hadExtraTimePrev && elapsedMin < 64 && !/\d/.test(match.minute));
           match.status = keepAsHT
             ? 'Devre Arası'
-            : prevPhase.wasPens
+            : prevPhase?.wasPens
               ? 'Canlı · Penaltılar'
               : hadExtraTimePrev
                 ? 'Canlı · Uzatma'
-                : 'Canlı';
+                : match.status && /Canlı/i.test(match.status)
+                  ? match.status
+                  : 'Canlı';
           match.minute = keepAsHT
             ? 'İY'
-            : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
-              ? prev.minute
-              : 'CANLI';
+            : /\d/.test(match.minute)
+              ? match.minute
+              : typeof prev?.minute === 'string' && prev.minute && prev.minute !== 'İY'
+                ? prev.minute
+                : 'CANLI';
           match.is_half_time = keepAsHT;
           match._isLive = true;
           match._isPlayed = false;
@@ -3322,6 +3785,13 @@ Deno.serve(async (req) => {
           if (nextStats.total >= prevStats.total) {
             match.lineups = parsedLineups;
           }
+        }
+      }
+
+      if (match.events.length === 0 && match.lineups) {
+        const badgeGoals = deriveGoalEventsFromLineups(match.lineups);
+        if (badgeGoals.length > 0) {
+          match.events = badgeGoals;
         }
       }
     });
@@ -4045,11 +4515,14 @@ Deno.serve(async (req) => {
         fetchMode: browserlessUsedThisRun > 0 ? 'browserless' : fetchModeLabel,
         browserlessUnitsUsed: browserlessUsedThisRun,
         hasCloudflareSolverKey: Boolean(
-          Deno.env.get('BROWSERLESS_API_KEY')?.trim() || Deno.env.get('SCRAPEDO_API_KEY')?.trim()
+          Deno.env.get('BROWSERLESS_API_KEY')?.trim() ||
+            Deno.env.get('SCRAPEDO_API_KEY')?.trim() ||
+            Deno.env.get('SCRAPERAPI_API_KEY')?.trim()
         ),
         detailDirectBlockedCount,
+        solverDiag,
         leaguesCount: discoveredLeagues.length,
-        liveNowCount: liveMatchIds.size,
+        liveNowCount: liveMatchMap.size,
         matchesSynced: allScrapedMatches.length,
         detailsEnriched: detailTargets.length,
         standingsSynced: allStandings.length,
