@@ -82,7 +82,12 @@ export async function uploadViaEdgeProxy(
   formData.append('action', 'upload');
   formData.append('key', key);
   formData.append('contentType', contentType);
-  const ext = contentType === 'image/webp' ? 'webp' : 'jpg';
+  const ext =
+    contentType === 'image/webp'
+      ? 'webp'
+      : contentType === 'image/png'
+        ? 'png'
+        : 'jpg';
   const filename = key.split('/').pop() || `upload.${ext}`;
   formData.append('file', blob, filename);
 

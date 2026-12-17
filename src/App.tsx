@@ -32,6 +32,7 @@ import { SectionTransitionBand } from './components/SectionTransitionBand';
 import { ShareAlbumModal } from './components/ShareAlbumModal';
 import { ShareNewsModal } from './components/ShareNewsModal';
 import type {
+  AdSlot,
   Album,
   CartItem,
   KtffLeagueOption,
@@ -52,9 +53,11 @@ import {
   loadStudioState,
 } from './data/studioStore';
 import {
+  fetchAdSlotsFromSupabase,
   fetchAlbumsFromSupabase,
   fetchNewsFromSupabase,
   fetchPhotosByAlbumFromSupabase,
+  mergeAdSlotsWithDefaults,
   recordAlbumViewInSupabase,
   recordNewsViewInSupabase,
 } from './data/supabaseCms';
@@ -102,12 +105,14 @@ import {
   type AdminSession,
 } from './lib/adminAuth';
 import {
+  readCachedAdSlots,
   readCachedAlbums,
   readCachedLeagues,
   readCachedMatches,
   readCachedNews,
   readCachedStandings,
   readCachedTopScorers,
+  writeCachedAdSlots,
   writeCachedAlbums,
   writeCachedLeagues,
   writeCachedMatches,
@@ -202,6 +207,10 @@ export default function App() {
 
   const [cmsAlbums, setCmsAlbums] = useState<Album[]>(() => initialCachedAlbumsRef.current ?? []);
   const [cmsNews, setCmsNews] = useState<NewsArticle[]>(() => initialCachedNewsRef.current ?? []);
+  const [liveAdSlots, setLiveAdSlots] = useState<AdSlot[]>(() => {
+    const cached = readCachedAdSlots();
+    return cached && cached.length > 0 ? mergeAdSlotsWithDefaults(cached) : state.adSlots;
+  });
   const [cmsLoading, setCmsLoading] = useState<boolean>(
     () =>
       (!initialCachedAlbumsRef.current || initialCachedAlbumsRef.current.length === 0) &&
@@ -1703,9 +1712,10 @@ export default function App() {
           ? includeDrafts
           : Boolean(getAdminSession());
 
-      const [albumsRes, newsRes] = await Promise.allSettled([
+      const [albumsRes, newsRes, adsRes] = await Promise.allSettled([
         fetchAlbumsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
         fetchNewsFromSupabase({ includeDrafts: shouldIncludeDrafts }),
+        fetchAdSlotsFromSupabase(),
       ]);
 
       if (albumsRes.status === 'fulfilled') {
@@ -1729,6 +1739,11 @@ export default function App() {
         reportSupabaseQuotaExceeded('news');
       } else {
         console.warn('[Supabase CMS] Haberler yenilenemedi:', newsRes.reason);
+      }
+
+      if (adsRes.status === 'fulfilled' && adsRes.value) {
+        setLiveAdSlots(adsRes.value);
+        writeCachedAdSlots(adsRes.value);
       }
     } catch (err) {
       if (isSupabaseQuotaError(err)) {
@@ -2758,10 +2773,15 @@ export default function App() {
           <AdminPanel
             albums={cmsAlbums}
             news={cmsNews}
+            adSlots={liveAdSlots}
             supabaseMatches={supabaseMatches}
             supabaseLeagues={supabaseLeagues}
             supabaseStandings={supabaseStandings}
             onRefreshCms={refreshSupabaseCms}
+            onAdSlotsUpdated={(nextSlots) => {
+              setLiveAdSlots(nextSlots);
+              writeCachedAdSlots(nextSlots);
+            }}
             onOpenAlbum={handleSelectAlbum}
             onOpenNews={handleOpenNewsArticle}
             onBackHome={handleOpenHomeTop}
@@ -2825,14 +2845,14 @@ export default function App() {
           />
         ) : (
           (() => {
-            const heroTopAd = state.adSlots.find((s) => s.id === 'ad-hero-top');
-            const heroBottomAd = state.adSlots.find((s) => s.id === 'ad-hero-bottom');
-            const radyoFutbolAd = state.adSlots.find((s) => s.id === 'ad-radyo-futbol');
-            const topLeaderboardAd = state.adSlots.find((s) => s.id === 'ad-top-leaderboard');
-            const midRect1Ad = state.adSlots.find((s) => s.id === 'ad-mid-rect-1');
-            const midRect2Ad = state.adSlots.find((s) => s.id === 'ad-mid-rect-2');
-            const billboardAd = state.adSlots.find((s) => s.id === 'ad-billboard');
-            const bottomLeaderboardAd = state.adSlots.find((s) => s.id === 'ad-bottom-leaderboard');
+            const heroTopAd = liveAdSlots.find((s) => s.id === 'ad-hero-top');
+            const heroBottomAd = liveAdSlots.find((s) => s.id === 'ad-hero-bottom');
+            const radyoFutbolAd = liveAdSlots.find((s) => s.id === 'ad-radyo-futbol');
+            const topLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-top-leaderboard');
+            const midRect1Ad = liveAdSlots.find((s) => s.id === 'ad-mid-rect-1');
+            const midRect2Ad = liveAdSlots.find((s) => s.id === 'ad-mid-rect-2');
+            const billboardAd = liveAdSlots.find((s) => s.id === 'ad-billboard');
+            const bottomLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-bottom-leaderboard');
 
             return (
               <>

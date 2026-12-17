@@ -20,6 +20,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Megaphone,
   Minus,
   Newspaper,
   Plus,
@@ -29,8 +30,10 @@ import {
   Save,
   Search,
   Send,
+  Share2,
   ShieldCheck,
   Sparkles,
+  Star,
   Trash2,
   Trophy,
   UploadCloud,
@@ -38,12 +41,14 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AdSlot,
   Album,
   ContentStatus,
   KtffLeagueOption,
   KtffMatchItem,
   KtffStandingRow,
   NewsArticle,
+  PhotoItem,
 } from '../types';
 import {
   changeAdminPassword,
@@ -67,6 +72,8 @@ import {
   createNewsInSupabase,
   deleteAlbumFromSupabase,
   deleteNewsFromSupabase,
+  deletePhotoFromSupabase,
+  fetchPhotosByAlbumFromSupabase,
   formatAlbumDateTr,
   formatPhotoCode,
   getNextPhotoSeqNum,
@@ -97,21 +104,26 @@ import {
 } from '../utils/watermark';
 import { TeamLogo } from './TeamLogo';
 import { AdminExportPosterTab } from './AdminExportPosterTab';
+import { AdminAdsTab } from './AdminAdsTab';
+import { AdminOrderFinderCard } from './AdminOrderFinderCard';
+import { getPublicShareOrigin } from '../utils/shareUrl';
 
 interface AdminPanelProps {
   albums: Album[];
   news: NewsArticle[];
+  adSlots?: AdSlot[];
   supabaseMatches: KtffMatchItem[];
   supabaseLeagues?: KtffLeagueOption[];
   supabaseStandings?: Record<string, KtffStandingRow[]>;
   onRefreshCms: (showSpinner?: boolean, includeDrafts?: boolean) => Promise<void>;
+  onAdSlotsUpdated?: (slots: AdSlot[]) => void;
   onOpenAlbum: (album: Album) => void;
   onOpenNews: (article: NewsArticle) => void;
   onBackHome: () => void;
   onNotify: (msg: string) => void;
 }
 
-type AdminTab = 'albums' | 'news' | 'matches' | 'exports';
+type AdminTab = 'albums' | 'news' | 'matches' | 'ads' | 'exports';
 type StatusFilter = 'all' | 'published' | 'draft';
 
 const DRAFT_STATUS_MIGRATION_SQL = `ALTER TABLE public.albums ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';
@@ -178,10 +190,12 @@ function getTodayIso(): string {
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   albums,
   news,
+  adSlots = [],
   supabaseMatches,
   supabaseLeagues = [],
   supabaseStandings = {},
   onRefreshCms,
+  onAdSlotsUpdated,
   onOpenAlbum,
   onOpenNews,
   onBackHome,
@@ -270,6 +284,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [confirmDeleteAlbum, setConfirmDeleteAlbum] = useState<Album | null>(null);
   const [deletingAlbumId, setDeletingAlbumId] = useState<string | null>(null);
 
+  // Existing Album Photos Management (Single Photo Delete & Set Cover)
+  const [editingPhotos, setEditingPhotos] = useState<PhotoItem[]>([]);
+  const [loadingEditingPhotos, setLoadingEditingPhotos] = useState(false);
+  const [editingPhotosError, setEditingPhotosError] = useState('');
+  const [editingPhotoSearch, setEditingPhotoSearch] = useState('');
+  const [editingPhotoPage, setEditingPhotoPage] = useState(0);
+  const [settingCoverPhotoId, setSettingCoverPhotoId] = useState<string | null>(null);
+  const [confirmDeletePhoto, setConfirmDeletePhoto] = useState<PhotoItem | null>(null);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+
   // News Form State
   const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [newsTitle, setNewsTitle] = useState('');
@@ -311,6 +335,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [matchOverrideError, setMatchOverrideError] = useState('');
   const [matchRlsNotice, setMatchRlsNotice] = useState(false);
   const [copiedMatchSql, setCopiedMatchSql] = useState(false);
+  const [copiedShareKey, setCopiedShareKey] = useState<string | null>(null);
+
+  const handleCopyAlbumShareText = async (alb: Album) => {
+    const shareUrl = `${getPublicShareOrigin()}/?album=${encodeURIComponent(alb.slug)}`;
+    const hasScore =
+      Boolean(alb.homeTeam && alb.awayTeam) &&
+      alb.homeScore !== undefined &&
+      alb.homeScore !== '' &&
+      alb.awayScore !== undefined &&
+      alb.awayScore !== '';
+    const headline = hasScore
+      ? `${alb.homeTeam} ${alb.homeScore} - ${alb.awayScore} ${alb.awayTeam}`
+      : alb.title;
+    const datePart = alb.shootDate ? formatAlbumDateTr(alb.shootDate) : '';
+    const countPart = typeof alb.photoCount === 'number' && alb.photoCount > 0 ? `${alb.photoCount} kare` : '';
+    const metaLine = [datePart, countPart].filter(Boolean).join(' · ');
+    const pinNote = alb.visibility === 'pin' ? '\n🔒 Bu albüm şifre korumalıdır.' : '';
+
+    const text = [
+      `📸 [${alb.category}] ${headline}`,
+      metaLine
+        ? `${metaLine} CegaAjans objektifinden yayında!`
+        : 'CegaAjans objektifinden yeni maç albümü yayında!',
+      '',
+      'Albümü incele ve fotoğraflarını seç:',
+      shareUrl + pinNote,
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      const key = `album:${alb.id}`;
+      setCopiedShareKey(key);
+      onNotify('Albüm paylaşım metni panoya kopyalandı!');
+      setTimeout(() => {
+        setCopiedShareKey((prev) => (prev === key ? null : prev));
+      }, 2200);
+    } catch {
+      onNotify('Paylaşım metni kopyalanamadı — tarayıcı iznini kontrol edin.');
+    }
+  };
+
+  const handleCopyNewsShareText = async (article: NewsArticle) => {
+    const shareUrl = `${getPublicShareOrigin()}/?haber=${encodeURIComponent(article.slug)}`;
+    const lines = [`📰 [${article.category || 'Haber'}] ${article.title}`];
+    if (article.summary?.trim()) {
+      lines.push('', article.summary.trim());
+    }
+    lines.push('', 'Haberi oku:', shareUrl);
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      const key = `news:${article.id}`;
+      setCopiedShareKey(key);
+      onNotify('Haber paylaşım metni panoya kopyalandı!');
+      setTimeout(() => {
+        setCopiedShareKey((prev) => (prev === key ? null : prev));
+      }, 2200);
+    } catch {
+      onNotify('Paylaşım metni kopyalanamadı — tarayıcı iznini kontrol edin.');
+    }
+  };
 
   const loadNextSeq = useCallback(async () => {
     try {
@@ -326,6 +411,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       void loadNextSeq();
     }
   }, [session, albums.length, editingAlbumId, loadNextSeq]);
+
+  const loadEditingAlbumPhotos = useCallback(async (albumId: string) => {
+    setLoadingEditingPhotos(true);
+    setEditingPhotosError('');
+    try {
+      const photos = await fetchPhotosByAlbumFromSupabase(albumId, 100);
+      setEditingPhotos(photos);
+    } catch (err) {
+      setEditingPhotosError(
+        err instanceof Error ? err.message : 'Albüm fotoğrafları yüklenemedi.'
+      );
+    } finally {
+      setLoadingEditingPhotos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session || !editingAlbumId) {
+      setEditingPhotos([]);
+      setEditingPhotosError('');
+      setEditingPhotoSearch('');
+      setEditingPhotoPage(0);
+      return;
+    }
+    setEditingPhotoSearch('');
+    setEditingPhotoPage(0);
+    void loadEditingAlbumPhotos(editingAlbumId);
+  }, [session, editingAlbumId, loadEditingAlbumPhotos]);
+
+  const ADMIN_PHOTOS_PER_PAGE = 36;
+
+  const filteredEditingPhotos = useMemo(() => {
+    const q = editingPhotoSearch.trim().toLocaleLowerCase('tr-TR').replace(/^#+/, '');
+    if (!q) return editingPhotos;
+    return editingPhotos.filter((ph) => {
+      const code = (ph.code || '').replace(/^#+/, '').toLocaleLowerCase('tr-TR');
+      const fname = (ph.filename || '').toLocaleLowerCase('tr-TR');
+      const num = ph.seqNum ? String(ph.seqNum) : '';
+      return code.includes(q) || fname.includes(q) || num.includes(q);
+    });
+  }, [editingPhotos, editingPhotoSearch]);
+
+  const totalEditingPhotoPages = Math.max(
+    1,
+    Math.ceil(filteredEditingPhotos.length / ADMIN_PHOTOS_PER_PAGE)
+  );
+  const safeEditingPhotoPage = Math.min(editingPhotoPage, totalEditingPhotoPages - 1);
+  const pagedEditingPhotos = useMemo(() => {
+    const start = safeEditingPhotoPage * ADMIN_PHOTOS_PER_PAGE;
+    return filteredEditingPhotos.slice(start, start + ADMIN_PHOTOS_PER_PAGE);
+  }, [filteredEditingPhotos, safeEditingPhotoPage]);
 
   const sortedMatchesForDropdown = useMemo(() => {
     return [...supabaseMatches].sort((a, b) => {
@@ -991,6 +1127,54 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
+  const handleSetPhotoAsCover = async (photo: PhotoItem) => {
+    if (!editingAlbumId || !photo.previewUrl) return;
+    setSettingCoverPhotoId(photo.id);
+    setEditingPhotosError('');
+    setAlbumFormError('');
+    try {
+      await updateAlbumInSupabase(editingAlbumId, { coverUrl: photo.previewUrl });
+      setExistingCoverUrl(photo.previewUrl);
+      await onRefreshCms(false, true);
+      const label = photo.code || photo.filename || 'Seçili kare';
+      onNotify(`${label} albüm kapağı olarak ayarlandı.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Albüm kapağı güncellenemedi.';
+      setEditingPhotosError(msg);
+    } finally {
+      setSettingCoverPhotoId(null);
+    }
+  };
+
+  const handleConfirmDeletePhoto = async () => {
+    if (!confirmDeletePhoto || !editingAlbumId) return;
+    const target = confirmDeletePhoto;
+    setDeletingPhotoId(target.id);
+    setEditingPhotosError('');
+    setAlbumFormError('');
+    try {
+      await deletePhotoFromSupabase(target.id, target.albumId, target.previewUrl);
+      const remaining = editingPhotos.filter((ph) => ph.id !== target.id);
+      setEditingPhotos(remaining);
+
+      if (existingCoverUrl && existingCoverUrl === target.previewUrl) {
+        const fallbackCover = remaining[0]?.previewUrl || '';
+        await updateAlbumInSupabase(editingAlbumId, { coverUrl: fallbackCover });
+        setExistingCoverUrl(fallbackCover);
+      }
+
+      await onRefreshCms(false, true);
+      await loadNextSeq();
+      const label = target.code || target.filename || 'Fotoğraf';
+      onNotify(`${label} kalıcı olarak silindi.`);
+    } catch (err) {
+      setEditingPhotosError(err instanceof Error ? err.message : 'Fotoğraf silinemedi.');
+    } finally {
+      setDeletingPhotoId(null);
+      setConfirmDeletePhoto(null);
+    }
+  };
+
   // News handlers
   const resetNewsForm = () => {
     setEditingNewsId(null);
@@ -1506,6 +1690,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('ads')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'ads'
+                ? 'bg-accent text-accent-fg'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+            }`}
+          >
+            <Megaphone className="w-4 h-4" />
+            <span>Reklamlar</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('exports')}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'exports'
@@ -2011,6 +2208,182 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </form>
 
+          {/* Single-Photo Delete & "Kapak Yap" Manager (Only while editing an existing album) */}
+          {editingAlbumId && (
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+                <div>
+                  <h3 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+                    Albümdeki Fotoğraflar ({editingPhotos.length} Kare)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                    İstediğiniz kareyi tek tıkla <strong>Kapak Yap</strong>abilir veya hatalı kareleri <strong>Sil</strong>ebilirsiniz.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={editingPhotoSearch}
+                      onChange={(e) => {
+                        setEditingPhotoSearch(e.target.value);
+                        setEditingPhotoPage(0);
+                      }}
+                      placeholder="#0012 veya dosya adı..."
+                      className="pl-8 pr-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-[#070709] border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-accent w-44 sm:w-52"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loadingEditingPhotos}
+                    onClick={() => void loadEditingAlbumPhotos(editingAlbumId)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent hover:text-accent disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${loadingEditingPhotos ? 'animate-spin' : ''}`}
+                    />
+                    <span>Yenile</span>
+                  </button>
+                </div>
+              </div>
+
+              {editingPhotosError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs text-rose-600 dark:text-rose-300">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{editingPhotosError}</span>
+                </div>
+              )}
+
+              {loadingEditingPhotos ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                  <span>Albüm fotoğrafları yükleniyor...</span>
+                </div>
+              ) : filteredEditingPhotos.length === 0 ? (
+                <div className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  {editingPhotos.length === 0
+                    ? 'Bu albümde henüz fotoğraf bulunmuyor.'
+                    : 'Arama kriterine uyan fotoğraf bulunamadı.'}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                    {pagedEditingPhotos.map((ph) => {
+                      const isCover = Boolean(existingCoverUrl && existingCoverUrl === ph.previewUrl);
+                      const isSettingCover = settingCoverPhotoId === ph.id;
+                      const isDeleting = deletingPhotoId === ph.id;
+                      const codeLabel = ph.code || formatPhotoCode(ph.seqNum || 1);
+
+                      return (
+                        <div
+                          key={ph.id}
+                          className={`rounded-xl border overflow-hidden flex flex-col justify-between bg-zinc-50 dark:bg-[#09090C] transition-colors ${
+                            isCover
+                              ? 'border-emerald-500 ring-1 ring-emerald-500/40'
+                              : 'border-zinc-200 dark:border-zinc-800'
+                          }`}
+                        >
+                          <div className="relative aspect-[4/3] bg-zinc-200 dark:bg-zinc-950 overflow-hidden">
+                            <img
+                              src={ph.previewUrl}
+                              alt={codeLabel}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-white font-mono text-[10px] font-bold tabular-nums">
+                              {codeLabel}
+                            </span>
+                            {isCover && (
+                              <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                                <Star className="w-2.5 h-2.5 fill-current" />
+                                <span>Kapak</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="p-2 space-y-1.5">
+                            {ph.filename && (
+                              <p
+                                title={ph.filename}
+                                className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate"
+                              >
+                                {ph.filename}
+                              </p>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={isCover || isSettingCover || isDeleting}
+                                onClick={() => void handleSetPhotoAsCover(ph)}
+                                className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                                  isCover
+                                    ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 cursor-default'
+                                    : 'border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent cursor-pointer'
+                                }`}
+                              >
+                                {isSettingCover ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Star className={`w-3 h-3 ${isCover ? 'fill-current' : ''}`} />
+                                )}
+                                <span>{isCover ? 'Aktif' : 'Kapak Yap'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isDeleting || isSettingCover}
+                                onClick={() => setConfirmDeletePhoto(ph)}
+                                title={`${codeLabel} fotoğrafını sil`}
+                                className="inline-flex items-center justify-center px-2 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {totalEditingPhotoPages > 1 && (
+                    <div className="flex items-center justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs">
+                      <span className="text-zinc-500 dark:text-zinc-400 tabular-nums">
+                        Sayfa {safeEditingPhotoPage + 1} / {totalEditingPhotoPages} · Toplam{' '}
+                        {filteredEditingPhotos.length} kare
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safeEditingPhotoPage === 0}
+                          onClick={() => setEditingPhotoPage((p) => Math.max(0, p - 1))}
+                          className="px-3 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 font-semibold text-zinc-700 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
+                        >
+                          Önceki
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeEditingPhotoPage >= totalEditingPhotoPages - 1}
+                          onClick={() =>
+                            setEditingPhotoPage((p) => Math.min(totalEditingPhotoPages - 1, p + 1))
+                          }
+                          className="px-3 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 font-semibold text-zinc-700 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
+                        >
+                          Sonraki
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Admin-only WhatsApp Order Code -> Original Camera Filename Finder */}
+          <AdminOrderFinderCard albums={albums} onNotify={onNotify} />
+
           {/* Existing Albums Management List */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2183,7 +2556,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </div>
 
                       <div className="px-4 pb-4 pt-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => onOpenAlbum(alb)}
@@ -2191,6 +2564,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>{isDraft ? 'Önizle' : 'Gör'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyAlbumShareText(alb)}
+                            title="WhatsApp / Instagram için hazır paylaşım metni ve linkini kopyala"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                              copiedShareKey === `album:${alb.id}`
+                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-emerald-500 hover:text-emerald-500'
+                            }`}
+                          >
+                            {copiedShareKey === `album:${alb.id}` ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Share2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>{copiedShareKey === `album:${alb.id}` ? 'Kopyalandı' : 'Paylaşım Metni'}</span>
                           </button>
 
                           <button
@@ -2671,7 +3062,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-800/80">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => onOpenNews(article)}
@@ -2679,6 +3070,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>{isDraft ? 'Önizle' : 'Gör'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyNewsShareText(article)}
+                              title="WhatsApp / Instagram için hazır paylaşım metni ve linkini kopyala"
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                                copiedShareKey === `news:${article.id}`
+                                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-emerald-500 hover:text-emerald-500'
+                              }`}
+                            >
+                              {copiedShareKey === `news:${article.id}` ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Share2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>{copiedShareKey === `news:${article.id}` ? 'Kopyalandı' : 'Paylaşım Metni'}</span>
                             </button>
 
                             <button
@@ -3062,7 +3471,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 4: PUAN DURUMU & SONUÇLAR JPG İNDİR (YÖNETİCİ ÖZEL)               */}
+      {/* TAB 4: REKLAM ALANLARI YÖNETİMİ (YÖNETİCİ ÖZEL)                        */}
+      {/* ===================================================================== */}
+      {activeTab === 'ads' && (
+        <AdminAdsTab
+          adSlots={adSlots}
+          onAdSlotsUpdated={(nextSlots) => {
+            onAdSlotsUpdated?.(nextSlots);
+          }}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 5: PUAN DURUMU & SONUÇLAR JPG İNDİR (YÖNETİCİ ÖZEL)               */}
       {/* ===================================================================== */}
       {activeTab === 'exports' && (
         <AdminExportPosterTab
@@ -3260,6 +3682,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               >
                 {deletingNewsId && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{deletingNewsId ? 'Siliniyor...' : 'Evet, Sil'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DELETE SINGLE PHOTO CONFIRMATION MODAL                                */}
+      {/* ===================================================================== */}
+      {confirmDeletePhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Fotoğrafı Sil"
+          onClick={() => !deletingPhotoId && setConfirmDeletePhoto(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 shadow-2xl space-y-4"
+          >
+            <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+              Fotoğrafı Kalıcı Olarak Sil?
+            </h3>
+            <div className="flex items-center gap-3 p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090C] border border-zinc-200 dark:border-zinc-800">
+              <img
+                src={confirmDeletePhoto.previewUrl}
+                alt={confirmDeletePhoto.code || 'Fotoğraf'}
+                className="w-16 h-12 rounded-lg object-cover shrink-0"
+              />
+              <div className="min-w-0 text-xs">
+                <p className="font-mono font-bold text-zinc-950 dark:text-white">
+                  {confirmDeletePhoto.code || formatPhotoCode(confirmDeletePhoto.seqNum || 1)}
+                </p>
+                {confirmDeletePhoto.filename && (
+                  <p className="text-zinc-500 dark:text-zinc-400 truncate">
+                    {confirmDeletePhoto.filename}
+                  </p>
+                )}
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              Bu kare Supabase ve Cloudflare R2 üzerinden kalıcı olarak silinecektir.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={Boolean(deletingPhotoId)}
+                onClick={() => setConfirmDeletePhoto(null)}
+                className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingPhotoId)}
+                onClick={() => void handleConfirmDeletePhoto()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {deletingPhotoId && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{deletingPhotoId ? 'Siliniyor...' : 'Evet, Sil'}</span>
               </button>
             </div>
           </div>

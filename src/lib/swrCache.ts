@@ -1,4 +1,5 @@
 import type {
+  AdSlot,
   Album,
   KtffLeagueOption,
   KtffMatchItem,
@@ -15,6 +16,7 @@ export const SWR_CACHE_KEYS = {
   leagues: 'cegaajans_swr_leagues_v1',
   standings: 'cegaajans_swr_standings_v1',
   topScorers: 'cegaajans_swr_top_scorers_v1',
+  adSlots: 'cegaajans_swr_ad_slots_v1',
 } as const;
 
 const memorySwrCache = new Map<string, unknown>();
@@ -209,4 +211,12 @@ export function readCachedNews(): NewsArticle[] | null {
 
 export function writeCachedNews(items: NewsArticle[]): void {
   writeSwrCache(SWR_CACHE_KEYS.news, items);
+}
+
+export function readCachedAdSlots(): AdSlot[] | null {
+  return readSwrCache<AdSlot>(SWR_CACHE_KEYS.adSlots);
+}
+
+export function writeCachedAdSlots(items: AdSlot[]): void {
+  writeSwrCache(SWR_CACHE_KEYS.adSlots, items);
 }

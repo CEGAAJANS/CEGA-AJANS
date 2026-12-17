@@ -697,7 +697,7 @@ export function supportsWebpEncoding(): Promise<boolean> {
 
 function canvasToBlob(
   canvas: HTMLCanvasElement,
-  mimeType: 'image/webp' | 'image/jpeg',
+  mimeType: 'image/webp' | 'image/jpeg' | 'image/png',
   quality: number
 ): Promise<Blob | null> {
   return new Promise((resolve) => {
@@ -1091,6 +1091,96 @@ export async function createSocialShareOgJpeg(
       throw new Error('HD JPEG sosyal medya kapağı oluşturulamadı.');
     }
     return { blob, width: targetW, height: targetH, mimeType: 'image/jpeg' };
+  } finally {
+    bitmap?.close();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/**
+ * Prepares sponsor banner creatives for Cloudflare R2 without applying watermarks.
+ * Preserves transparent PNGs and passes through properly sized WebP/PNG/JPEG banners intact.
+ */
+export async function processAdBannerForR2(
+  file: File,
+  maxWidth = 1920
+): Promise<{
+  blob: Blob;
+  width: number;
+  height: number;
+  mimeType: 'image/webp' | 'image/png' | 'image/jpeg';
+}> {
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImg: HTMLImageElement | null = null;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+    } else {
+      fallbackImg = await loadImageFromFile(file);
+    }
+  } catch {
+    fallbackImg = await loadImageFromFile(file);
+  }
+
+  const natW = bitmap ? bitmap.width : fallbackImg ? fallbackImg.naturalWidth || fallbackImg.width : 0;
+  const natH = bitmap ? bitmap.height : fallbackImg ? fallbackImg.naturalHeight || fallbackImg.height : 0;
+  if (!natW || !natH) {
+    bitmap?.close();
+    throw new Error('Reklam görseli okunamadı.');
+  }
+
+  const lowerType = (file.type || '').toLowerCase();
+  const isDirectSupportedMime =
+    lowerType === 'image/png' || lowerType === 'image/webp' || lowerType === 'image/jpeg';
+
+  if (isDirectSupportedMime && natW <= maxWidth && file.size <= 2 * 1024 * 1024) {
+    bitmap?.close();
+    return {
+      blob: file,
+      width: natW,
+      height: natH,
+      mimeType: lowerType as 'image/webp' | 'image/png' | 'image/jpeg',
+    };
+  }
+
+  const scale = natW > maxWidth ? maxWidth / natW : 1;
+  const targetW = Math.max(1, Math.round(natW * scale));
+  const targetH = Math.max(1, Math.round(natH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap?.close();
+    throw new Error('Canvas 2D bağlamı oluşturulamadı.');
+  }
+
+  try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
+    }
+
+    if (lowerType === 'image/png') {
+      const pngBlob = await canvasToBlob(canvas, 'image/png', 1);
+      if (pngBlob) {
+        return { blob: pngBlob, width: targetW, height: targetH, mimeType: 'image/png' };
+      }
+    }
+
+    const canWebp = await supportsWebpEncoding();
+    const { blob, mimeType } = await canvasToOptimalBlob(
+      canvas,
+      0.92,
+      canWebp ? 'image/webp' : 'image/jpeg'
+    );
+    return { blob, width: targetW, height: targetH, mimeType };
   } finally {
     bitmap?.close();
     canvas.width = 0;

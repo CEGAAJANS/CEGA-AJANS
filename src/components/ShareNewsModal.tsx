@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Check, Copy, ExternalLink, MessageCircle, Share2, X } from 'lucide-react';
+import { Check, Copy, MessageCircle, Share2, X } from 'lucide-react';
 import type { NewsArticle } from '../types';
 import { getPublicShareOrigin } from '../utils/shareUrl';
+import { FacebookLogo, InstagramLogo } from './Navbar';
 
 interface ShareNewsModalProps {
   article: NewsArticle | null;
@@ -15,6 +16,8 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
   onShared,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedInstagram, setCopiedInstagram] = useState(false);
+  const [copiedOther, setCopiedOther] = useState(false);
 
   if (!article) return null;
 
@@ -22,7 +25,6 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
   const shareMessage = `${article.title}\n\n${article.summary}\n\nHaberi oku: ${shareUrl}`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
   const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-  const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(shareUrl)}`;
 
   const handleCopy = async () => {
     try {
@@ -35,8 +37,19 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
     }
   };
 
+  const handleInstagramShare = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedInstagram(true);
+      setTimeout(() => setCopiedInstagram(false), 2500);
+    } catch {
+      // Fallback ignored
+    }
+    onShared(article.id);
+  };
+
   const handleNativeShare = async () => {
-    if (navigator.share) {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: article.title,
@@ -44,9 +57,20 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
           url: shareUrl,
         });
         onShared(article.id);
+        return;
       } catch {
         // User dismissed native share
+        return;
       }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareMessage);
+      setCopiedOther(true);
+      setTimeout(() => setCopiedOther(false), 2200);
+      onShared(article.id);
+    } catch {
+      // Fallback ignored
     }
   };
 
@@ -102,6 +126,28 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           <a
+            href="https://www.instagram.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => void handleInstagramShare()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#833AB4]/15 via-[#FD1D1D]/15 to-[#F77737]/15 border border-pink-500/40 text-xs font-semibold text-pink-700 dark:text-pink-300 hover:from-[#833AB4]/25 hover:via-[#FD1D1D]/25 hover:to-[#F77737]/25 transition-colors"
+          >
+            {copiedInstagram ? <Check className="w-4 h-4" /> : <InstagramLogo className="w-4 h-4" />}
+            <span>{copiedInstagram ? 'Link Kopyalandı · Instagram' : "Instagram'da Paylaş"}</span>
+          </a>
+
+          <a
+            href={facebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onShared(article.id)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1877F2]/15 border border-[#1877F2]/40 text-xs font-semibold text-blue-700 dark:text-[#60A5FA] hover:bg-[#1877F2]/25 transition-colors"
+          >
+            <FacebookLogo className="w-4 h-4" />
+            <span>Facebook&apos;ta Paylaş</span>
+          </a>
+
+          <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -112,40 +158,17 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
             <span>WhatsApp&apos;ta Paylaş</span>
           </a>
 
-          <a
-            href={facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onShared(article.id)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1877F2]/15 border border-[#1877F2]/40 text-xs font-semibold text-blue-700 dark:text-[#60A5FA] hover:bg-[#1877F2]/25 transition-colors"
+          <button
+            type="button"
+            onClick={handleNativeShare}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
           >
-            <ExternalLink className="w-4 h-4" />
-            <span>Facebook&apos;ta Paylaş</span>
-          </a>
-
-          <a
-            href={xUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onShared(article.id)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors"
-          >
-            <ExternalLink className="w-4 h-4" />
-            <span>X (Twitter) Paylaş</span>
-          </a>
-
-          {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
-            <button
-              type="button"
-              onClick={handleNativeShare}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
-            >
-              <Share2 className="w-4 h-4" />
-              <span>Diğer Uygulamalar</span>
-            </button>
-          )}
+            {copiedOther ? <Check className="w-4 h-4 text-emerald-500" /> : <Share2 className="w-4 h-4" />}
+            <span>{copiedOther ? 'Metin Kopyalandı' : 'Diğer Uygulamalar'}</span>
+          </button>
         </div>
       </div>
     </div>
   );
 };
+

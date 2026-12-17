@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Check, Copy, ExternalLink, Lock, Mail, MessageCircle, MessageSquare, Share2, X } from 'lucide-react';
+import { Check, Copy, Lock, MessageCircle, Share2, X } from 'lucide-react';
 import type { Album } from '../types';
 import { getPublicShareOrigin } from '../utils/shareUrl';
+import { FacebookLogo, InstagramLogo } from './Navbar';
 
 interface ShareAlbumModalProps {
   album: Album | null;
@@ -17,7 +18,8 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
   onShared,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [copiedInstagram, setCopiedInstagram] = useState(false);
+  const [copiedOther, setCopiedOther] = useState(false);
 
   if (!album) return null;
 
@@ -28,14 +30,20 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
   const whatsappText = `[${album.category}] ${album.title}\n\n${albumDesc}\n\nAlbümü incele: ${shareUrl}`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
   const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-  const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`[${album.category}] ${album.title}`)}&url=${encodeURIComponent(shareUrl)}`;
 
-  const inviteText = `Merhaba, CegaAjans Foto üzerinden [${album.category}] "${album.title}" albümündeki ${photoCount} adet filigranlı kareyi sizinle paylaşıyorum.\n\nAlbümü incelemek ve lisanslamak için:\n${shareUrl}${
-    album.visibility === 'pin' ? '\n\n(Bu albüm şifre korumalıdır; erişim PIN kodunu ayrıca ileteceğim.)' : ''
-  }`;
+  const handleInstagramShare = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedInstagram(true);
+      setTimeout(() => setCopiedInstagram(false), 2500);
+    } catch {
+      // Clipboard fallback ignored
+    }
+    onShared(album.id);
+  };
 
   const handleNativeShare = async () => {
-    if (navigator.share) {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: album.title,
@@ -43,22 +51,28 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
           url: shareUrl,
         });
         onShared(album.id);
+        return;
       } catch {
-        // User dismissed native share
+        // User dismissed native share or cancelled
+        return;
       }
+    }
+
+    try {
+      await navigator.clipboard.writeText(whatsappText);
+      setCopiedOther(true);
+      setTimeout(() => setCopiedOther(false), 2200);
+      onShared(album.id);
+    } catch {
+      // Clipboard fallback ignored
     }
   };
 
-  const copyToClipboard = async (text: string, type: 'link' | 'invite') => {
+  const copyLinkToClipboard = async () => {
     try {
-      await navigator.clipboard.writeText(text);
-      if (type === 'link') {
-        setCopiedLink(true);
-        setTimeout(() => setCopiedLink(false), 2000);
-      } else {
-        setCopiedInvite(true);
-        setTimeout(() => setCopiedInvite(false), 2000);
-      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
       onShared(album.id);
     } catch {
       // Fallback ignored cleanly
@@ -69,7 +83,7 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Toplu Albüm Paylaşımı"
+      aria-label="Albümü Paylaş"
       className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
@@ -99,8 +113,7 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
           <div className="mt-4 p-3.5 rounded-xl border border-accent/40 bg-accent/10 flex items-center gap-3 text-xs text-zinc-800 dark:text-zinc-200">
             <Lock className="w-4 h-4 text-accent shrink-0" />
             <span>
-              Bu albüm PIN kilidi ile korunmaktadır. Bağlantıyı açan müşteriniz şifre ile giriş
-              yapacaktır.
+              Bu albüm PIN kilidi ile korunmaktadır. Bağlantıyı açan kişi şifre ile giriş yapacaktır.
             </span>
           </div>
         )}
@@ -119,7 +132,7 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
             />
             <button
               type="button"
-              onClick={() => copyToClipboard(shareUrl, 'link')}
+              onClick={copyLinkToClipboard}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors shrink-0 cursor-pointer"
             >
               {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -129,6 +142,28 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
         </div>
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <a
+            href="https://www.instagram.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => void handleInstagramShare()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#833AB4]/15 via-[#FD1D1D]/15 to-[#F77737]/15 border border-pink-500/40 text-xs font-semibold text-pink-700 dark:text-pink-300 hover:from-[#833AB4]/25 hover:via-[#FD1D1D]/25 hover:to-[#F77737]/25 transition-colors"
+          >
+            {copiedInstagram ? <Check className="w-4 h-4" /> : <InstagramLogo className="w-4 h-4" />}
+            <span>{copiedInstagram ? 'Link Kopyalandı · Instagram' : "Instagram'da Paylaş"}</span>
+          </a>
+
+          <a
+            href={facebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onShared(album.id)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1877F2]/15 border border-[#1877F2]/40 text-xs font-semibold text-blue-700 dark:text-[#60A5FA] hover:bg-[#1877F2]/25 transition-colors"
+          >
+            <FacebookLogo className="w-4 h-4" />
+            <span>Facebook&apos;ta Paylaş</span>
+          </a>
+
           <a
             href={whatsappUrl}
             target="_blank"
@@ -140,72 +175,17 @@ export const ShareAlbumModal: React.FC<ShareAlbumModalProps> = ({
             <span>WhatsApp&apos;ta Paylaş</span>
           </a>
 
-          <a
-            href={facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onShared(album.id)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1877F2]/15 border border-[#1877F2]/40 text-xs font-semibold text-blue-700 dark:text-[#60A5FA] hover:bg-[#1877F2]/25 transition-colors"
+          <button
+            type="button"
+            onClick={handleNativeShare}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
           >
-            <ExternalLink className="w-4 h-4" />
-            <span>Facebook&apos;ta Paylaş</span>
-          </a>
-
-          <a
-            href={xUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onShared(album.id)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors"
-          >
-            <ExternalLink className="w-4 h-4" />
-            <span>X (Twitter) Paylaş</span>
-          </a>
-
-          {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
-            <button
-              type="button"
-              onClick={handleNativeShare}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
-            >
-              <Share2 className="w-4 h-4" />
-              <span>Diğer Uygulamalar</span>
-            </button>
-          )}
-        </div>
-
-        <div className="mt-5">
-          <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-300 mb-2">
-            Müşteri Davet Metni (WhatsApp / E-posta)
-          </label>
-          <textarea
-            readOnly
-            rows={4}
-            value={inviteText}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#111319] border border-zinc-300 dark:border-zinc-700/85 text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed focus:outline-none resize-none"
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => copyToClipboard(inviteText, 'invite')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors cursor-pointer"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>{copiedInvite ? 'Davet Metni Kopyalandı' : 'Davet Metnini Kopyala'}</span>
-            </button>
-            <a
-              href={`mailto:?subject=${encodeURIComponent(
-                `CegaAjans Foto — ${album.title}`
-              )}&body=${encodeURIComponent(inviteText)}`}
-              onClick={() => onShared(album.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>E-posta ile Gönder</span>
-            </a>
-          </div>
+            {copiedOther ? <Check className="w-4 h-4 text-emerald-500" /> : <Share2 className="w-4 h-4" />}
+            <span>{copiedOther ? 'Metin Kopyalandı' : 'Diğer Uygulamalar'}</span>
+          </button>
         </div>
       </div>
     </div>
   );
 };
+

@@ -8,10 +8,11 @@ import {
   resetSupabaseQuotaCooldown,
 } from '../lib/supabaseClient';
 import { deleteR2Keys, extractR2KeyFromUrl } from '../lib/r2Client';
-import { INITIAL_WATERMARK } from './studioStore';
-import type { Album, ContentStatus, NewsArticle, PhotoItem } from '../types';
+import { INITIAL_AD_SLOTS, INITIAL_WATERMARK } from './studioStore';
+import type { AdSlot, Album, ContentStatus, NewsArticle, PhotoItem } from '../types';
 
 export const MISSING_STATUS_COLUMN_PREFIX = 'MISSING_STATUS_COLUMN:';
+export const MISSING_SITE_SETTINGS_PREFIX = 'MISSING_SITE_SETTINGS_TABLE:';
 
 export function isMissingStatusColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
@@ -551,6 +552,77 @@ export async function searchPhotosAcrossSupabase(query: string): Promise<PhotoIt
   return ((data || []) as SupabasePhotoRow[]).map((row) => mapPhotoRowToPhotoItem(row));
 }
 
+export interface PhotoCodeLookupQuery {
+  albumId: string;
+  seqNums: number[];
+}
+
+export async function lookupPhotosByCodesFromSupabase(
+  queries: PhotoCodeLookupQuery[]
+): Promise<PhotoItem[]> {
+  if (queries.length === 0) return [];
+  if (isSupabaseQuotaCoolingDown()) {
+    throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+  }
+
+  const collected: SupabasePhotoRow[] = [];
+
+  for (const query of queries) {
+    const seqs = Array.from(
+      new Set(query.seqNums.filter((n) => Number.isFinite(n) && n > 0).map((n) => Math.floor(n)))
+    );
+    if (!query.albumId || seqs.length === 0) continue;
+
+    const foundSeqs = new Set<number>();
+    for (let i = 0; i < seqs.length; i += 150) {
+      const chunk = seqs.slice(i, i + 150);
+      const { data, error } = await supabase
+        .from('photos')
+        .select('*')
+        .eq('album_id', query.albumId)
+        .in('seq_num', chunk);
+
+      if (error) {
+        if (isSupabaseQuotaError(error)) {
+          reportSupabaseQuotaExceeded('photos');
+          throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+        }
+        throw new Error(`Fotoğraf kodları sorgulanamadı: ${error.message}`);
+      }
+
+      for (const row of (data || []) as SupabasePhotoRow[]) {
+        collected.push(row);
+        foundSeqs.add(row.seq_num);
+      }
+    }
+
+    const missingSeqs = seqs.filter((n) => !foundSeqs.has(n));
+    if (missingSeqs.length > 0) {
+      const codeVariants = Array.from(
+        new Set(missingSeqs.flatMap((n) => [formatPhotoCode(n), String(n)]))
+      );
+      for (let i = 0; i < codeVariants.length; i += 150) {
+        const chunk = codeVariants.slice(i, i + 150);
+        const { data, error } = await supabase
+          .from('photos')
+          .select('*')
+          .eq('album_id', query.albumId)
+          .in('code', chunk);
+        if (!error && data) {
+          for (const row of data as SupabasePhotoRow[]) {
+            if (!collected.some((existing) => existing.id === row.id)) {
+              collected.push(row);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  resetSupabaseQuotaCooldown();
+  return collected.map((row) => mapPhotoRowToPhotoItem(row));
+}
+
 export interface NewPhotoInsertRow {
   album_id: string;
   seq_num: number;
@@ -884,4 +956,176 @@ export async function recordNewsViewInSupabase(newsId: string): Promise<boolean>
   } finally {
     inFlightViewKeys.delete(key);
   }
+}
+
+// ============================================================================
+// SITE SETTINGS: AD BANNERS (PUBLIC READ, ADMIN-ONLY WRITE)
+// ============================================================================
+
+function normalizeAdLinkUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return undefined;
+}
+
+function normalizeAdBgColor(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return trimmed;
+  return undefined;
+}
+
+export function mergeAdSlotsWithDefaults(rawSlots: unknown): AdSlot[] {
+  const savedById = new Map<string, Record<string, unknown>>();
+  if (Array.isArray(rawSlots)) {
+    for (const item of rawSlots) {
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.id === 'string' && rec.id.trim()) {
+          savedById.set(rec.id.trim(), rec);
+        }
+      }
+    }
+  }
+
+  return INITIAL_AD_SLOTS.map((baseSlot) => {
+    const saved = savedById.get(baseSlot.id);
+    if (!saved) {
+      return { ...baseSlot };
+    }
+
+    const hasImageField = Object.prototype.hasOwnProperty.call(saved, 'imageUrl');
+    const resolvedImage = hasImageField
+      ? sanitizeImageUrl(typeof saved.imageUrl === 'string' ? saved.imageUrl : '') || undefined
+      : baseSlot.imageUrl;
+
+    const hasLinkField = Object.prototype.hasOwnProperty.call(saved, 'linkUrl');
+    const resolvedLink = hasLinkField
+      ? normalizeAdLinkUrl(saved.linkUrl)
+      : baseSlot.linkUrl;
+
+    const hasSponsorField = Object.prototype.hasOwnProperty.call(saved, 'sponsorTitle');
+    const resolvedSponsor = hasSponsorField
+      ? typeof saved.sponsorTitle === 'string' && saved.sponsorTitle.trim()
+        ? saved.sponsorTitle.trim()
+        : undefined
+      : baseSlot.sponsorTitle;
+
+    const hasBgField = Object.prototype.hasOwnProperty.call(saved, 'backgroundColor');
+    const resolvedBg = hasBgField
+      ? normalizeAdBgColor(saved.backgroundColor)
+      : baseSlot.backgroundColor;
+
+    const resolvedFit: 'cover' | 'contain' | undefined =
+      saved.objectFit === 'cover' || saved.objectFit === 'contain'
+        ? saved.objectFit
+        : baseSlot.objectFit;
+
+    return {
+      ...baseSlot,
+      imageUrl: resolvedImage,
+      linkUrl: resolvedLink,
+      sponsorTitle: resolvedSponsor,
+      backgroundColor: resolvedBg,
+      objectFit: resolvedFit,
+    };
+  });
+}
+
+function isMissingSiteSettingsError(error: { code?: string; message?: string; status?: number } | null | undefined): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toUpperCase();
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    code === '42501' ||
+    error.status === 404 ||
+    msg.includes('site_settings') ||
+    msg.includes('permission denied') ||
+    msg.includes('does not exist')
+  );
+}
+
+export async function fetchAdSlotsFromSupabase(): Promise<AdSlot[] | null> {
+  if (isSupabaseQuotaCoolingDown()) {
+    return null;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('id', 'ad_slots')
+      .maybeSingle();
+
+    if (error) {
+      if (isSupabaseQuotaError(error)) {
+        reportSupabaseQuotaExceeded('site_settings');
+      }
+      return null;
+    }
+
+    if (!data || !data.value || typeof data.value !== 'object') {
+      return null;
+    }
+
+    const rawSlots = (data.value as { slots?: unknown }).slots;
+    if (!Array.isArray(rawSlots)) {
+      return null;
+    }
+
+    return mergeAdSlotsWithDefaults(rawSlots);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAdSlotsInSupabase(slots: AdSlot[]): Promise<AdSlot[]> {
+  const normalized = mergeAdSlotsWithDefaults(slots).map((slot) => ({
+    id: slot.id,
+    imageUrl: slot.imageUrl || '',
+    linkUrl: slot.linkUrl || '',
+    sponsorTitle: slot.sponsorTitle || '',
+    backgroundColor: slot.backgroundColor || '',
+    objectFit: slot.objectFit || 'contain',
+  }));
+
+  const { data, error } = await supabase
+    .from('site_settings')
+    .upsert(
+      {
+        id: 'ad_slots',
+        value: { slots: normalized },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    )
+    .select('value')
+    .single();
+
+  if (error) {
+    if (isSupabaseQuotaError(error)) {
+      reportSupabaseQuotaExceeded('site_settings');
+      throw new SupabaseQuotaError(getSupabaseQuotaErrorMessage());
+    }
+    if (isMissingSiteSettingsError(error)) {
+      throw new Error(
+        `${MISSING_SITE_SETTINGS_PREFIX} Reklamları tüm ziyaretçilere kaydetmek için Supabase SQL Editor'de site_settings tablosunu 1 kez oluşturmanız gerekir.`
+      );
+    }
+    throw new Error(`Reklam ayarları kaydedilemedi: ${error.message}`);
+  }
+
+  const savedRaw = (data?.value as { slots?: unknown } | null)?.slots;
+  return mergeAdSlotsWithDefaults(savedRaw ?? normalized);
 }
