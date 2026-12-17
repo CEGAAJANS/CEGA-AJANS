@@ -22,7 +22,7 @@ const VAPID_SUBJECT = 'mailto:info@cegaajansphoto.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-worker-secret',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
@@ -2576,7 +2576,7 @@ Deno.serve(async (req) => {
       bodyParams.force === true ||
       bodyParams.force === 'true';
     const liveOnlyMode = modeParam === 'live' && !forceFull;
-    maxBrowserlessThisRun = forceFull ? 10 : 2;
+    maxBrowserlessThisRun = forceFull ? 10 : liveOnlyMode ? 3 : 4;
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -2595,22 +2595,56 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Authenticated worker auth check (GitHub Actions / external headless solver)
-    const isAuthorizedWorker = (() => {
-      const authHeader = (req.headers.get('authorization') || '').trim();
+    // Authenticated worker auth check (GitHub Actions / Chrome Extension)
+    let workerAuthDetail = 'missing_credentials';
+    const isAuthorizedWorker = await (async () => {
+      const rawAuth = (req.headers.get('authorization') || '').trim();
+      const bearerToken = rawAuth.replace(/^Bearer\s+/i, '').trim();
+      const apiKeyHeader = (req.headers.get('apikey') || '').trim();
       const workerSecret = (req.headers.get('x-worker-secret') || '').trim();
       const customSecret = Deno.env.get('KTFF_WORKER_SECRET')?.trim() || '';
-      return (
-        authHeader === `Bearer ${serviceRoleKey}` ||
+      const trimmedServiceKey = serviceRoleKey.trim();
+
+      if (
+        (bearerToken && bearerToken === trimmedServiceKey) ||
+        (apiKeyHeader && apiKeyHeader === trimmedServiceKey) ||
         (customSecret.length > 0 && workerSecret === customSecret)
+      ) {
+        return true;
+      }
+
+      // Check candidate key via Supabase Auth Admin API (supports rotated service_role JWT or sb_secret_ keys)
+      const candidates = Array.from(
+        new Set([bearerToken, apiKeyHeader, workerSecret].filter((k) => k.length > 10))
       );
+      for (const candidate of candidates) {
+        if (candidate.startsWith('sb_publishable_')) {
+          workerAuthDetail = 'publishable_key_not_allowed';
+          continue;
+        }
+        try {
+          const authCheck = await fetch(`${supabaseUrl}/auth/v1/admin/users?per_page=1`, {
+            headers: {
+              apikey: candidate,
+              Authorization: `Bearer ${candidate}`,
+            },
+          });
+          if (authCheck.ok) {
+            return true;
+          }
+          workerAuthDetail = `auth_admin_${authCheck.status}`;
+        } catch {
+          workerAuthDetail = 'auth_admin_network_error';
+        }
+      }
+      return false;
     })();
 
     // Worker endpoint 1: list matches that currently need detail enrichment (0 credits!)
     if (modeParam === 'pending-details') {
       if (!isAuthorizedWorker) {
         return new Response(
-          JSON.stringify({ ok: false, error: 'Unauthorized worker' }),
+          JSON.stringify({ ok: false, error: `Unauthorized worker (${workerAuthDetail})` }),
           { status: 401, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
         );
       }
@@ -3459,7 +3493,7 @@ Deno.serve(async (req) => {
     const changedTargetIds = new Set(changedTargets.map((m) => m.id));
     const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
     const THIRTY_SIX_HOURS_MS = 36 * 60 * 60 * 1000;
-    const isHourlyFullRetryWindow = new Date(nowMs).getUTCMinutes() < 20;
+    const isHourlyFullRetryWindow = new Date(nowMs).getUTCMinutes() < 12;
 
     await runWithConcurrency(detailTargets, hasSolverConfigured ? 2 : 6, async (match) => {
       if (!match.match_url) return;
@@ -3469,6 +3503,8 @@ Deno.serve(async (req) => {
       const isRecentAudit = recentAuditIds.has(match.id);
       const isChanged = changedTargetIds.has(match.id);
       const isLiveLeague = isLiveTrackedLeague(match.league_slug, match.league);
+      const leagueNormKey = normalizeTr(`${match.league_slug || ''} ${match.league || ''}`);
+      const isYouthWalkoverProneLeague = /\b(a2|u1[0-9]|u2[0-1])\b/i.test(leagueNormKey);
       const kickoffMs =
         match.match_time && !isCyprusMidnightIso(match.match_time)
           ? Date.parse(match.match_time)
@@ -3491,8 +3527,9 @@ Deno.serve(async (req) => {
         (match._isPlayed && (match.referees.length === 0 || isPlaceholderStadium(match.stadium)));
 
       // Ultra credit-saver solver gate:
-      // - When GitHub Actions live worker has ALREADY ingested goals & lineups, spend 0 external solver credits!
-      // - Only fall back to external solver (e.g. Scrape.do) if critical goals/shootout/lineups are still missing.
+      // - When GitHub Actions or Chrome Extension has ALREADY ingested goals & lineups, spend 0 external solver credits!
+      // - Run hourly backfill once per hour (:00 tick) for any non-youth league (Süper Lig, 1. Lig, Kupa, BTM, Kadınlar)
+      //   within 36h that is still missing official goal scorers, plus lineups for live-tracked leagues.
       const isChangedStillMissingDetail =
         hasMissingGoalEvents(match) ||
         needsCupOrShootoutRefresh(match, prev) ||
@@ -3502,10 +3539,10 @@ Deno.serve(async (req) => {
         : isChanged
           ? isChangedStillMissingDetail
           : !liveOnlyMode &&
-            isLiveLeague &&
             isWithin36h &&
             isHourlyFullRetryWindow &&
-            (hasMissingGoalEvents(match) || !hasAnyLineups(match.lineups));
+            ((hasMissingGoalEvents(match) && !isYouthWalkoverProneLeague) ||
+              (isLiveLeague && !hasAnyLineups(match.lineups)));
 
       // Live KTFF match pages show "MAÇ DEVAM EDİYOR" on summary tab, so fetch ?tab=events directly when live with goals
       const preferEventsTabFirst =

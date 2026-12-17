@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "CegaAjans KTFF Canlı & Detay Senkronu",
+  "version": "1.0.0",
+  "description": "KTFF maç golleri, kadrolar ve hakem bilgilerini kendi tarayıcı IP'nizle sınırsız ve ücretsiz olarak Supabase'e aktarır.",
+  "permissions": [
+    "alarms",
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://ktff.org/*",
+    "https://www.ktff.org/*",
+    "https://*.supabase.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CegaAjans KTFF Senkronu"
+  }
+}

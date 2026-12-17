@@ -2183,6 +2183,17 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
   const rawHomeForm = parseJsonValue(row.home_form ?? row.homeForm);
   const rawAwayForm = parseJsonValue(row.away_form ?? row.awayForm);
 
+  // Temporarily hide KTFF Süper Kupa match 25777 while KTFF leaves it stuck as unplayed on 2026-09-03
+  if (
+    id === '25777' &&
+    !phase.isLive &&
+    !phase.isPlayed &&
+    typeof kickoffIso === 'string' &&
+    kickoffIso.startsWith('2026-09-03')
+  ) {
+    return null;
+  }
+
   return {
     id,
     leagueName,
@@ -2261,8 +2272,13 @@ export function buildKtffLivePayloadFromMatches(matches: KtffMatchItem[]): KtffL
     .filter((m) => m.isLive)
     .sort((a, b) => getMatchSortTimestamp(a) - getMatchSortTimestamp(b));
 
+  const staleCutoffMs = Date.now() - 12 * 60 * 60 * 1000;
   const todayMatches = matches
-    .filter((m) => !m.isLive && !m.isPlayed)
+    .filter((m) => {
+      if (m.isLive || m.isPlayed) return false;
+      const ts = getMatchSortTimestamp(m);
+      return ts <= 0 || ts >= staleCutoffMs;
+    })
     .sort((a, b) => getMatchSortTimestamp(a) - getMatchSortTimestamp(b));
 
   const recentResults = matches
