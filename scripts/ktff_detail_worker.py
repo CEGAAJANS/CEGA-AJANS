@@ -1,24 +1,20 @@
 #!/usr/bin/env python3
 """
-KTFF Continuous 10-Second Live Match & Detail Worker (GitHub Actions)
---------------------------------------------------------------------
+KTFF Continuous 10-Second Live Match & Detail Worker (GitHub Actions - Camoufox Fail-Fast)
+------------------------------------------------------------------------------------------
 1) --check-only mode (fast ~2s, zero installs):
    Checks https://ktff.org/canli-maclar + ktff-sync?mode=pending-details.
    Exits cleanly if there are no live matches, no matches starting within 25m,
    and no pending detail enrichments.
 2) Live / Detail mode:
-   - Opens ONE headless Chrome UC session (Xvfb), clears Cloudflare once, and
-     reuses the session for parallel in-browser fetches (supports 10+ simultaneous
-     live matches in ~1-2 seconds!).
-   - Enriches any recent backlog matches missing goals/lineups/referees.
-   - If ANY match is live OR kicking off within 25 minutes, stays alive in a
-     continuous 10-second loop until EVERY live match is 100% confirmed finished
-     (including 110'-140'+ extra time & penalty shootouts) plus post-match
-     final verification passes!
-   - The instant a score changes on /canli-maclar, immediately fetches
-     ?tab=events via the warm Chrome session, ingests the goal scorer into
-     Supabase (mode=ingest-detail), and triggers ktff-sync?mode=live so Web Push
-     notifications carry the scorer name immediately with 0 external solver credits.
+   - Opens ONE anti-detect Camoufox Firefox session (Xvfb + humanize), solves
+     Cloudflare Turnstile/JS challenge once, and reuses the cf_clearance session
+     for parallel in-browser fetches (6+ URLs in ~1-2s).
+   - FAIL-FAST PROTECTION: If Cloudflare blocks the runner's datacenter IP on
+     the first seed URL (~25s), aborts immediately instead of looping 24 URLs
+     for 9+ minutes!
+   - When Cloudflare clears, enriches backlog matches AND stays alive at 10s
+     intervals during live matches (90'+ET+Penalties) + post-match confirmation.
 """
 
 from __future__ import annotations
@@ -36,8 +32,8 @@ from typing import Any
 DEFAULT_SUPABASE_URL = "https://vgnwzczkskytuozuducz.supabase.co"
 KTFF_BASE = "https://ktff.org"
 USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) "
+    "Gecko/20100101 Firefox/135.0"
 )
 
 
@@ -200,7 +196,7 @@ def is_cloudflare_blocked(html: str) -> bool:
         return True
     return bool(
         re.search(
-            r"cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare|challenges\.cloudflare\.com",
+            r"cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare|challenges\.cloudflare\.com|Enable JavaScript and cookies to continue",
             html,
             re.IGNORECASE,
         )
@@ -213,83 +209,118 @@ def run_browser_worker(
     supabase_url: str,
     service_key: str,
 ) -> None:
-    from seleniumbase import SB  # type: ignore
+    from camoufox.sync_api import Camoufox  # type: ignore
 
     poll_interval = max(8, int(os.environ.get("POLL_INTERVAL_SECONDS") or "10"))
-    # Up to 195 minutes (~3h15m) per shift — easily covers full 90'+HT+ET+Penalties!
+    # Up to 195 minutes (~3h15m) per shift — covers full 90'+HT+ET+Penalties!
     max_runtime = max(300, int(os.environ.get("MAX_RUNTIME_SECONDS") or "11700"))
     started_at = time.monotonic()
 
     cf_ready = False
+    cf_hard_blocked = False
 
-    def wait_for_match_page(sb: Any) -> str:
-        for attempt in range(6):
-            html = sb.get_page_source()
-            if not is_cloudflare_blocked(html):
+    def try_click_turnstile(page: Any) -> None:
+        try:
+            for frame in page.frames:
+                furl = (frame.url or "").lower()
+                if "challenges.cloudflare.com" in furl or "turnstile" in furl:
+                    checkbox = frame.locator("input[type='checkbox'], .cb-i, label").first
+                    if checkbox.count() > 0:
+                        checkbox.click(timeout=2000)
+                        return
+        except Exception:
+            pass
+        try:
+            box = page.locator("iframe[src*='challenges.cloudflare.com']").first.bounding_box()
+            if box:
+                page.mouse.click(box["x"] + 28, box["y"] + box["height"] / 2)
+        except Exception:
+            pass
+
+    def wait_for_match_page(page: Any, max_wait_s: float = 24.0) -> str:
+        deadline = time.monotonic() + max_wait_s
+        attempt = 0
+        while time.monotonic() < deadline:
+            attempt += 1
+            try:
+                html = page.content()
+            except Exception:
+                html = ""
+            if html and not is_cloudflare_blocked(html):
                 return html
-            if attempt in (1, 3, 5):
-                try:
-                    sb.uc_gui_click_captcha()
-                except Exception:
-                    pass
-            time.sleep(3)
-        return sb.get_page_source()
+            if attempt in (2, 4, 6):
+                try_click_turnstile(page)
+            time.sleep(2.5)
+        try:
+            return page.content()
+        except Exception:
+            return ""
 
-    def ensure_cf_session(sb: Any, seed_url: str) -> str:
-        nonlocal cf_ready
-        if not seed_url:
+    def ensure_cf_session(page: Any, seed_url: str) -> str:
+        nonlocal cf_ready, cf_hard_blocked
+        if not seed_url or cf_hard_blocked:
             return ""
         try:
-            sb.uc_open_with_reconnect(seed_url, 4)
-            html = wait_for_match_page(sb)
-            if not is_cloudflare_blocked(html):
+            print(f"[worker] Opening Camoufox session on seed URL: {seed_url}")
+            page.goto(seed_url, wait_until="domcontentloaded", timeout=28000)
+            html = wait_for_match_page(page, max_wait_s=24.0)
+            if html and not is_cloudflare_blocked(html):
                 cf_ready = True
+                print("[worker] Cloudflare session READY via Camoufox!")
                 return html
         except Exception as exc:
-            print(f"[worker] Cloudflare warm-up failed for {seed_url}: {exc}")
+            print(f"[worker] Camoufox warm-up error for {seed_url}: {exc}")
+
         cf_ready = False
+        cf_hard_blocked = True
+        print(
+            "[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear on this runner IP (~25s). "
+            "Exiting cleanly without burning runner minutes; Chrome Extension or Scrape.do will handle details."
+        )
         return ""
 
-    def fetch_urls_parallel(sb: Any, urls: list[str]) -> dict[str, str]:
-        """Fetch up to 6 URLs in parallel inside Chrome reusing cf_clearance cookie (~1-2s total)."""
-        nonlocal cf_ready
+    def fetch_urls_parallel(page: Any, urls: list[str]) -> dict[str, str]:
+        """Fetch up to 6 URLs in parallel inside Camoufox reusing cf_clearance (~1-2s total)."""
+        nonlocal cf_ready, cf_hard_blocked
+        if cf_hard_blocked:
+            return {}
         unique_urls = [u for u in dict.fromkeys(urls) if u]
         if not unique_urls:
             return {}
 
         out: dict[str, str] = {}
         if not cf_ready:
-            first_html = ensure_cf_session(sb, unique_urls[0])
-            if first_html:
-                out[unique_urls[0]] = first_html
+            first_html = ensure_cf_session(page, unique_urls[0])
+            if not first_html:
+                return {}
+            out[unique_urls[0]] = first_html
 
         remaining = [u for u in unique_urls if u not in out]
-        if not remaining:
+        if not remaining or cf_hard_blocked:
             return out
 
-        # Run in parallel batches of 6 inside the open browser session
         batch_size = 6
         for i in range(0, len(remaining), batch_size):
             batch = remaining[i : i + batch_size]
+            if cf_hard_blocked:
+                break
+
             if cf_ready:
                 try:
-                    sb.set_script_timeout(25)
-                    fetched = sb.execute_async_script(
-                        """
-                        const targets = arguments[0];
-                        const done = arguments[arguments.length - 1];
-                        Promise.all(targets.map(async (u) => {
-                          try {
-                            const r = await fetch(u, { credentials: 'include', cache: 'no-store' });
-                            if (!r.ok) return [u, ''];
-                            const t = await r.text();
-                            return [u, t || ''];
-                          } catch (e) {
-                            return [u, ''];
-                          }
-                        })).then(entries => done(Object.fromEntries(entries)))
-                           .catch(() => done({}));
-                        """,
+                    fetched = page.evaluate(
+                        """async (targets) => {
+                          const entries = await Promise.all(targets.map(async (u) => {
+                            try {
+                              const r = await fetch(u, { credentials: 'include', cache: 'no-store' });
+                              if (!r.ok) return [u, ''];
+                              const t = await r.text();
+                              return [u, t || ''];
+                            } catch (e) {
+                              return [u, ''];
+                            }
+                          }));
+                          return Object.fromEntries(entries);
+                        }""",
                         batch,
                     )
                     if isinstance(fetched, dict):
@@ -302,48 +333,43 @@ def run_browser_worker(
                                 blocked_any = True
                         if not blocked_any:
                             continue
-                        # Cookie expired mid-match — re-solve Cloudflare once and retry missing URLs
-                        print("[worker] Cloudflare challenge re-triggered; refreshing session...")
+                        print("[worker] Cloudflare challenge re-triggered; attempting single refresh...")
                         cf_ready = False
                 except Exception as exc:
-                    print(f"[worker] Parallel browser fetch error: {exc}")
+                    print(f"[worker] Parallel browser fetch warning: {exc}")
                     cf_ready = False
 
-            # Sequential recovery for any URL not yet retrieved
-            for u in batch:
-                if u in out:
-                    continue
-                html = ensure_cf_session(sb, u)
-                if html:
-                    out[u] = html
-                    # Once recovered, finish remaining items in this batch via fast fetch
-                    rest_in_batch = [r for r in batch if r not in out]
-                    if rest_in_batch and cf_ready:
-                        try:
-                            fetched2 = sb.execute_async_script(
-                                """
-                                const targets = arguments[0];
-                                const done = arguments[arguments.length - 1];
-                                Promise.all(targets.map(async (u) => {
-                                  try {
-                                    const r = await fetch(u, { credentials: 'include', cache: 'no-store' });
-                                    if (!r.ok) return [u, ''];
-                                    return [u, await r.text()];
-                                  } catch (e) {
-                                    return [u, ''];
-                                  }
-                                })).then(entries => done(Object.fromEntries(entries)))
-                                   .catch(() => done({}));
-                                """,
-                                rest_in_batch,
-                            )
-                            if isinstance(fetched2, dict):
-                                for ru, rhtml in fetched2.items():
-                                    if isinstance(rhtml, str) and not is_cloudflare_blocked(rhtml):
-                                        out[ru] = rhtml
-                        except Exception:
-                            pass
-                        break
+            # Single recovery attempt — if it fails, fail fast rather than looping 24 URLs
+            missing_in_batch = [u for u in batch if u not in out]
+            if missing_in_batch:
+                recovered = ensure_cf_session(page, missing_in_batch[0])
+                if not recovered:
+                    break
+                out[missing_in_batch[0]] = recovered
+                rest = missing_in_batch[1:]
+                if rest and cf_ready:
+                    try:
+                        fetched2 = page.evaluate(
+                            """async (targets) => {
+                              const entries = await Promise.all(targets.map(async (u) => {
+                                try {
+                                  const r = await fetch(u, { credentials: 'include', cache: 'no-store' });
+                                  if (!r.ok) return [u, ''];
+                                  return [u, (await r.text()) || ''];
+                                } catch (e) {
+                                  return [u, ''];
+                                }
+                              }));
+                              return Object.fromEntries(entries);
+                            }""",
+                            rest,
+                        )
+                        if isinstance(fetched2, dict):
+                            for ru, rhtml in fetched2.items():
+                                if isinstance(rhtml, str) and not is_cloudflare_blocked(rhtml):
+                                    out[ru] = rhtml
+                    except Exception:
+                        pass
 
         return out
 
@@ -391,10 +417,8 @@ def run_browser_worker(
         except Exception as exc:
             print(f"[worker] Trigger ktff-sync?mode=live warning: {exc}")
 
-    # Track per-match live state across the continuous loop
     match_state: dict[str, dict[str, Any]] = {}
     seen_live_urls: dict[str, str] = {}
-    # Post-match confirmation schedule: match_id -> {url, pass1_at, pass2_at, pass1_done, pass2_done}
     finalize_queue: dict[str, dict[str, Any]] = {}
 
     pending_res = initial_pending_res
@@ -403,20 +427,23 @@ def run_browser_worker(
     consecutive_idle_checks = 0
     loop_count = 0
 
-    with SB(uc=True, xvfb=True, headless=False) as sb:
+    headless_mode: Any = "virtual" if os.environ.get("DISPLAY") else True
+
+    with Camoufox(headless=headless_mode, humanize=True, os="windows") as browser:
+        page = browser.new_page()
+        page.set_default_timeout(25000)
+
         while True:
             loop_count += 1
             now = time.monotonic()
             elapsed = now - started_at
 
-            # 1) Fetch /canli-maclar directly (fast ~200ms, never Cloudflare-blocked)
             if loop_count == 1 and initial_live_cards is not None:
                 live_cards = initial_live_cards
             else:
                 live_html = fetch_direct_html(f"{KTFF_BASE}/canli-maclar", timeout=10)
                 live_cards = parse_live_matches_page(live_html)
 
-            # 2) Refresh pending-details from Supabase every 30s (or when live count changes)
             if loop_count > 1 and (now - last_pending_poll_at >= 30):
                 try:
                     pending_res = call_ktff_sync(
@@ -433,7 +460,6 @@ def run_browser_worker(
             db_has_live = bool(pending_res.get("hasLiveMatches"))
             db_has_starting_soon = bool(pending_res.get("hasStartingSoon"))
 
-            # 3) Detect newly finished matches (were live on /canli-maclar, now disappeared)
             for prev_id, prev_url in list(seen_live_urls.items()):
                 if prev_id not in live_cards and prev_id not in finalize_queue:
                     print(
@@ -447,19 +473,15 @@ def run_browser_worker(
                         "pass2_done": False,
                     }
 
-            # Register all currently live matches
             for mid, card in live_cards.items():
                 if card.get("match_url"):
                     seen_live_urls[mid] = card["match_url"]
-                # If a match reappeared (e.g. entered Extra Time / Penalties!), cancel finalize
                 if mid in finalize_queue:
                     del finalize_queue[mid]
 
-            # 4) Decide which URLs need fetching on THIS 10-second tick
-            fetch_plan: dict[str, dict[str, Any]] = {}  # match_id -> {base_url, tabs: set[str], urgent: bool}
+            fetch_plan: dict[str, dict[str, Any]] = {}
             urgent_score_changed = False
 
-            # 4a) Live matches from /canli-maclar (and DB live matches)
             active_live_ids = set(live_cards.keys()) | {
                 mid for mid, item in pending_by_id.items() if item.get("isLive")
             }
@@ -523,7 +545,6 @@ def run_browser_worker(
                 elif missing_goals and (now - st["last_events_at"] >= 15):
                     tabs.add("events")
                 elif now - st["last_events_at"] >= 35:
-                    # Periodic live refresh for cards, substitutions, extra-time & penalties
                     tabs.add("events")
 
                 need_lineups = (not st["lineups_complete"]) and (
@@ -547,7 +568,6 @@ def run_browser_worker(
                         "urgent": score_changed,
                     }
 
-            # 4b) Starting-soon matches (pre-match lineups & referees!)
             for mid, pitem in pending_by_id.items():
                 if mid in fetch_plan or not pitem.get("isStartingSoon"):
                     continue
@@ -573,7 +593,6 @@ def run_browser_worker(
                 if tabs:
                     fetch_plan[mid] = {"base_url": base_url, "tabs": tabs, "urgent": False}
 
-            # 4c) Post-match finalization passes (guarantees stoppage goals, FT & penalty shootout!)
             finalized_this_tick: list[str] = []
             for mid, fjob in list(finalize_queue.items()):
                 if not fjob["pass1_done"] and now >= fjob["pass1_at"]:
@@ -593,7 +612,6 @@ def run_browser_worker(
                     fjob["pass2_done"] = True
                     finalized_this_tick.append(mid)
 
-            # 4d) One-time backlog enrichment pass for recently played matches missing details
             if not backlog_swept:
                 backlog_swept = True
                 backlog_count = 0
@@ -619,9 +637,8 @@ def run_browser_worker(
                     if backlog_count >= 12:
                         break
 
-            # 5) Execute all planned URL fetches in parallel inside the single Chrome session!
             if fetch_plan:
-                url_to_job: list[tuple[str, str, str]] = []  # (url, match_id, tab)
+                url_to_job: list[tuple[str, str, str]] = []
                 for mid, plan in fetch_plan.items():
                     base_url = plan["base_url"]
                     for tab in sorted(plan["tabs"]):
@@ -637,7 +654,13 @@ def run_browser_worker(
                             continue
                         url_to_job.append((u, mid, tab))
 
-                fetched_map = fetch_urls_parallel(sb, [u for u, _, _ in url_to_job])
+                fetched_map = fetch_urls_parallel(page, [u for u, _, _ in url_to_job])
+
+                if cf_hard_blocked:
+                    print(
+                        f"[worker] Exiting early in {int(time.monotonic() - started_at)}s due to hard Cloudflare block on runner IP."
+                    )
+                    break
 
                 per_match_html: dict[str, dict[str, str]] = {}
                 for u, mid, tab in url_to_job:
@@ -682,17 +705,13 @@ def run_browser_worker(
                         f"ev={res.get('eventsCount')} lu={res.get('hasLineups')} ref={res.get('refereesCount')}"
                     )
 
-                # Immediately notify ktff-sync?mode=live on score changes or final whistle
-                # so Web Push fires right away with the scorer name & 0 external credits!
                 if urgent_score_changed or ingested_any_urgent or finalized_this_tick:
                     trigger_live_push_sync()
 
-            # Clean up completed post-match jobs
             for mid in list(finalize_queue.keys()):
                 if finalize_queue[mid]["pass1_done"] and finalize_queue[mid]["pass2_done"]:
                     del finalize_queue[mid]
 
-            # 6) Decide whether to KEEP RUNNING or cleanly exit
             has_unverified_finishes = len(finalize_queue) > 0
             still_active = (
                 len(live_cards) > 0
@@ -709,13 +728,11 @@ def run_browser_worker(
                         f"exiting cleanly so queued workflow shift takes over seamlessly."
                     )
                     break
-                # Wait up to poll_interval seconds for next 10s tick
                 tick_used = time.monotonic() - now
                 sleep_sec = max(2.0, poll_interval - tick_used)
                 time.sleep(sleep_sec)
             else:
                 consecutive_idle_checks += 1
-                # Double-check with fresh DB poll before exiting after a live session
                 if seen_live_urls and consecutive_idle_checks < 3:
                     print(
                         f"[worker] All matches appear finished (confirm {consecutive_idle_checks}/3); "
