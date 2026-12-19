@@ -5,7 +5,6 @@ import {
   Award,
   Calendar,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
@@ -31,6 +30,11 @@ import {
 import { isFavoriteTeamMatchName } from '../utils/favoriteTeam';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
+import {
+  CompactSelectDropdown,
+  LeagueLogoBadge,
+  LeagueSelectDropdown,
+} from './LeagueSelectDropdown';
 import { useLanguage } from '../lib/i18n';
 
 interface KtffCenterPageProps {
@@ -583,61 +587,59 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     </div>
   );
 
-  const renderWeekControls = (showAllOption = true) =>
-    availableWeeks.length > 0 ? (
-      <div className="flex flex-wrap items-center justify-between gap-2">
+  const renderWeekControls = (showAllOption = true) => {
+    if (availableWeeks.length === 0) return null;
+    const weekOptions = [
+      ...(showAllOption ? [{ value: 'all', label: t('allWeeks') }] : []),
+      ...[...availableWeeks].reverse().map((wk) => ({
+        value: String(wk),
+        label: `${wk}. Hafta`,
+      })),
+    ];
+
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
         <button
           type="button"
           disabled={!canGoPrevWeek}
           onClick={handleStepPrevWeek}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] hover:text-zinc-950 dark:hover:text-white disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="min-h-[40px] inline-flex items-center justify-center sm:justify-start gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/80 dark:bg-white/[0.03] text-[11.5px] sm:text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.07] hover:text-zinc-950 dark:hover:text-white disabled:opacity-35 disabled:pointer-events-none transition-colors whitespace-nowrap cursor-pointer"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
-          <span>{lang === 'en' ? 'Prev Week' : 'Önceki Hafta'}</span>
+          <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {lang === 'en' ? 'Prev' : 'Önceki'}
+            <span className="hidden min-[390px]:inline">
+              {lang === 'en' ? ' Week' : ' Hafta'}
+            </span>
+          </span>
         </button>
 
-        <div className="relative inline-flex items-center">
-          <select
-            aria-label="Hafta seçimi"
-            value={activeWeekForView !== null ? String(activeWeekForView) : 'all'}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSelectedWeek(val === 'all' ? 'all' : Number(val));
-            }}
-            className="appearance-none pl-3 pr-7 py-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#191C26] text-xs font-bold text-zinc-950 dark:text-white cursor-pointer focus:outline-none focus:border-red-500"
-          >
-            {showAllOption && (
-              <option
-                value="all"
-                className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
-              >
-                {t('allWeeks')}
-              </option>
-            )}
-            {[...availableWeeks].reverse().map((wk) => (
-              <option
-                key={wk}
-                value={String(wk)}
-                className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
-              >
-                {wk}. Hafta
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-400 pointer-events-none absolute right-2" />
-        </div>
+        <CompactSelectDropdown
+          ariaLabel="Hafta seçimi"
+          value={activeWeekForView !== null ? String(activeWeekForView) : 'all'}
+          options={weekOptions}
+          onChange={(val) => {
+            setSelectedWeek(val === 'all' ? 'all' : Number(val));
+          }}
+        />
 
         <button
           type="button"
           disabled={!canGoNextWeek}
           onClick={handleStepNextWeek}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] hover:text-zinc-950 dark:hover:text-white disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="min-h-[40px] inline-flex items-center justify-center sm:justify-end gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/80 dark:bg-white/[0.03] text-[11.5px] sm:text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.07] hover:text-zinc-950 dark:hover:text-white disabled:opacity-35 disabled:pointer-events-none transition-colors whitespace-nowrap cursor-pointer"
         >
-          <span>{lang === 'en' ? 'Next Week' : 'Sonraki Hafta'}</span>
-          <ChevronRight className="w-3.5 h-3.5" />
+          <span>
+            {lang === 'en' ? 'Next' : 'Sonraki'}
+            <span className="hidden min-[390px]:inline">
+              {lang === 'en' ? ' Week' : ' Hafta'}
+            </span>
+          </span>
+          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>
-    ) : null;
+    );
+  };
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-11">
@@ -667,69 +669,56 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
           </h1>
         </div>
 
-        {/* Single Clean Control Bar replacing the 15-button multi-row dump */}
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {/* Sleek League Dropdown */}
-          <div className="relative flex-1 sm:flex-initial min-w-[215px] sm:min-w-[260px]">
-            <select
-              aria-label={t('selectLeagueLabel')}
-              value={selectedSlug}
-              onChange={(e) => {
-                setSelectedSlug(e.target.value);
-                setSelectedWeek('auto');
-              }}
-              className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs sm:text-sm font-bold text-zinc-950 dark:text-white shadow-xs cursor-pointer focus:outline-none focus:border-red-500"
-            >
-              {leagues.map((lg) => (
-                <option
-                  key={lg.slug}
-                  value={lg.slug}
-                  className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
+        {/* Single Clean Control Bar with Official KTFF League Logos */}
+        <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+          <LeagueSelectDropdown
+            ariaLabel={t('selectLeagueLabel')}
+            value={effectiveSelectedSlug}
+            options={leagues.map((lg) => ({ slug: lg.slug, name: lg.name }))}
+            onChange={(nextSlug) => {
+              setSelectedSlug(nextSlug);
+              setSelectedWeek('auto');
+            }}
+            accent="red"
+            includeAllOption
+            allOptionLabel={t('allLeagues')}
+            allFirst={false}
+            className="w-full sm:w-[270px]"
+          />
+
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex items-center gap-2 w-full sm:w-auto">
+            {/* Search Input */}
+            <div className="relative w-full sm:w-52 min-w-0">
+              <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('searchTeamPlaceholder')}
+                aria-label={t('searchTeamPlaceholder')}
+                className="w-full min-h-[44px] pl-8.5 pr-8 py-2 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-red-500 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('clearFilters')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
                 >
-                  {lg.name}
-                </option>
-              ))}
-              <option
-                value="all"
-                className="bg-white dark:bg-[#181A22] text-zinc-900 dark:text-zinc-100"
-              >
-                {t('allLeagues')}
-              </option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-          </div>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-          {/* Search Input */}
-          <div className="relative w-full sm:w-52">
-            <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('searchTeamPlaceholder')}
-              aria-label={t('searchTeamPlaceholder')}
-              className="w-full pl-8.5 pr-8 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-red-500 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label={t('clearFilters')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onRefreshLive}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>{t('updateData')}</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onRefreshLive}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{t('updateData')}</span>
-          </button>
         </div>
       </div>
 
@@ -839,23 +828,30 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Compact Standings Table with Zone Legend */}
           <div className="lg:col-span-6 rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs dark:shadow-[0_18px_42px_-20px_rgba(0,0,0,0.8)]">
-            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
-                  {selectedLeague?.name} · {t('standings')}
-                </h2>
-                {!isAllLeagues && standings.length > 0 && (
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
-                    {' · '}
-                    {standings.length} {t('teams')}
-                  </p>
-                )}
+            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <LeagueLogoBadge
+                  slug={selectedLeague?.slug}
+                  name={selectedLeague?.name}
+                  sizeClassName="w-7 h-7"
+                />
+                <div className="min-w-0">
+                  <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
+                    {selectedLeague?.name} · {t('standings')}
+                  </h2>
+                  {!isAllLeagues && standings.length > 0 && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
+                      {' · '}
+                      {standings.length} {t('teams')}
+                    </p>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setHubTab('standings')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline whitespace-nowrap cursor-pointer shrink-0"
               >
                 <span>{t('viewFullTable')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -871,8 +867,13 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 <div className="divide-y divide-zinc-200 dark:divide-white/[0.08]">
                   {standingsByLeague.slice(0, 3).map(({ league, rows }) => (
                     <div key={league.slug}>
-                      <div className="px-4 py-2 bg-zinc-50 dark:bg-white/[0.025] text-xs font-bold text-zinc-700 dark:text-zinc-200">
-                        {league.name}
+                      <div className="px-4 py-2 bg-zinc-50 dark:bg-white/[0.025] flex items-center gap-2 text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                        <LeagueLogoBadge
+                          slug={league.slug}
+                          name={league.name}
+                          sizeClassName="w-5 h-5"
+                        />
+                        <span className="truncate">{league.name}</span>
                       </div>
                       {renderStandingsTable(rows.slice(0, 6), true)}
                     </div>
@@ -896,11 +897,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               <>
                 {renderStandingsTable(standings, true)}
                 {standingsZones.length > 0 && (
-                  <div className="px-4 sm:px-5 py-3 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-white/[0.015] flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-zinc-600 dark:text-zinc-300">
+                  <div className="px-3 sm:px-5 py-2.5 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-white/[0.015] flex flex-nowrap items-center justify-between sm:justify-start gap-2 min-[400px]:gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar text-[10px] min-[400px]:text-[11px] text-zinc-600 dark:text-zinc-300">
                     {standingsZones.map((z) => (
-                      <span key={z.label} className="inline-flex items-center gap-1.5">
+                      <span
+                        key={z.label}
+                        className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0"
+                      >
                         <span
-                          className="w-2.5 h-2.5 rounded-sm shrink-0"
+                          className="w-1.5 h-2.5 sm:w-2 sm:h-3 rounded-[2px] shrink-0"
                           style={{ backgroundColor: z.color }}
                         />
                         <span>{z.label}</span>
@@ -914,11 +918,11 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
 
           {/* Right: B4 Matchday Week Stepper + Clean 2-Column Matchday Cards */}
           <div className="lg:col-span-6 space-y-3.5">
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] px-4 py-3 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-red-600 dark:text-red-400" />
-                  <span>
+            <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] px-3.5 sm:px-4 py-3 shadow-xs">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2 min-w-0">
+                  <Calendar className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                  <span className="truncate">
                     {activeWeekForView !== null
                       ? `${activeWeekForView}. Hafta Karşılaşmaları`
                       : t('fixturesAndResults')}
@@ -927,7 +931,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setHubTab('fixtures')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{t('allWeeks')}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -979,16 +983,19 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   key={league.slug}
                   className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs"
                 >
-                  <div className="px-5 py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                        {league.name} · {t('standings')}
-                      </h2>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {isOfficial ? t('officialStandings') : t('computedStandings')}
-                      </p>
+                  <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <LeagueLogoBadge slug={league.slug} name={league.name} sizeClassName="w-7 h-7" />
+                      <div className="min-w-0">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+                          {league.name} · {t('standings')}
+                        </h2>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {isOfficial ? t('officialStandings') : t('computedStandings')}
+                        </p>
+                      </div>
                     </div>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
                       {rows.length} {t('teams')}
                     </span>
                   </div>
@@ -998,18 +1005,25 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             )
           ) : (
             <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs">
-              <div className="px-5 py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-                    {selectedLeague?.name} · {t('standings')}
-                  </h2>
-                  {standings.length > 0 && (
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
-                    </p>
-                  )}
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <LeagueLogoBadge
+                    slug={selectedLeague?.slug}
+                    name={selectedLeague?.name}
+                    sizeClassName="w-7 h-7"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+                      {selectedLeague?.name} · {t('standings')}
+                    </h2>
+                    {standings.length > 0 && (
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
                   {standings.length} {t('teams')}
                 </span>
               </div>
@@ -1030,11 +1044,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 <>
                   {renderStandingsTable(standings, false)}
                   {standingsZones.length > 0 && (
-                    <div className="px-5 py-3 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-white/[0.015] flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+                    <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-white/[0.015] flex flex-nowrap items-center justify-between sm:justify-start gap-2 min-[400px]:gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar text-[10px] min-[400px]:text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-300">
                       {standingsZones.map((z) => (
-                        <span key={z.label} className="inline-flex items-center gap-1.5">
+                        <span
+                          key={z.label}
+                          className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0"
+                        >
                           <span
-                            className="w-2.5 h-2.5 rounded-sm shrink-0"
+                            className="w-1.5 h-2.5 sm:w-2 sm:h-3 rounded-[2px] shrink-0"
                             style={{ backgroundColor: z.color }}
                           />
                           <span>{z.label}</span>
@@ -1052,10 +1069,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
          * B4 TAB 3: FULL FIXTURES & RESULTS
          * ==========================================================================*/
         <div className="mt-6 rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs">
-          <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-red-600 dark:text-red-400" />
-              <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+          <div className="px-3.5 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <LeagueLogoBadge
+                slug={selectedLeague?.slug}
+                name={selectedLeague?.name}
+                sizeClassName="w-7 h-7"
+              />
+              <h2 className="font-display text-sm sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
                 {selectedLeague?.name} ·{' '}
                 {activeWeekForView !== null
                   ? `${activeWeekForView}. Hafta`
@@ -1296,14 +1317,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   key={`scorers-${league.slug}`}
                   className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs"
                 >
-                  <div className="px-5 py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
-                    <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2">
-                      <Award className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                      <span>
+                  <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+                    <h2 className="font-display text-sm sm:text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2.5 min-w-0">
+                      <LeagueLogoBadge slug={league.slug} name={league.name} sizeClassName="w-6 h-6" />
+                      <span className="truncate">
                         {league.name} · {t('topScorers')}
                       </span>
                     </h2>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
                       {rows.length} {t('scorerCountLabel')}
                     </span>
                   </div>
@@ -1313,14 +1334,18 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             )
           ) : (
             <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs">
-              <div className="px-5 py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
-                <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2">
-                  <Award className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                  <span>
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+                <h2 className="font-display text-sm sm:text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2.5 min-w-0">
+                  <LeagueLogoBadge
+                    slug={selectedLeague?.slug}
+                    name={selectedLeague?.name}
+                    sizeClassName="w-6 h-6"
+                  />
+                  <span className="truncate">
                     {selectedLeague?.name} · {t('topScorers')}
                   </span>
                 </h2>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
                   {selectedLeagueScorers.length} {t('scorerCountLabel')}
                 </span>
               </div>

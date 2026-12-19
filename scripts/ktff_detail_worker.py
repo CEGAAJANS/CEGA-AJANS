@@ -62,7 +62,8 @@ def parse_proxy_config() -> dict[str, str] | None:
     # Handle host:port:username:password format (common in proxy dashboards)
     if "://" not in raw and raw.count(":") == 3 and "@" not in raw:
         host, port, u, p = raw.split(":", 3)
-        cfg: dict[str, str] = {"server": f"http://{host}:{port}"}
+        scheme = "socks5" if str(port).strip() in ("12324", "1080", "1081") else "http"
+        cfg: dict[str, str] = {"server": f"{scheme}://{host}:{port}"}
         if env_user or u:
             cfg["username"] = env_user or u
         if env_pass or p:
@@ -73,6 +74,8 @@ def parse_proxy_config() -> dict[str, str] | None:
     parsed = urllib.parse.urlparse(normalized)
     scheme = parsed.scheme or "http"
     host = parsed.hostname or ""
+    if "://" not in raw and parsed.port in (12324, 1080, 1081):
+        scheme = "socks5"
     port = f":{parsed.port}" if parsed.port else ""
     if not host:
         return {"server": raw}
@@ -262,20 +265,34 @@ def run_browser_worker(
                 if "challenges.cloudflare.com" in furl or "turnstile" in furl:
                     checkbox = frame.locator("input[type='checkbox'], .cb-i, label").first
                     if checkbox.count() > 0:
-                        checkbox.click(timeout=2000)
+                        checkbox.click(timeout=2500)
                         return
         except Exception:
             pass
-        try:
-            box = page.locator("iframe[src*='challenges.cloudflare.com']").first.bounding_box()
-            if box:
-                page.mouse.click(box["x"] + 28, box["y"] + box["height"] / 2)
-        except Exception:
-            pass
+        for selector in (
+            "iframe[src*='challenges.cloudflare.com']",
+            "iframe[src*='turnstile']",
+            "div.cf-turnstile",
+        ):
+            try:
+                loc = page.locator(selector).first
+                if loc.count() > 0:
+                    box = loc.bounding_box()
+                    if box and box.get("width", 0) > 20 and box.get("height", 0) > 20:
+                        tx = box["x"] + min(30.0, box["width"] * 0.14)
+                        ty = box["y"] + box["height"] / 2.0
+                        page.mouse.move(tx, ty)
+                        time.sleep(0.25)
+                        page.mouse.click(tx, ty)
+                        return
+            except Exception:
+                pass
 
-    def wait_for_match_page(page: Any, max_wait_s: float = 24.0) -> str:
+    def wait_for_match_page(page: Any, max_wait_s: float = 36.0) -> str:
         deadline = time.monotonic() + max_wait_s
         attempt = 0
+        # Let Cloudflare JS challenge & Turnstile frame initialize before attempting clicks
+        time.sleep(3.5)
         while time.monotonic() < deadline:
             attempt += 1
             try:
@@ -284,7 +301,7 @@ def run_browser_worker(
                 html = ""
             if html and not is_cloudflare_blocked(html):
                 return html
-            if attempt in (2, 4, 6):
+            if attempt in (1, 3, 5, 7, 9):
                 try_click_turnstile(page)
             time.sleep(2.5)
         try:
@@ -296,10 +313,17 @@ def run_browser_worker(
         nonlocal cf_ready, cf_hard_blocked
         if not seed_url or cf_hard_blocked:
             return ""
+        last_title = ""
+        last_len = 0
         try:
             print(f"[worker] Opening Camoufox session on seed URL: {seed_url}")
-            page.goto(seed_url, wait_until="domcontentloaded", timeout=28000)
-            html = wait_for_match_page(page, max_wait_s=24.0)
+            page.goto(seed_url, wait_until="domcontentloaded", timeout=35000)
+            html = wait_for_match_page(page, max_wait_s=36.0)
+            last_len = len(html or "")
+            try:
+                last_title = (page.title() or "").strip()
+            except Exception:
+                last_title = ""
             if html and not is_cloudflare_blocked(html):
                 cf_ready = True
                 print("[worker] Cloudflare session READY via Camoufox!")
@@ -310,8 +334,8 @@ def run_browser_worker(
         cf_ready = False
         cf_hard_blocked = True
         print(
-            "[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear on this runner IP (~25s). "
-            "Exiting cleanly without burning runner minutes; Chrome Extension or Scrape.do will handle details."
+            f"[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear (~36s; "
+            f"title='{last_title[:60]}', htmlLen={last_len}). Exiting cleanly without burning runner minutes."
         )
         return ""
 
@@ -468,7 +492,9 @@ def run_browser_worker(
     camoufox_kwargs: dict[str, Any] = {
         "headless": headless_mode,
         "humanize": True,
-        "os": "windows",
+        "disable_coop": True,
+        "window": (1280, 800),
+        "i_know_what_im_doing": True,
     }
     if proxy_cfg:
         camoufox_kwargs["proxy"] = proxy_cfg

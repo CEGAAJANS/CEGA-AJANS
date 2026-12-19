@@ -42,6 +42,7 @@ import {
 import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
+import { LeagueLogoBadge, LeagueSelectDropdown } from './LeagueSelectDropdown';
 import { useLanguage } from '../lib/i18n';
 
 interface HomeLiveScoresSectionProps {
@@ -407,6 +408,24 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
     return map;
   }, [allLeagueOptions]);
 
+  const leagueMatchCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of baseTimePool) {
+      if (!m.leagueSlug) continue;
+      counts.set(m.leagueSlug, (counts.get(m.leagueSlug) || 0) + 1);
+    }
+    return counts;
+  }, [baseTimePool]);
+
+  const leagueDropdownOptions = useMemo(() => {
+    const source = activeTab === 'standings' ? standingsLeagueOptions : allLeagueOptions;
+    return source.map((lg) => ({
+      slug: lg.slug,
+      name: lg.name,
+      count: activeTab === 'leagues' ? leagueMatchCounts.get(lg.slug) || 0 : undefined,
+    }));
+  }, [activeTab, standingsLeagueOptions, allLeagueOptions, leagueMatchCounts]);
+
   const displayMatches = useMemo(() => {
     const filtered = baseTimePool.filter((m) => {
       if (leagueFilter !== 'all' && m.leagueSlug !== leagueFilter) return false;
@@ -518,19 +537,19 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 onClick={onRefresh}
                 aria-label={t('refresh')}
                 title={t('refresh')}
-                className="sm:hidden p-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0"
+                className="sm:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
             </div>
 
             {/* Right Controls: Time Segmented Control + Single League Select + Standings Toggle */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 w-full xl:w-auto">
               {activeTab === 'leagues' && (
                 <div
                   role="tablist"
                   aria-label="Maç zaman filtresi"
-                  className="inline-flex items-center p-1 rounded-xl border border-slate-200 dark:border-white/[0.09] bg-slate-100/90 dark:bg-[#141824] shrink-0"
+                  className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex items-center p-1 rounded-xl border border-slate-200 dark:border-white/[0.09] bg-slate-100/90 dark:bg-[#141824] shrink-0"
                 >
                   {(
                     [
@@ -547,7 +566,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                         role="tab"
                         aria-selected={active}
                         onClick={() => setUserTimeFilter(tab.id)}
-                        className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`min-h-[38px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap text-center cursor-pointer ${
                           active
                             ? 'bg-white dark:bg-[#24293A] text-zinc-950 dark:text-white shadow-xs border border-slate-200/80 dark:border-white/[0.12]'
                             : 'text-slate-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-200'
@@ -560,93 +579,78 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 </div>
               )}
 
-              {/* Single League Selector Dropdown */}
-              <div className="relative flex-1 sm:flex-initial min-w-[180px] sm:min-w-[215px]">
-                <select
-                  aria-label={t('selectLeagueLabel')}
-                  value={
-                    activeTab === 'standings'
-                      ? activeStandingsLeague?.slug || standingsLeagueSlug
-                      : leagueFilter
-                  }
-                  onChange={(e) => handleLeagueDropdownChange(e.target.value)}
-                  className="w-full appearance-none pl-3.5 pr-9 py-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#141824] text-xs sm:text-[13px] font-semibold text-zinc-900 dark:text-white hover:border-amber-400/60 focus:outline-none focus:border-amber-400 transition-colors cursor-pointer"
-                >
-                  {activeTab === 'leagues' && (
-                    <option
-                      value="all"
-                      className="bg-white dark:bg-[#141824] text-zinc-900 dark:text-white"
-                    >
-                      {t('allLeagues')}
-                    </option>
-                  )}
-                  {(activeTab === 'standings' ? standingsLeagueOptions : allLeagueOptions).map(
-                    (lg) => (
-                      <option
-                        key={lg.slug}
-                        value={lg.slug}
-                        className="bg-white dark:bg-[#141824] text-zinc-900 dark:text-white"
-                      >
-                        {lg.name}
-                      </option>
-                    )
-                  )}
-                </select>
-                <ChevronDown className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-              </div>
-
-              {/* Switch Inline Between Match Cards & Standings Table */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeTab === 'leagues') {
-                    if (
-                      leagueFilter !== 'all' &&
-                      standingsLeagueOptions.some((lg) => lg.slug === leagueFilter)
-                    ) {
-                      setStandingsLeagueSlug(leagueFilter);
-                    }
-                    setActiveTab('standings');
-                  } else {
-                    setActiveTab('leagues');
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              {/* Custom League Selector Dropdown with Official KTFF Logos */}
+              <LeagueSelectDropdown
+                ariaLabel={t('selectLeagueLabel')}
+                value={
                   activeTab === 'standings'
-                    ? 'border-amber-400 bg-amber-400 text-zinc-950'
-                    : 'border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#171C2A] text-zinc-800 dark:text-zinc-100 hover:border-amber-400/60'
-                }`}
-              >
-                {activeTab === 'standings' ? (
-                  <>
-                    <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                    <span>{lang === 'en' ? 'Matches' : 'Maçlar'}</span>
-                  </>
-                ) : (
-                  <>
-                    <ListOrdered className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t('standings')}</span>
-                  </>
-                )}
-              </button>
-
-              {/* Full KTFF Fixtures Page Link */}
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenKtffPage(
-                    activeTab === 'standings'
-                      ? activeStandingsLeague?.slug || 'aksa-super-lig-163'
-                      : leagueFilter === 'all'
-                        ? 'aksa-super-lig-163'
-                        : leagueFilter
-                  )
+                    ? activeStandingsLeague?.slug || standingsLeagueSlug
+                    : leagueFilter
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-              >
-                <span>{t('fixturesAndResults')}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+                options={leagueDropdownOptions}
+                onChange={handleLeagueDropdownChange}
+                accent="amber"
+                includeAllOption={activeTab === 'leagues'}
+                allOptionLabel={t('allLeagues')}
+                allCount={activeTab === 'leagues' ? baseTimePool.length : undefined}
+                allFirst
+                className="w-full sm:w-[250px] xl:w-[268px]"
+              />
+
+              <div className="grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2">
+                {/* Switch Inline Between Match Cards & Standings Table */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeTab === 'leagues') {
+                      if (
+                        leagueFilter !== 'all' &&
+                        standingsLeagueOptions.some((lg) => lg.slug === leagueFilter)
+                      ) {
+                        setStandingsLeagueSlug(leagueFilter);
+                      }
+                      setActiveTab('standings');
+                    } else {
+                      setActiveTab('leagues');
+                    }
+                  }}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === 'standings'
+                      ? 'border-amber-400 bg-amber-400 text-zinc-950'
+                      : 'border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#171C2A] text-zinc-800 dark:text-zinc-100 hover:border-amber-400/60'
+                  }`}
+                >
+                  {activeTab === 'standings' ? (
+                    <>
+                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                      <span>{lang === 'en' ? 'Matches' : 'Maçlar'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <ListOrdered className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('standings')}</span>
+                    </>
+                  )}
+                </button>
+
+                {/* Full KTFF Fixtures Page Link */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenKtffPage(
+                      activeTab === 'standings'
+                        ? activeStandingsLeague?.slug || 'aksa-super-lig-163'
+                        : leagueFilter === 'all'
+                          ? 'aksa-super-lig-163'
+                          : leagueFilter
+                    )
+                  }
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                >
+                  <span>{t('fixturesAndResults')}</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -661,7 +665,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('searchMatchPlaceholder')}
                   aria-label={t('searchMatchPlaceholder')}
-                  className="w-full pl-8.5 pr-8 py-1.5 rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#131722] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/70 transition-colors"
+                  className="w-full min-h-[40px] pl-8.5 pr-8 py-1.5 rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#131722] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/70 transition-colors"
                 />
                 {searchQuery && (
                   <button
@@ -675,30 +679,33 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 )}
               </div>
             ) : (
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
+                <LeagueLogoBadge
+                  slug={activeStandingsLeague?.slug}
+                  name={activeStandingsLeague?.name}
+                  sizeClassName="w-5 h-5"
+                />
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                   {activeStandingsLeague?.name || t('leagues')}
                 </span>
                 {activeStandingsResult.rows.length > 0 && (
-                  <>
-                    <span aria-hidden="true"> · </span>
-                    <span>
-                      {activeStandingsResult.isOfficial
-                        ? t('officialStandings')
-                        : t('computedStandings')}
-                    </span>
-                  </>
+                  <span className="shrink-0">
+                    <span aria-hidden="true">· </span>
+                    {activeStandingsResult.isOfficial
+                      ? t('officialStandings')
+                      : t('computedStandings')}
+                  </span>
                 )}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-2">
               {activeTab === 'leagues' && (
                 <button
                   type="button"
                   aria-pressed={onlyReminders}
                   onClick={() => setOnlyReminders((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     onlyReminders
                       ? 'border-red-500 bg-red-600 text-white'
                       : 'border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-300 hover:border-red-500/50'
@@ -713,7 +720,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   ) : (
                     <Bell className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span>
+                  <span className="tabular-nums">
                     {t('reminders')}
                     {totalReminderCount > 0 ? ` · ${totalReminderCount}` : ''}
                   </span>
@@ -724,7 +731,9 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <button
                   type="button"
                   onClick={() => setFavoritePickerOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[185px] ${
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer sm:max-w-[195px] ${
+                    activeTab === 'standings' ? 'col-span-2 sm:col-span-1' : ''
+                  } ${
                     favoriteTeam
                       ? 'border-amber-400/65 bg-amber-500/12 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
                       : 'border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-300 hover:border-amber-400/60'
@@ -747,7 +756,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               <button
                 type="button"
                 onClick={onRefresh}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-amber-400/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-amber-400/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>{t('refresh')}</span>
