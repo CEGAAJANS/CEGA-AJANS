@@ -12,7 +12,7 @@ export const LeagueLogoBadge: React.FC<{
   slug?: string;
   name?: string;
   sizeClassName?: string;
-}> = React.memo(({ slug, name, sizeClassName = 'w-6 h-6' }) => {
+}> = React.memo(({ slug, name, sizeClassName = 'w-7 h-7' }) => {
   const primarySrc = useMemo(() => getKtffLeagueLogoUrl(slug, name), [slug, name]);
   const [fallbackStep, setFallbackStep] = useState(0);
 
@@ -37,7 +37,6 @@ export const LeagueLogoBadge: React.FC<{
           alt={name || 'KTFF'}
           loading="lazy"
           decoding="async"
-          referrerPolicy="no-referrer"
           onError={() => setFallbackStep((prev) => prev + 1)}
           className="w-full h-full object-contain"
         />
@@ -146,7 +145,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
           <LeagueLogoBadge
             slug={activeItem?.slug}
             name={activeItem?.name}
-            sizeClassName="w-6 h-6"
+            sizeClassName="w-7 h-7"
           />
           <span className="font-display text-[13px] sm:text-sm font-semibold text-zinc-950 dark:text-white truncate">
             {activeItem?.name || allOptionLabel}
@@ -195,7 +194,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
                   <LeagueLogoBadge
                     slug={item.slug}
                     name={item.name}
-                    sizeClassName="w-6 h-6"
+                    sizeClassName="w-7 h-7"
                   />
                   <span className="text-[13px] leading-snug truncate">{item.name}</span>
                 </span>

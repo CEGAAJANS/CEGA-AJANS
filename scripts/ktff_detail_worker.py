@@ -247,6 +247,7 @@ def run_browser_worker(
     initial_live_cards: dict[str, dict[str, Any]],
     supabase_url: str,
     service_key: str,
+    run_backlog: bool = True,
 ) -> None:
     from camoufox.sync_api import Camoufox  # type: ignore
 
@@ -525,7 +526,8 @@ def run_browser_worker(
 
     pending_res = initial_pending_res
     last_pending_poll_at = time.monotonic()
-    backlog_swept = False
+    attempted_backlog_ids: set[str] = set()
+    max_backlog_per_run = max(15, int(os.environ.get("MAX_BACKLOG_MATCHES") or "75"))
     consecutive_idle_checks = 0
     loop_count = 0
 
@@ -726,15 +728,22 @@ def run_browser_worker(
                     fjob["pass2_done"] = True
                     finalized_this_tick.append(mid)
 
-            if not backlog_swept:
-                backlog_swept = True
-                backlog_count = 0
+            backlog_queued_this_tick: list[str] = []
+            if run_backlog and len(attempted_backlog_ids) < max_backlog_per_run:
+                batch_limit = 15
                 for pitem in pending_list:
                     mid = str(pitem.get("id") or "")
-                    if not mid or mid in fetch_plan or pitem.get("isLive") or pitem.get("isStartingSoon"):
+                    if (
+                        not mid
+                        or mid in fetch_plan
+                        or mid in attempted_backlog_ids
+                        or pitem.get("isLive")
+                        or pitem.get("isStartingSoon")
+                    ):
                         continue
                     base_url = strip_url_hash(str(pitem.get("match_url") or ""))
                     if not base_url:
+                        attempted_backlog_ids.add(mid)
                         continue
                     tabs = set()
                     if pitem.get("needSummary"):
@@ -745,10 +754,14 @@ def run_browser_worker(
                         tabs.add("info")
                     if pitem.get("needLineups"):
                         tabs.add("lineups")
+                    attempted_backlog_ids.add(mid)
                     if tabs:
                         fetch_plan[mid] = {"base_url": base_url, "tabs": tabs, "urgent": False}
-                        backlog_count += 1
-                    if backlog_count >= 12:
+                        backlog_queued_this_tick.append(mid)
+                    if (
+                        len(backlog_queued_this_tick) >= batch_limit
+                        or len(attempted_backlog_ids) >= max_backlog_per_run
+                    ):
                         break
 
             if fetch_plan:
@@ -822,11 +835,36 @@ def run_browser_worker(
                 if urgent_score_changed or ingested_any_urgent or finalized_this_tick:
                     trigger_live_push_sync()
 
+                # Refresh pending-details immediately after ingesting a backlog batch so
+                # newly completed matches drop out and remaining matches slide into the top-30 window.
+                if backlog_queued_this_tick and len(attempted_backlog_ids) < max_backlog_per_run:
+                    try:
+                        pending_res = call_ktff_sync(
+                            supabase_url, service_key, {"mode": "pending-details"}, timeout=25
+                        )
+                        last_pending_poll_at = time.monotonic()
+                        pending_list = pending_res.get("pending") if isinstance(pending_res, dict) else []
+                        if not isinstance(pending_list, list):
+                            pending_list = []
+                    except Exception as exc:
+                        print(f"[worker] post-backlog pending-details refresh warning: {exc}")
+
             for mid in list(finalize_queue.keys()):
                 if finalize_queue[mid]["pass1_done"] and finalize_queue[mid]["pass2_done"]:
                     del finalize_queue[mid]
 
             has_unverified_finishes = len(finalize_queue) > 0
+            has_backlog_remaining = (
+                run_backlog
+                and len(attempted_backlog_ids) < max_backlog_per_run
+                and any(
+                    str(p.get("id") or "")
+                    and str(p.get("id") or "") not in attempted_backlog_ids
+                    and not p.get("isLive")
+                    and not p.get("isStartingSoon")
+                    for p in pending_list
+                )
+            )
             still_active = (
                 len(live_cards) > 0
                 or db_has_live
@@ -843,8 +881,16 @@ def run_browser_worker(
                     )
                     break
                 tick_used = time.monotonic() - now
-                sleep_sec = max(2.0, poll_interval - tick_used)
+                sleep_sec = 1.0 if has_backlog_remaining else max(2.0, poll_interval - tick_used)
                 time.sleep(sleep_sec)
+            elif has_backlog_remaining:
+                consecutive_idle_checks = 0
+                if elapsed >= max_runtime:
+                    print(
+                        f"[worker] Reached shift handoff limit ({int(elapsed)}s) during backlog sweep; exiting cleanly."
+                    )
+                    break
+                time.sleep(1.0)
             else:
                 consecutive_idle_checks += 1
                 if seen_live_urls and consecutive_idle_checks < 3:
@@ -863,7 +909,7 @@ def run_browser_worker(
                     continue
                 print(
                     f"[worker] All live matches confirmed finished & backlog synced "
-                    f"(elapsed={int(elapsed)}s, loops={loop_count}). Exiting cleanly."
+                    f"(attemptedBacklog={len(attempted_backlog_ids)}, elapsed={int(elapsed)}s, loops={loop_count}). Exiting cleanly."
                 )
                 break
 
@@ -883,7 +929,10 @@ def main() -> int:
     event_name = (os.environ.get("GITHUB_EVENT_NAME") or "").strip()
     is_manual_or_dispatch = event_name in ("workflow_dispatch", "repository_dispatch")
     utc_now = time.gmtime()
-    is_scheduled_backlog_slot = (utc_now.tm_hour % 3 == 0) and (utc_now.tm_min < 15)
+    is_off_hours_slot = utc_now.tm_hour <= 8 or utc_now.tm_hour >= 22
+    is_scheduled_backlog_slot = (utc_now.tm_hour % 2 == 0) and (
+        is_off_hours_slot or utc_now.tm_min < 15
+    )
 
     has_live = len(live_cards) > 0 or bool(pending_res.get("hasLiveMatches"))
     has_starting_soon = bool(pending_res.get("hasStartingSoon"))
@@ -904,7 +953,13 @@ def main() -> int:
     if check_only or not has_work:
         return 0
 
-    run_browser_worker(pending_res, live_cards, supabase_url, service_key)
+    run_browser_worker(
+        pending_res,
+        live_cards,
+        supabase_url,
+        service_key,
+        run_backlog=(has_backlog_work or has_live or has_starting_soon),
+    )
     return 0
 
 

@@ -1,43 +1,24 @@
-export const KTFF_FEDERATION_LOGO_URL =
-  'https://ktff.org/storage/settings/branding/site-logo.png';
+export const KTFF_FEDERATION_LOGO_URL = '/assets/leagues/ktff-crest.png';
 
 const LEAGUE_LOGO_BY_SLUG: Record<string, string> = {
-  'aksa-super-lig-163':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/d0/82e98f64-202b-4054-bb2c-27f3f8df4e37-canonical.webp',
-  'aksa-1lig-164':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/a2/2b171359-4d7f-426e-ab5f-8a10029ab19d-canonical.webp',
-  'aksa-a2-super-lig-165':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/d0/508f52e6-2198-4bea-862d-3989d7eaaeb6-canonical.webp',
-  'aksa-a2-1lig-166':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/8c/7de7df65-1929-4099-a23b-4953a90f1a9c-canonical.webp',
-  'digiturk-kibris-btm-1lig-kirmizi-grup':
-    'https://ktff.org/storage/uploads/media/2026/10/2b65e9c4-4e7e-49fe-8a21-f47da2cb4dff.webp',
-  'digiturk-kibris-btm-1lig-beyaz-grup':
-    'https://ktff.org/storage/uploads/media/2026/10/2b65e9c4-4e7e-49fe-8a21-f47da2cb4dff.webp',
-  'u17-elit-lig-245':
-    'https://ktff.org/storage/uploads/media/2026/10/f849e1e3-25ee-452b-b512-0dede163ad5f.webp',
-  'u17-bolgesel-lig-246':
-    'https://ktff.org/storage/uploads/media/2026/10/857de789-01e2-45c3-9a48-955d014d61db.webp',
-  'u17-bolgesel-lig-1grup':
-    'https://ktff.org/storage/uploads/media/2026/10/857de789-01e2-45c3-9a48-955d014d61db.webp',
-  'u17-bolgesel-lig-2grup':
-    'https://ktff.org/storage/uploads/media/2026/10/857de789-01e2-45c3-9a48-955d014d61db.webp',
-  'u17-bolgesel-lig-3grup':
-    'https://ktff.org/storage/uploads/media/2026/10/857de789-01e2-45c3-9a48-955d014d61db.webp',
-  'u17-bolgesel-lig-4grup':
-    'https://ktff.org/storage/uploads/media/2026/10/857de789-01e2-45c3-9a48-955d014d61db.webp',
-  'digiturk-kibris-u17-bolgesel-lig-5grup':
-    'https://ktff.org/storage/uploads/media/2026/10/857de789-01e2-45c3-9a48-955d014d61db.webp',
-  'kibris-kupasi':
-    'https://ktff.org/storage/uploads/media/2026/11/dbd9db30-d4bb-462a-a21a-1b3b56957558.webp',
-  'kibris-kupasi-10':
-    'https://ktff.org/storage/uploads/media/2026/11/dbd9db30-d4bb-462a-a21a-1b3b56957558.webp',
-  'ktff-super-kupa':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/d0/9f1ff0cb-23e3-497a-9a12-24810f675dfb-canonical.webp',
-  'ahmed-sami-topcan-kupasi':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/3e/726159da-7e99-4087-8655-60192be7a95b-canonical.webp',
-  'kadinlar-super-kupa':
-    'https://ktff.org/storage/uploads/competitions/legacy-mssql/15/072b4b30-ac84-4c32-9563-7a3bc9e08fef-canonical.webp',
+  'aksa-super-lig-163': '/assets/leagues/aksa-super-lig.webp',
+  'aksa-1lig-164': '/assets/leagues/aksa-1-lig.webp',
+  'aksa-a2-super-lig-165': '/assets/leagues/aksa-a2-super-lig.webp',
+  'aksa-a2-1lig-166': '/assets/leagues/aksa-a2-1-lig.webp',
+  'digiturk-kibris-btm-1lig-kirmizi-grup': '/assets/leagues/btm-1-lig.webp',
+  'digiturk-kibris-btm-1lig-beyaz-grup': '/assets/leagues/btm-1-lig.webp',
+  'u17-elit-lig-245': '/assets/leagues/u17-elit-lig.webp',
+  'u17-bolgesel-lig-246': '/assets/leagues/u17-bolgesel-lig.webp',
+  'u17-bolgesel-lig-1grup': '/assets/leagues/u17-bolgesel-lig.webp',
+  'u17-bolgesel-lig-2grup': '/assets/leagues/u17-bolgesel-lig.webp',
+  'u17-bolgesel-lig-3grup': '/assets/leagues/u17-bolgesel-lig.webp',
+  'u17-bolgesel-lig-4grup': '/assets/leagues/u17-bolgesel-lig.webp',
+  'digiturk-kibris-u17-bolgesel-lig-5grup': '/assets/leagues/u17-bolgesel-lig.webp',
+  'kibris-kupasi': '/assets/leagues/kibris-kupasi.webp',
+  'kibris-kupasi-10': '/assets/leagues/kibris-kupasi.webp',
+  'ktff-super-kupa': '/assets/leagues/ktff-super-kupa.webp',
+  'ahmed-sami-topcan-kupasi': '/assets/leagues/ahmed-sami-topcan-kupasi.webp',
+  'kadinlar-super-kupa': '/assets/leagues/kadinlar-super-kupa.webp',
 };
 
 export function getKtffLeagueLogoUrl(slug?: string, name?: string): string {
