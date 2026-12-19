@@ -258,17 +258,42 @@ def run_browser_worker(
     cf_ready = False
     cf_hard_blocked = False
 
-    def try_click_turnstile(page: Any) -> None:
+    def try_click_turnstile(page: Any) -> bool:
+        # 1) Best method for Cloudflare Managed Challenge (iframe lives inside Shadow DOM):
+        #    Iterate page.frames and read frame.frame_element().bounding_box().
         try:
             for frame in page.frames:
                 furl = (frame.url or "").lower()
                 if "challenges.cloudflare.com" in furl or "turnstile" in furl:
-                    checkbox = frame.locator("input[type='checkbox'], .cb-i, label").first
-                    if checkbox.count() > 0:
-                        checkbox.click(timeout=2500)
-                        return
+                    try:
+                        frame_el = frame.frame_element()
+                        box = frame_el.bounding_box()
+                        if box and box.get("width", 0) > 20 and box.get("height", 0) > 20:
+                            tx = box["x"] + (
+                                28.0 if box["width"] > 90 else box["width"] / 2.0
+                            )
+                            ty = box["y"] + box["height"] / 2.0
+                            print(
+                                f"[worker] Clicking Turnstile frame_element box=({int(box['x'])},{int(box['y'])},{int(box['width'])}x{int(box['height'])}) -> ({int(tx)},{int(ty)})"
+                            )
+                            page.mouse.move(tx, ty)
+                            time.sleep(0.25)
+                            page.mouse.click(tx, ty)
+                            return True
+                    except Exception:
+                        pass
+                    try:
+                        checkbox = frame.locator("input[type='checkbox'], .cb-i, label").first
+                        if checkbox.count() > 0:
+                            checkbox.click(timeout=2000)
+                            print("[worker] Clicked Turnstile checkbox via frame.locator.")
+                            return True
+                    except Exception:
+                        pass
         except Exception:
             pass
+
+        # 2) Fallback: light-DOM widget selectors
         for selector in (
             "iframe[src*='challenges.cloudflare.com']",
             "iframe[src*='turnstile']",
@@ -279,20 +304,26 @@ def run_browser_worker(
                 if loc.count() > 0:
                     box = loc.bounding_box()
                     if box and box.get("width", 0) > 20 and box.get("height", 0) > 20:
-                        tx = box["x"] + min(30.0, box["width"] * 0.14)
+                        tx = box["x"] + (
+                            28.0 if box["width"] > 90 else box["width"] / 2.0
+                        )
                         ty = box["y"] + box["height"] / 2.0
+                        print(
+                            f"[worker] Clicking Turnstile {selector} -> ({int(tx)},{int(ty)})"
+                        )
                         page.mouse.move(tx, ty)
                         time.sleep(0.25)
                         page.mouse.click(tx, ty)
-                        return
+                        return True
             except Exception:
                 pass
+        return False
 
-    def wait_for_match_page(page: Any, max_wait_s: float = 36.0) -> str:
+    def wait_for_match_page(page: Any, max_wait_s: float = 40.0) -> str:
         deadline = time.monotonic() + max_wait_s
         attempt = 0
-        # Let Cloudflare JS challenge & Turnstile frame initialize before attempting clicks
-        time.sleep(3.5)
+        # Let Cloudflare JS challenge & Turnstile widget finish mounting before clicking
+        time.sleep(4.5)
         while time.monotonic() < deadline:
             attempt += 1
             try:
@@ -301,7 +332,8 @@ def run_browser_worker(
                 html = ""
             if html and not is_cloudflare_blocked(html):
                 return html
-            if attempt in (1, 3, 5, 7, 9):
+            # Click gently every ~7.5s (attempts 1, 4, 7, 10) so we don't interrupt "Verifying..."
+            if attempt in (1, 4, 7, 10):
                 try_click_turnstile(page)
             time.sleep(2.5)
         try:
@@ -315,15 +347,24 @@ def run_browser_worker(
             return ""
         last_title = ""
         last_len = 0
+        frame_urls: list[str] = []
         try:
             print(f"[worker] Opening Camoufox session on seed URL: {seed_url}")
             page.goto(seed_url, wait_until="domcontentloaded", timeout=35000)
-            html = wait_for_match_page(page, max_wait_s=36.0)
+            html = wait_for_match_page(page, max_wait_s=40.0)
             last_len = len(html or "")
             try:
                 last_title = (page.title() or "").strip()
             except Exception:
                 last_title = ""
+            try:
+                frame_urls = [
+                    (f.url or "")[:65]
+                    for f in page.frames
+                    if f.url and f.url != "about:blank"
+                ]
+            except Exception:
+                frame_urls = []
             if html and not is_cloudflare_blocked(html):
                 cf_ready = True
                 print("[worker] Cloudflare session READY via Camoufox!")
@@ -334,8 +375,9 @@ def run_browser_worker(
         cf_ready = False
         cf_hard_blocked = True
         print(
-            f"[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear (~36s; "
-            f"title='{last_title[:60]}', htmlLen={last_len}). Exiting cleanly without burning runner minutes."
+            f"[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear (~40s; "
+            f"title='{last_title[:60]}', htmlLen={last_len}, frames={frame_urls[:4]}). "
+            "Exiting cleanly without burning runner minutes."
         )
         return ""
 
