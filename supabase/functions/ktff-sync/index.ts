@@ -939,22 +939,24 @@ function parseFixturesFromHtml(
       }
 
       const combinedStatusHint = `${timeText} ${scoreText} ${liveSnapshot?.minuteText || ''}`;
+      const combinedStatusNorm = normalizeTr(combinedStatusHint);
       const liveAllowed = isLiveTrackedLeague(league.slug, league.name);
-      const rawHalfTime = /devre\s*arası|\biy\b|\bht\b/i.test(combinedStatusHint);
+      const rawHalfTime =
+        /devre\s*arasi/.test(combinedStatusNorm) || /\b(?:iy|ht)\b/.test(combinedStatusNorm);
       const minuteMatch = combinedStatusHint.match(/\b(\d{1,3}(?:\+\d{1,2})?)\s*['’]/);
       const inPlayPeriodHint =
-        /birinci\s*yar[ıi]|ikinci\s*yar[ıi]|1\.\s*yar[ıi]|2\.\s*yar[ıi]|1\.\s*devre|2\.\s*devre|uzatma\s*devre|seri\s*penalt|canl[ıi]|oynan[ıi]yor|ba[şs]l[ıi]yor|\blive\b/i.test(
-          combinedStatusHint
+        /birinci\s*yari|ikinci\s*yari|1\.\s*yari|2\.\s*yari|1\.\s*devre|2\.\s*devre|uzatma\s*devre|seri\s*penalt|\bcanli\b|oynaniyor|basliyor|\blive\b/.test(
+          combinedStatusNorm
         );
       const rawMarkedLive =
         Boolean(liveSnapshot) ||
         rawHalfTime ||
         Boolean(minuteMatch) ||
         inPlayPeriodHint ||
-        (isKnockoutComp && /uzatma|penalt[ıi]lar/i.test(combinedStatusHint)) ||
+        (isKnockoutComp && /uzatma|penaltilar/.test(combinedStatusNorm)) ||
         /league-fixture-result__score--live|is-live/i.test(card);
 
-      const isPostponed = /ertelendi|iptal/i.test(combinedStatusHint);
+      const isPostponed = /\b(?:ertelendi|iptal)\b/.test(combinedStatusNorm);
       const isHalfTime = liveAllowed && rawHalfTime;
       const isLive = liveAllowed && rawMarkedLive;
       // Non-live leagues must never mark an in-progress match as final while KTFF still shows live hints
@@ -2329,53 +2331,75 @@ async function sendSingleWebPush(
   payloadJson: string,
   bundle: VapidKeyBundle,
   options?: { topic?: string; ttl?: number }
-): Promise<{ ok: boolean; status: number; expired: boolean; error?: string }> {
+): Promise<{ ok: boolean; status: number; expired: boolean; error?: string; host?: string }> {
   const endpointUrl = isSafePushEndpointUrl(sub.endpoint);
   if (!endpointUrl) {
-    return { ok: false, status: 400, expired: true, error: 'Unsafe push endpoint URL' };
+    return { ok: false, status: 400, expired: true, error: 'Unsafe push endpoint URL', host: 'invalid' };
   }
+  const host = endpointUrl.hostname.toLowerCase();
 
   try {
     const encryptedBody = await encryptWebPushPayload(payloadJson, sub.p256dh, sub.auth);
     const authorization = await buildVapidAuthHeader(endpointUrl.origin, bundle);
 
-    const headers: Record<string, string> = {
-      Authorization: authorization,
-      'Content-Encoding': 'aes128gcm',
-      'Content-Type': 'application/octet-stream',
-      TTL: String(options?.ttl ?? 3600),
-      Urgency: 'high',
+    const buildHeaders = (withTopic: boolean): Record<string, string> => {
+      const h: Record<string, string> = {
+        Authorization: authorization,
+        'Content-Encoding': 'aes128gcm',
+        'Content-Type': 'application/octet-stream',
+        TTL: String(options?.ttl ?? 3600),
+        Urgency: 'high',
+      };
+      if (withTopic) {
+        const rawTopic = (options?.topic || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+        if (rawTopic) {
+          h.Topic = rawTopic;
+        }
+      }
+      return h;
     };
 
-    const rawTopic = (options?.topic || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
-    if (rawTopic) {
-      headers.Topic = rawTopic;
-    }
-
-    const res = await fetch(endpointUrl.toString(), {
+    let res = await fetch(endpointUrl.toString(), {
       method: 'POST',
-      headers,
+      headers: buildHeaders(Boolean(options?.topic)),
       body: encryptedBody,
     });
 
     if (res.status >= 200 && res.status < 300) {
-      return { ok: true, status: res.status, expired: false };
+      return { ok: true, status: res.status, expired: false, host };
+    }
+
+    let errText = await res.text().catch(() => '');
+
+    // Apple APNs (web.push.apple.com) rejects certain Topic lengths (4k+1) with 400 BadWebPushTopic;
+    // automatically retry once without the optional Topic header if rejected with 400.
+    if (res.status === 400 && options?.topic) {
+      res = await fetch(endpointUrl.toString(), {
+        method: 'POST',
+        headers: buildHeaders(false),
+        body: encryptedBody,
+      });
+      if (res.status >= 200 && res.status < 300) {
+        return { ok: true, status: res.status, expired: false, host };
+      }
+      errText = await res.text().catch(() => '');
     }
 
     const expired = res.status === 404 || res.status === 410;
-    const errText = await res.text().catch(() => '');
     return {
       ok: false,
       status: res.status,
       expired,
-      error: `Push ${res.status}: ${errText.slice(0, 160)}`,
+      host,
+      error: `Push ${res.status} (${host}): ${errText.slice(0, 140)}`,
     };
   } catch (err) {
     return {
       ok: false,
       status: 0,
       expired: false,
-      error: err instanceof Error ? err.message : 'Push encrypt/fetch error',
+      host,
+      error: `${host}: ${err instanceof Error ? err.message : 'Push encrypt/fetch error'}`,
     };
   }
 }
@@ -2420,7 +2444,13 @@ async function sendNativeWebPushForMatchEvent(
     homeTeam?: string;
     awayTeam?: string;
   }
-): Promise<{ ok: boolean; sentCount: number; matchedCount: number; error?: string }> {
+): Promise<{
+  ok: boolean;
+  sentCount: number;
+  matchedCount: number;
+  error?: string;
+  failedDetails?: Array<{ host: string; status: number; error: string }>;
+}> {
   const homeNorm = normalizeFavTeamTag(meta?.homeTeam);
   const awayNorm = normalizeFavTeamTag(meta?.awayTeam);
 
@@ -2466,15 +2496,14 @@ async function sendNativeWebPushForMatchEvent(
         }
         return (h >>> 0).toString(36);
       })();
-  // Always keep phase + score BEFORE any 32-char APNs Topic limit so phases NEVER collide or replace each other
-  const topic = `m${compactMatchId}_${phaseCodeMap[phase] || phase.slice(0, 3)}${scoreSuffix}`.slice(0, 32);
+  const tagSuffix = `${compactMatchId}_${phaseCodeMap[phase] || phase.slice(0, 3)}${scoreSuffix}`.slice(0, 32);
 
   const payloadTr = JSON.stringify({
     title: headingTr,
     body: contentTr,
     icon: resolvedIcon,
     badge: BRAND_PUSH_ICON,
-    tag: `cega-${topic}`,
+    tag: `cega-m${tagSuffix}`,
     url: '/?sayfa=ligler',
     data: {
       matchId,
@@ -2495,7 +2524,7 @@ async function sendNativeWebPushForMatchEvent(
     body: contentEn,
     icon: resolvedIcon,
     badge: BRAND_PUSH_ICON,
-    tag: `cega-${topic}`,
+    tag: `cega-m${tagSuffix}`,
     url: '/?sayfa=ligler',
     data: {
       matchId,
@@ -2514,10 +2543,14 @@ async function sendNativeWebPushForMatchEvent(
   let sentCount = 0;
   let lastError = '';
   const expiredEndpoints: string[] = [];
+  const failedDetails: Array<{ host: string; status: number; error: string }> = [];
 
+  // Do NOT send the optional HTTP `Topic` header here:
+  // Apple APNs rejects 4k+1 Topic string lengths (e.g. m25425_ko, m25425_ht, m25425_ft = 9 chars)
+  // with HTTP 400 BadWebPushTopic, and each phase is already distinct & deduplicated via payload.tag + DB logs.
   await runWithConcurrency(matchedSubs, 15, async (sub) => {
     const payload = sub.lang === 'en' ? payloadEn : payloadTr;
-    const res = await sendSingleWebPush(sub, payload, bundle, { topic, ttl: 3600 });
+    const res = await sendSingleWebPush(sub, payload, bundle, { ttl: 3600 });
     if (res.ok) {
       sentCount += 1;
     } else {
@@ -2525,6 +2558,13 @@ async function sendNativeWebPushForMatchEvent(
         expiredEndpoints.push(sub.endpoint);
       }
       if (res.error) lastError = res.error;
+      if (failedDetails.length < 5) {
+        failedDetails.push({
+          host: res.host || 'unknown',
+          status: res.status,
+          error: (res.error || 'failed').slice(0, 140),
+        });
+      }
     }
   });
 
@@ -2535,10 +2575,22 @@ async function sendNativeWebPushForMatchEvent(
   // If every single active (non-expired) subscriber failed with server/network error, return ok: false so caller knows
   const activeAttempted = matchedSubs.length - expiredEndpoints.length;
   if (activeAttempted > 0 && sentCount === 0 && lastError) {
-    return { ok: false, sentCount: 0, matchedCount: matchedSubs.length, error: lastError };
+    return {
+      ok: false,
+      sentCount: 0,
+      matchedCount: matchedSubs.length,
+      error: lastError,
+      failedDetails,
+    };
   }
 
-  return { ok: true, sentCount, matchedCount: matchedSubs.length };
+  return {
+    ok: true,
+    sentCount,
+    matchedCount: matchedSubs.length,
+    error: lastError || undefined,
+    failedDetails: failedDetails.length > 0 ? failedDetails : undefined,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -2672,6 +2724,8 @@ Deno.serve(async (req) => {
         match_url: string;
         isLive: boolean;
         isStartingSoon: boolean;
+        isLiveLeague: boolean;
+        kickoffMs: number;
         homeScore: number;
         awayScore: number;
         goalEventsCount: number;
@@ -2737,12 +2791,16 @@ Deno.serve(async (req) => {
 
         if (!needEvents && !needInfo && !needLineups && !isLive && !isStartingSoon) continue;
 
-        const priority = isLive ? 100 : isStartingSoon ? 90 : needEvents ? 80 : needLineups ? 60 : 40;
+        // Always prioritize Süper Lig / 1. Lig / Kıbrıs Kupası ahead of lower-tier youth/BTM matches
+        const basePriority = isLive ? 100 : isStartingSoon ? 90 : needEvents ? 80 : needLineups ? 60 : 40;
+        const priority = basePriority + (isLiveLeague ? 40 : 0);
         pending.push({
           id: String(row.id),
           match_url: matchUrl,
           isLive,
           isStartingSoon,
+          isLiveLeague,
+          kickoffMs: Number.isFinite(kickoffMs) ? kickoffMs : 0,
           homeScore,
           awayScore,
           goalEventsCount,
@@ -2754,7 +2812,10 @@ Deno.serve(async (req) => {
         });
       }
 
-      pending.sort((a, b) => b.priority - a.priority);
+      pending.sort((a, b) => {
+        if (b.priority !== a.priority) return b.priority - a.priority;
+        return b.kickoffMs - a.kickoffMs;
+      });
 
       return new Response(
         JSON.stringify({
@@ -2763,6 +2824,7 @@ Deno.serve(async (req) => {
           hasStartingSoon: startingSoonCount > 0,
           liveCount,
           startingSoonCount,
+          recommendedIntervalSec: liveCount > 0 || startingSoonCount > 0 ? 20 : 180,
           count: Math.min(30, pending.length),
           pending: pending.slice(0, 30),
         }),
@@ -2861,7 +2923,15 @@ Deno.serve(async (req) => {
         updated_at: new Date().toISOString(),
       };
 
+      const prevGoalEventsCount = countGoalEvents(
+        Array.isArray(existingRow.events) ? (existingRow.events as ParsedMatchEvent[]) : []
+      );
+      const nextGoalEventsCount = countGoalEvents(nextEvents);
+      const addedNewGoalEvents = nextGoalEventsCount > prevGoalEventsCount;
+
       const existingStatusNorm = normalizeTr(String(existingRow.status || ''));
+      const isLiveRow =
+        existingStatusNorm.startsWith('canli') || existingStatusNorm.includes('devre arasi');
       const isKnockoutRow = isCupOrKnockoutCompetition(
         String(existingRow.league_slug || ''),
         String(existingRow.league || '')
@@ -2888,6 +2958,8 @@ Deno.serve(async (req) => {
           ok: true,
           matchId,
           eventsCount: nextEvents.length,
+          addedNewGoalEvents,
+          isLiveRow,
           refereesCount: nextReferees.length,
           hasLineups: hasAnyLineups(nextLineups),
           stadium: nextStadium,
@@ -3534,15 +3606,27 @@ Deno.serve(async (req) => {
         hasMissingGoalEvents(match) ||
         needsCupOrShootoutRefresh(match, prev) ||
         (!hasAnyLineups(match.lineups) && !match._isPlayed);
+      const nowMinute = new Date(nowMs).getUTCMinutes();
+      const nowSecond = new Date(nowMs).getUTCSeconds();
+      const isLineupCheckSlot = nowMinute % 10 === 0 && nowSecond < 25;
+      const isKickoffLineupWindow =
+        isLiveLeague &&
+        !hasAnyLineups(match.lineups) &&
+        ((match._isLive && !prevPhase?.wasLive) ||
+          (isLineupCheckSlot &&
+            Number.isFinite(kickoffMs) &&
+            kickoffMs - nowMs <= 20 * 60 * 1000 &&
+            nowMs - kickoffMs <= 15 * 60 * 1000));
       const allowSolverForMatch = forceFull
         ? isMissingCriticalDetail && isRecentMatch
         : isChanged
           ? isChangedStillMissingDetail
-          : !liveOnlyMode &&
-            isWithin36h &&
-            isHourlyFullRetryWindow &&
-            ((hasMissingGoalEvents(match) && !isYouthWalkoverProneLeague) ||
-              (isLiveLeague && !hasAnyLineups(match.lineups)));
+          : isKickoffLineupWindow ||
+            (!liveOnlyMode &&
+              isWithin36h &&
+              isHourlyFullRetryWindow &&
+              ((hasMissingGoalEvents(match) && !isYouthWalkoverProneLeague) ||
+                (isLiveLeague && !hasAnyLineups(match.lineups))));
 
       // Live KTFF match pages show "MAÇ DEVAM EDİYOR" on summary tab, so fetch ?tab=events directly when live with goals
       const preferEventsTabFirst =
@@ -4052,6 +4136,23 @@ Deno.serve(async (req) => {
       }
     };
 
+    // Preload any active short-lived goal-scorer wait markers (last 10 min) so if ingest-detail
+    // populates the goal scorer's name on the next tick, we immediately dispatch the goal push WITH the scorer name.
+    const recentGoalWaitSinceIso = new Date(nowMs - 10 * 60 * 1000).toISOString();
+    const { data: pendingGoalWaitRows } = await supabase
+      .from('match_notification_logs')
+      .select('event_key, match_id, sent_at')
+      .like('event_key', '%:goal_wait:%')
+      .gte('sent_at', recentGoalWaitSinceIso);
+    const goalWaitByMatchScore = new Map<string, number>();
+    for (const gw of pendingGoalWaitRows || []) {
+      const ek = typeof gw.event_key === 'string' ? gw.event_key : '';
+      const ts = typeof gw.sent_at === 'string' ? Date.parse(gw.sent_at) : Number.NaN;
+      if (ek && Number.isFinite(ts)) {
+        goalWaitByMatchScore.set(ek, ts);
+      }
+    }
+
     const dispatchOnce = async (
       eventKey: string,
       matchId: string,
@@ -4108,11 +4209,15 @@ Deno.serve(async (req) => {
             phase: eventType,
             sentCount: sendRes.sentCount,
             matchedCount: sendRes.matchedCount,
+            ...(sendRes.failedDetails ? { failedDetails: sendRes.failedDetails } : {}),
           },
           sent_at: new Date().toISOString(),
         });
         notificationsSent.push(`${eventKey} (${sendRes.sentCount}/${sendRes.matchedCount})`);
-      } else if (sendRes.error && notificationErrors.length < 5) {
+        if (sendRes.sentCount < sendRes.matchedCount && sendRes.error && notificationErrors.length < 8) {
+          notificationErrors.push(`${eventKey} partial (${sendRes.sentCount}/${sendRes.matchedCount}): ${sendRes.error}`);
+        }
+      } else if (sendRes.error && notificationErrors.length < 8) {
         notificationErrors.push(`${eventKey}: ${sendRes.error}`);
       }
     };
@@ -4279,12 +4384,20 @@ Deno.serve(async (req) => {
         );
       }
 
-      // B) Goal / Score Change (GOL · CANLI) — exclude shootout kicks cleanly
-      if (
+      // B) Goal / Score Change (GOL · CANLI) — exclude shootout kicks cleanly,
+      //    and grant up to 50s for Cloudflare-protected ?tab=events (via Solver or Chrome Extension)
+      //    to supply the goal scorer's name before falling back to minute-only alert.
+      const compactScoreKey = `${next.home_score}-${next.away_score}`;
+      const currentGoalWaitKey = `${next.id}:goal_wait:${compactScoreKey}`;
+      const hasActiveGoalWait = goalWaitByMatchScore.has(currentGoalWaitKey);
+      const scoreJustChangedForGoal =
         (next._isLive || (wasLive && next._isPlayed)) &&
         !nextIsPenLive &&
-        (next.home_score !== prevHome || next.away_score !== prevAway)
-      ) {
+        (next.home_score !== prevHome || next.away_score !== prevAway);
+      const pendingGoalReadyToEvaluate =
+        hasActiveGoalWait && !nextIsPenLive && (next._isLive || next._isPlayed || next.is_half_time);
+
+      if (scoreJustChangedForGoal || pendingGoalReadyToEvaluate) {
         const parseGoalMin = (rawMin?: string): number => {
           if (!rawMin || isShootoutParsedEvent({ minute: rawMin, side: 'neutral', type: 'status' })) {
             return -1;
@@ -4312,34 +4425,92 @@ Deno.serve(async (req) => {
           candidateGoals.length > 0
             ? [...candidateGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
             : undefined;
-        const isEtGoal = nextIsET || (parseGoalMin(latestGoal?.minute) >= 9100);
-        const goalDetailTr = latestGoal?.player
-          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`
-          : `${minuteLabel} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`;
-        const goalDetailEn = latestGoal?.player
-          ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`
-          : `${minuteLabel} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`;
+        const hasScorerName = Boolean(latestGoal?.player && latestGoal.player.trim());
+        const waitStartedAtMs = goalWaitByMatchScore.get(currentGoalWaitKey);
+        const waitElapsedMs =
+          typeof waitStartedAtMs === 'number' ? nowMs - waitStartedAtMs : 0;
+
+        // If score changed without scorer name while match is still live, pause up to 50s so
+        // Chrome Extension / solver can ingest ?tab=events with the player name.
+        const shouldWaitForScorer =
+          !hasScorerName &&
+          next._isLive &&
+          !next._isPlayed &&
+          !next.is_half_time &&
+          (!hasActiveGoalWait || waitElapsedMs < 50_000);
+
+        if (shouldWaitForScorer) {
+          if (!hasActiveGoalWait) {
+            await supabase.from('match_notification_logs').upsert({
+              event_key: currentGoalWaitKey,
+              match_id: next.id,
+              event_type: 'goal_wait',
+              payload: { score: compactScoreKey },
+              sent_at: new Date().toISOString(),
+            });
+          }
+        } else {
+          const isEtGoal = nextIsET || (parseGoalMin(latestGoal?.minute) >= 9100);
+          const goalDetailTr = latestGoal?.player
+            ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`
+            : `${minuteLabel} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`;
+          const goalDetailEn = latestGoal?.player
+            ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`
+            : `${minuteLabel} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`;
+          await dispatchOnce(
+            `${next.id}:goal:${compactScoreKey}`,
+            next.id,
+            'goal',
+            `⚽ GOL! (${next.league})`,
+            `${next.home_team} ${scoreStr} ${next.away_team}\n${goalDetailTr}`,
+            `⚽ GOAL! (${next.league})`,
+            `${next.home_team} ${scoreStr} ${next.away_team}\n${goalDetailEn}`,
+            {
+              iconUrl: matchIcon,
+              homeLogo: next.home_logo,
+              awayLogo: next.away_logo,
+              league: next.league,
+              scoreText: scoreStr,
+              homeTeam: next.home_team,
+              awayTeam: next.away_team,
+            }
+          );
+          if (hasActiveGoalWait) {
+            await supabase
+              .from('match_notification_logs')
+              .delete()
+              .eq('event_key', currentGoalWaitKey);
+          }
+        }
+      }
+
+      // Flush any earlier goal_wait key for this same match if score advanced before 50s elapsed
+      for (const waitKey of Array.from(goalWaitByMatchScore.keys())) {
+        if (!waitKey.startsWith(`${next.id}:goal_wait:`)) continue;
+        if (waitKey === currentGoalWaitKey) continue;
+        const oldScorePart = waitKey.slice(`${next.id}:goal_wait:`.length);
+        const oldScorePretty = oldScorePart.replace('-', ' - ');
         await dispatchOnce(
-          `${next.id}:goal:${next.home_score}-${next.away_score}`,
+          `${next.id}:goal:${oldScorePart}`,
           next.id,
           'goal',
           `⚽ GOL! (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}\n${goalDetailTr}`,
+          `${next.home_team} ${oldScorePretty} ${next.away_team}\n${minuteLabel} · Canlı`,
           `⚽ GOAL! (${next.league})`,
-          `${next.home_team} ${scoreStr} ${next.away_team}\n${goalDetailEn}`,
+          `${next.home_team} ${oldScorePretty} ${next.away_team}\n${minuteLabel} · Live`,
           {
             iconUrl: matchIcon,
             homeLogo: next.home_logo,
             awayLogo: next.away_logo,
             league: next.league,
-            scoreText: scoreStr,
+            scoreText: oldScorePretty,
             homeTeam: next.home_team,
             awayTeam: next.away_team,
           }
         );
+        await supabase.from('match_notification_logs').delete().eq('event_key', waitKey);
+        goalWaitByMatchScore.delete(waitKey);
       }
-
-      // C) Regular First Half Time (İY · İlk Yarı Sona Erdi) — never re-fire during Extra Time break
       if (!wasHT && !wasET && !nextIsET && next.is_half_time) {
         await dispatchOnce(
           `${next.id}:halftime`,

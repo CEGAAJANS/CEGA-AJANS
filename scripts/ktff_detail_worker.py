@@ -25,6 +25,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -49,6 +50,41 @@ def get_config() -> tuple[str, str]:
             "SUPABASE_SERVICE_ROLE_KEY (or KTFF_WORKER_SECRET) environment variable is required."
         )
     return supabase_url, service_key
+
+
+def parse_proxy_config() -> dict[str, str] | None:
+    raw = (os.environ.get("KTFF_PROXY_SERVER") or "").strip()
+    if not raw:
+        return None
+    env_user = (os.environ.get("KTFF_PROXY_USERNAME") or "").strip()
+    env_pass = (os.environ.get("KTFF_PROXY_PASSWORD") or "").strip()
+
+    # Handle host:port:username:password format (common in proxy dashboards)
+    if "://" not in raw and raw.count(":") == 3 and "@" not in raw:
+        host, port, u, p = raw.split(":", 3)
+        cfg: dict[str, str] = {"server": f"http://{host}:{port}"}
+        if env_user or u:
+            cfg["username"] = env_user or u
+        if env_pass or p:
+            cfg["password"] = env_pass or p
+        return cfg
+
+    normalized = raw if "://" in raw else f"http://{raw}"
+    parsed = urllib.parse.urlparse(normalized)
+    scheme = parsed.scheme or "http"
+    host = parsed.hostname or ""
+    port = f":{parsed.port}" if parsed.port else ""
+    if not host:
+        return {"server": raw}
+
+    cfg = {"server": f"{scheme}://{host}{port}"}
+    u = env_user or urllib.parse.unquote(parsed.username or "")
+    p = env_pass or urllib.parse.unquote(parsed.password or "")
+    if u:
+        cfg["username"] = u
+    if p:
+        cfg["password"] = p
+    return cfg
 
 
 def call_ktff_sync(
@@ -428,8 +464,18 @@ def run_browser_worker(
     loop_count = 0
 
     headless_mode: Any = "virtual" if os.environ.get("DISPLAY") else True
+    proxy_cfg = parse_proxy_config()
+    camoufox_kwargs: dict[str, Any] = {
+        "headless": headless_mode,
+        "humanize": True,
+        "os": "windows",
+    }
+    if proxy_cfg:
+        camoufox_kwargs["proxy"] = proxy_cfg
+        camoufox_kwargs["geoip"] = True
+        print(f"[worker] Using configured KTFF_PROXY_SERVER ({proxy_cfg['server']}) with geoip=True.")
 
-    with Camoufox(headless=headless_mode, humanize=True, os="windows") as browser:
+    with Camoufox(**camoufox_kwargs) as browser:
         page = browser.new_page()
         page.set_default_timeout(25000)
 
@@ -544,7 +590,7 @@ def run_browser_worker(
                     urgent_score_changed = True
                 elif missing_goals and (now - st["last_events_at"] >= 15):
                     tabs.add("events")
-                elif now - st["last_events_at"] >= 35:
+                elif now - st["last_events_at"] >= 50:
                     tabs.add("events")
 
                 need_lineups = (not st["lineups_complete"]) and (
@@ -766,13 +812,22 @@ def main() -> int:
     if not isinstance(pending, list):
         pending = []
 
+    event_name = (os.environ.get("GITHUB_EVENT_NAME") or "").strip()
+    is_manual_or_dispatch = event_name in ("workflow_dispatch", "repository_dispatch")
+    utc_now = time.gmtime()
+    is_scheduled_backlog_slot = (utc_now.tm_hour % 3 == 0) and (utc_now.tm_min < 15)
+
     has_live = len(live_cards) > 0 or bool(pending_res.get("hasLiveMatches"))
     has_starting_soon = bool(pending_res.get("hasStartingSoon"))
-    has_work = has_live or has_starting_soon or len(pending) > 0
+    has_backlog_work = len(pending) > 0 and (
+        is_manual_or_dispatch or is_scheduled_backlog_slot or not os.environ.get("KTFF_PROXY_SERVER")
+    )
+    has_work = has_live or has_starting_soon or has_backlog_work
 
     print(
         f"[worker] Precheck: ktffLive={len(live_cards)}, dbLive={pending_res.get('liveCount', 0)}, "
-        f"startingSoon={pending_res.get('startingSoonCount', 0)}, pending={len(pending)}, hasWork={has_work}"
+        f"startingSoon={pending_res.get('startingSoonCount', 0)}, pending={len(pending)}, "
+        f"backlogRun={has_backlog_work}, hasWork={has_work}"
     )
     write_github_output("has_work", "true" if has_work else "false")
     write_github_output("has_live", "true" if (has_live or has_starting_soon) else "false")

@@ -36,6 +36,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KTFF_PROXY_SERVER: ${{ secrets.KTFF_PROXY_SERVER }}
         run: python3 scripts/ktff_detail_worker.py --check-only
 
       - name: Cache pip packages
@@ -43,7 +44,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-camoufox-v1
+          key: ${{ runner.os }}-pip-camoufox-v2
 
       - name: Cache Camoufox browser binary
         if: steps.precheck.outputs.has_work == 'true'
@@ -55,7 +56,7 @@ jobs:
       - name: Install Camoufox anti-detect browser
         if: steps.precheck.outputs.has_work == 'true'
         run: |
-          pip install --quiet camoufox playwright
+          pip install --quiet "camoufox[geoip]" playwright
           python3 -m camoufox fetch
           python3 -m playwright install-deps firefox >/dev/null 2>&1 || true
 
@@ -64,6 +65,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KTFF_PROXY_SERVER: ${{ secrets.KTFF_PROXY_SERVER }}
+          KTFF_PROXY_USERNAME: ${{ secrets.KTFF_PROXY_USERNAME }}
+          KTFF_PROXY_PASSWORD: ${{ secrets.KTFF_PROXY_PASSWORD }}
           POLL_INTERVAL_SECONDS: '10'
           MAX_RUNTIME_SECONDS: '11700'
         run: xvfb-run --auto-servernum python3 scripts/ktff_detail_worker.py

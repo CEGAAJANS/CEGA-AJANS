@@ -1,6 +1,8 @@
 const DEFAULT_SUPABASE_URL = 'https://vgnwzczkskytuozuducz.supabase.co';
 const ALARM_NAME = 'ktff-auto-sync';
 
+let liveFollowupTimer = null;
+
 function isCloudflareBlocked(html) {
   if (!html || html.length < 500) return true;
   return /cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare|challenges\.cloudflare\.com|Enable JavaScript and cookies to continue/i.test(
@@ -53,6 +55,34 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function fetchDirectWithExtensionCookies(urls) {
+  const out = {};
+  for (let i = 0; i < urls.length; i += 6) {
+    const chunk = urls.slice(i, i + 6);
+    await Promise.all(
+      chunk.map(async (u) => {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 10000);
+          const r = await fetch(u, {
+            credentials: 'include',
+            cache: 'no-store',
+            signal: ctrl.signal,
+          }).finally(() => clearTimeout(timer));
+          if (!r.ok) return;
+          const html = await r.text();
+          if (html && !isCloudflareBlocked(html)) {
+            out[u] = html;
+          }
+        } catch {
+          // Will fall back to background tab if Cloudflare blocks
+        }
+      })
+    );
+  }
+  return out;
+}
+
 async function waitForTabReadyAndClearCf(tabId, maxWaitMs = 22000) {
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
@@ -102,21 +132,45 @@ async function fetchBatchInsideTab(tabId, urls) {
   return res?.[0]?.result || {};
 }
 
-async function configureAlarm() {
+async function configureAlarm(liveMode = false) {
   const { autoSync, serviceRoleKey } = await getConfig();
   await chrome.alarms.clear(ALARM_NAME);
-  if (autoSync && serviceRoleKey) {
-    chrome.alarms.create(ALARM_NAME, { periodInMinutes: 3 });
+  if (liveFollowupTimer) {
+    clearTimeout(liveFollowupTimer);
+    liveFollowupTimer = null;
   }
+  if (!autoSync || !serviceRoleKey) return;
+
+  const periodInMinutes = liveMode ? 0.5 : 3;
+  try {
+    chrome.alarms.create(ALARM_NAME, { periodInMinutes });
+  } catch {
+    chrome.alarms.create(ALARM_NAME, { periodInMinutes: liveMode ? 1 : 3 });
+  }
+}
+
+function scheduleFastLiveFollowup(shouldFastPoll) {
+  if (liveFollowupTimer) {
+    clearTimeout(liveFollowupTimer);
+    liveFollowupTimer = null;
+  }
+  if (!shouldFastPoll) return;
+  liveFollowupTimer = setTimeout(async () => {
+    liveFollowupTimer = null;
+    const { autoSync, serviceRoleKey } = await getConfig();
+    if (autoSync && serviceRoleKey) {
+      await runDetailSync({ manual: false });
+    }
+  }, 20000);
 }
 
 async function runDetailSync({ manual = false } = {}) {
   const state = (await chrome.storage.local.get(['syncStatus'])).syncStatus || {};
-  if (state.running && state.startedAtMs && Date.now() - state.startedAtMs < 120000) {
+  if (state.running && state.startedAtMs && Date.now() - state.startedAtMs < 90000) {
     return { ok: false, message: 'Senkronizasyon zaten çalışıyor.' };
   }
 
-  const { supabaseUrl, serviceRoleKey } = await getConfig();
+  const { supabaseUrl, serviceRoleKey, autoSync } = await getConfig();
   if (!serviceRoleKey) {
     const msg = 'Önce Supabase Service Role Key yapıştırıp kaydedin.';
     await setStatus({ running: false, error: msg, message: msg });
@@ -136,21 +190,30 @@ async function runDetailSync({ manual = false } = {}) {
       mode: 'pending-details',
     });
     const pendingList = Array.isArray(pendingRes.pending) ? pendingRes.pending : [];
+    const hasActiveWindow = Boolean(pendingRes.hasLiveMatches || pendingRes.hasStartingSoon);
+
+    await configureAlarm(hasActiveWindow);
 
     if (pendingList.length === 0) {
-      const doneMsg = 'Bekleyen eksik maç yok (tümü güncel).';
+      const doneMsg = hasActiveWindow
+        ? 'Canlı maçlar takip ediliyor (20 sn döngü)...'
+        : 'Bekleyen eksik maç yok (tümü güncel).';
       await setStatus({
         running: false,
         lastRunAt: new Date().toISOString(),
         pendingCount: 0,
         updatedCount: 0,
+        liveMode: hasActiveWindow,
         error: '',
         message: doneMsg,
       });
+      if (autoSync && hasActiveWindow) {
+        scheduleFastLiveFollowup(true);
+      }
       return { ok: true, updatedCount: 0, message: doneMsg };
     }
 
-    const batchMatches = pendingList.slice(0, manual ? 15 : 10);
+    const batchMatches = pendingList.slice(0, manual ? 15 : hasActiveWindow ? 12 : 10);
     const urlJobs = [];
     for (const item of batchMatches) {
       const baseUrl = stripUrlHash(item.match_url);
@@ -171,41 +234,50 @@ async function runDetailSync({ manual = false } = {}) {
         lastRunAt: new Date().toISOString(),
         pendingCount: pendingList.length,
         updatedCount: 0,
+        liveMode: hasActiveWindow,
         error: '',
         message: doneMsg,
       });
+      if (autoSync && hasActiveWindow) {
+        scheduleFastLiveFollowup(true);
+      }
       return { ok: true, updatedCount: 0, message: doneMsg };
     }
 
     await setStatus({
       running: true,
       pendingCount: pendingList.length,
+      liveMode: hasActiveWindow,
       message: `${batchMatches.length} maç için KTFF verileri alınıyor...`,
     });
 
-    // Open ONE quiet background tab to acquire/reuse residential cf_clearance cookie
-    const createdTab = await chrome.tabs.create({
-      url: urlJobs[0].url,
-      active: false,
-    });
-    tempTabId = createdTab.id;
+    const uniqueUrls = Array.from(new Set(urlJobs.map((j) => j.url)));
 
-    const firstHtml = await waitForTabReadyAndClearCf(tempTabId);
-    const fetchedByUrl = {};
-    if (firstHtml && !isCloudflareBlocked(firstHtml)) {
-      fetchedByUrl[urlJobs[0].url] = firstHtml;
-    }
+    // 1. Try silent fetch first using Chrome's residential cf_clearance cookie jar (zero tab flicker!)
+    const fetchedByUrl = await fetchDirectWithExtensionCookies(uniqueUrls);
+    let remainingUrls = uniqueUrls.filter((u) => !fetchedByUrl[u]);
 
-    const remainingUrls = Array.from(
-      new Set(urlJobs.map((j) => j.url).filter((u) => !fetchedByUrl[u]))
-    );
+    // 2. Only if any URL hit Cloudflare challenge, open ONE quiet background tab to refresh clearance
+    if (remainingUrls.length > 0) {
+      const createdTab = await chrome.tabs.create({
+        url: remainingUrls[0],
+        active: false,
+      });
+      tempTabId = createdTab.id;
 
-    for (let i = 0; i < remainingUrls.length; i += 6) {
-      const chunk = remainingUrls.slice(i, i + 6);
-      const chunkRes = await fetchBatchInsideTab(tempTabId, chunk);
-      for (const [u, html] of Object.entries(chunkRes)) {
-        if (typeof html === 'string' && !isCloudflareBlocked(html)) {
-          fetchedByUrl[u] = html;
+      const firstHtml = await waitForTabReadyAndClearCf(tempTabId);
+      if (firstHtml && !isCloudflareBlocked(firstHtml)) {
+        fetchedByUrl[remainingUrls[0]] = firstHtml;
+      }
+
+      remainingUrls = remainingUrls.slice(1);
+      for (let i = 0; i < remainingUrls.length; i += 6) {
+        const chunk = remainingUrls.slice(i, i + 6);
+        const chunkRes = await fetchBatchInsideTab(tempTabId, chunk);
+        for (const [u, html] of Object.entries(chunkRes)) {
+          if (typeof html === 'string' && !isCloudflareBlocked(html)) {
+            fetchedByUrl[u] = html;
+          }
         }
       }
     }
@@ -219,7 +291,8 @@ async function runDetailSync({ manual = false } = {}) {
     }
 
     let updatedCount = 0;
-    let touchedLive = Boolean(pendingRes.hasLiveMatches);
+    let addedAnyGoals = false;
+    const touchedLive = Boolean(pendingRes.hasLiveMatches);
 
     for (const [matchId, tabs] of perMatch.entries()) {
       await setStatus({
@@ -236,10 +309,13 @@ async function runDetailSync({ manual = false } = {}) {
       });
       if (res && res.ok) {
         updatedCount += 1;
+        if (res.addedNewGoalEvents || res.isLiveRow) {
+          addedAnyGoals = true;
+        }
       }
     }
 
-    if (updatedCount > 0 && touchedLive) {
+    if (updatedCount > 0 && (touchedLive || addedAnyGoals)) {
       await callKtffSync(supabaseUrl, serviceRoleKey, { mode: 'live' }, '?mode=live').catch(
         () => {}
       );
@@ -248,17 +324,24 @@ async function runDetailSync({ manual = false } = {}) {
     const remainingEstimate = Math.max(0, pendingList.length - updatedCount);
     const doneMsg =
       updatedCount > 0
-        ? `${updatedCount} maç detayı güncellendi! (Kalan tahmini: ${remainingEstimate})`
-        : 'KTFF sayfalarından yeni veri alınamadı.';
+        ? `${updatedCount} maç detayı güncellendi!${hasActiveWindow ? ' (Canlı 20 sn mod)' : ` (Kalan: ${remainingEstimate})`}`
+        : hasActiveWindow
+          ? 'Canlı maçlar takip ediliyor (20 sn)...'
+          : 'KTFF sayfalarından yeni veri alınamadı.';
 
     await setStatus({
       running: false,
       lastRunAt: new Date().toISOString(),
       pendingCount: remainingEstimate,
       updatedCount,
+      liveMode: hasActiveWindow,
       error: '',
       message: doneMsg,
     });
+
+    if (autoSync && (hasActiveWindow || (manual && remainingEstimate > 0))) {
+      scheduleFastLiveFollowup(hasActiveWindow);
+    }
 
     return { ok: true, updatedCount, remainingEstimate, message: doneMsg };
   } catch (err) {
@@ -278,11 +361,11 @@ async function runDetailSync({ manual = false } = {}) {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  configureAlarm();
+  configureAlarm(false);
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  configureAlarm();
+  configureAlarm(false);
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -297,7 +380,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg?.type === 'UPDATE_ALARM') {
-    configureAlarm().then(() => sendResponse({ ok: true }));
+    configureAlarm(false).then(() => sendResponse({ ok: true }));
     return true;
   }
   return false;
