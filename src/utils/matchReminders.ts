@@ -943,6 +943,21 @@ export function sendBrowserMatchNotification(
   };
 
   void (async () => {
+    // When this device has an active Web Push subscription, the server (ktff-sync) is the
+    // single authoritative sender of OS/lock-screen banners (and waits for goal scorer names).
+    // Skipping local OS showNotification prevents duplicate alerts (e.g. 6' client + 7' push).
+    if (options?.type !== 'test' && 'serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg.pushManager) {
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) return;
+        }
+      } catch {
+        // Fallback to local notification if pushManager check fails
+      }
+    }
+
     const dualBadge = await buildDualTeamBadgeDataUrl(
       options?.homeLogo,
       options?.awayLogo,

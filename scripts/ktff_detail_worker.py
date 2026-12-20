@@ -617,9 +617,9 @@ def run_browser_worker(
                     mid,
                     {
                         "last_score": None,
-                        "last_events_at": 0.0,
-                        "last_lineups_at": 0.0,
-                        "last_info_at": 0.0,
+                        "last_events_at": -1000.0,
+                        "last_lineups_at": -1000.0,
+                        "last_info_at": -1000.0,
                         "lineups_complete": False,
                         "info_complete": False,
                     },
@@ -657,10 +657,12 @@ def run_browser_worker(
                         f"[worker] GOAL / SCORE CHANGE on match {mid}: {prev_score} -> {cur_score}! Fetching events immediately."
                     )
                     tabs.add("events")
+                    tabs.add("summary")
                     urgent_score_changed = True
-                elif missing_goals and (now - st["last_events_at"] >= 15):
+                elif missing_goals and (now - st["last_events_at"] >= 12):
                     tabs.add("events")
-                elif now - st["last_events_at"] >= 50:
+                    tabs.add("summary")
+                elif now - st["last_events_at"] >= 45:
                     tabs.add("events")
 
                 need_lineups = (not st["lineups_complete"]) and (
@@ -694,9 +696,9 @@ def run_browser_worker(
                     mid,
                     {
                         "last_score": None,
-                        "last_events_at": 0.0,
-                        "last_lineups_at": 0.0,
-                        "last_info_at": 0.0,
+                        "last_events_at": -1000.0,
+                        "last_lineups_at": -1000.0,
+                        "last_info_at": -1000.0,
                         "lineups_complete": False,
                         "info_complete": False,
                     },
@@ -825,7 +827,7 @@ def run_browser_worker(
                         st["last_info_at"] = time.monotonic()
                         if int(res.get("refereesCount") or 0) > 0:
                             st["info_complete"] = True
-                    if fetch_plan.get(mid, {}).get("urgent") and res.get("ok"):
+                    if (fetch_plan.get(mid, {}).get("urgent") or res.get("addedNewGoalEvents")) and res.get("ok"):
                         ingested_any_urgent = True
                     print(
                         f"[worker] Match {mid} updated ({','.join(sorted(tabs_html.keys()))}): "

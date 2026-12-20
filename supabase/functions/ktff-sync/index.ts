@@ -4171,15 +4171,33 @@ Deno.serve(async (req) => {
         awayTeam?: string;
       }
     ) => {
-      const { data: existing } = await supabase
-        .from('match_notification_logs')
-        .select('event_key')
-        .eq('event_key', eventKey)
-        .maybeSingle();
-      if (existing) return;
+      const { error: claimErr } = await supabase.from('match_notification_logs').insert({
+        event_key: eventKey,
+        match_id: matchId,
+        event_type: eventType,
+        payload: {
+          headingTr,
+          contentTr,
+          phase: eventType,
+          status: 'sending',
+        },
+        sent_at: new Date().toISOString(),
+      });
+      if (claimErr) {
+        if (claimErr.code === '23505' || /duplicate/i.test(claimErr.message || '')) {
+          return;
+        }
+        const { data: existing } = await supabase
+          .from('match_notification_logs')
+          .select('event_key')
+          .eq('event_key', eventKey)
+          .maybeSingle();
+        if (existing) return;
+      }
 
       const ctx = await getPushContext();
       if (!ctx) {
+        await supabase.from('match_notification_logs').delete().eq('event_key', eventKey);
         if (pushInitError && notificationErrors.length < 5) {
           notificationErrors.push(`${eventKey}: ${pushInitError}`);
         }
@@ -4217,8 +4235,11 @@ Deno.serve(async (req) => {
         if (sendRes.sentCount < sendRes.matchedCount && sendRes.error && notificationErrors.length < 8) {
           notificationErrors.push(`${eventKey} partial (${sendRes.sentCount}/${sendRes.matchedCount}): ${sendRes.error}`);
         }
-      } else if (sendRes.error && notificationErrors.length < 8) {
-        notificationErrors.push(`${eventKey}: ${sendRes.error}`);
+      } else {
+        await supabase.from('match_notification_logs').delete().eq('event_key', eventKey);
+        if (sendRes.error && notificationErrors.length < 8) {
+          notificationErrors.push(`${eventKey}: ${sendRes.error}`);
+        }
       }
     };
 
@@ -4393,9 +4414,13 @@ Deno.serve(async (req) => {
       const scoreJustChangedForGoal =
         (next._isLive || (wasLive && next._isPlayed)) &&
         !nextIsPenLive &&
-        (next.home_score !== prevHome || next.away_score !== prevAway);
+        next.home_score + next.away_score > 0 &&
+        (next.home_score > prevHome || next.away_score > prevAway);
       const pendingGoalReadyToEvaluate =
-        hasActiveGoalWait && !nextIsPenLive && (next._isLive || next._isPlayed || next.is_half_time);
+        hasActiveGoalWait &&
+        !nextIsPenLive &&
+        next.home_score + next.away_score > 0 &&
+        (next._isLive || next._isPlayed || next.is_half_time);
 
       if (scoreJustChangedForGoal || pendingGoalReadyToEvaluate) {
         const parseGoalMin = (rawMin?: string): number => {
@@ -4765,6 +4790,61 @@ Deno.serve(async (req) => {
             awayTeam: next.away_team,
           }
         );
+      }
+    }
+
+    // 7. Auto-wake GitHub Actions Detail Worker via repository_dispatch if configured
+    //    so live matches & pre-match lineups never depend on GitHub's congested schedule cron.
+    const ghDispatchToken = (Deno.env.get('GITHUB_DISPATCH_TOKEN') || '').trim();
+    const ghDispatchRepo = (Deno.env.get('GITHUB_DISPATCH_REPO') || 'CEGAAJANS/CEGA-AJANS').trim();
+    if (ghDispatchToken && ghDispatchRepo) {
+      const needsWorkerNow = allScrapedMatches.some((m) => {
+        if (!isLiveTrackedLeague(m.league_slug, m.league)) return false;
+        if (m._isLive) {
+          const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
+          const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
+          const missingLineups = !hasCompleteLineups(m.lineups);
+          return missingGoals || missingLineups || (m.referees?.length || 0) === 0;
+        }
+        if (!m._isPlayed && m.match_time && !isCyprusMidnightIso(m.match_time)) {
+          const kMs = Date.parse(m.match_time);
+          if (Number.isFinite(kMs)) {
+            const diffMin = (kMs - nowMs) / 60_000;
+            if (diffMin <= 25 && diffMin >= -10) return true;
+          }
+        }
+        return false;
+      });
+      if (needsWorkerNow) {
+        try {
+          const { data: lastWake } = await supabase
+            .from('match_notification_logs')
+            .select('sent_at')
+            .eq('event_key', 'system:gh_worker_dispatch')
+            .maybeSingle();
+          const lastWakeMs = lastWake?.sent_at ? Date.parse(String(lastWake.sent_at)) : 0;
+          if (!Number.isFinite(lastWakeMs) || nowMs - lastWakeMs >= 10 * 60_000) {
+            await supabase.from('match_notification_logs').upsert({
+              event_key: 'system:gh_worker_dispatch',
+              match_id: 'system',
+              event_type: 'worker_dispatch',
+              payload: { liveCount: liveMatchMap.size },
+              sent_at: new Date().toISOString(),
+            });
+            await fetch(`https://api.github.com/repos/${ghDispatchRepo}/dispatches`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${ghDispatchToken}`,
+                Accept: 'application/vnd.github+json',
+                'User-Agent': 'cega-ajans-ktff-sync',
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ event_type: 'ktff-sync-details' }),
+            });
+          }
+        } catch (wakeErr) {
+          console.warn('[ktff-sync] GitHub worker wake-up warning:', wakeErr);
+        }
       }
     }
 

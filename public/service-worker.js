@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cegaajans-pwa-v69';
+const CACHE_NAME = 'cegaajans-pwa-v70';
 const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
@@ -339,10 +339,20 @@ async function runSwBackgroundNotificationSync() {
           const scoreStr = `${row.home_score ?? 0} - ${row.away_score ?? 0}`;
           const kickoffMs = row.match_time ? Date.parse(row.match_time) : snap.kickoffAt || NaN;
 
+          let hasActiveWebPushSub = false;
+          try {
+            if (self.registration && self.registration.pushManager) {
+              hasActiveWebPushSub = Boolean(await self.registration.pushManager.getSubscription());
+            }
+          } catch {
+            hasActiveWebPushSub = false;
+          }
+
           const pushLocalIfMissing = async (eventKey, title, body, tag) => {
             const canonicalKey = normalizeSwEventKey(eventKey);
             if (!canonicalKey || firedSet.has(canonicalKey)) return;
             firedSet.add(canonicalKey);
+            if (hasActiveWebPushSub) return;
             if (self.registration && self.registration.showNotification) {
               const dualIcon = await buildSwDualTeamBadgeDataUrl(
                 snap.homeLogo || row.home_logo,
@@ -411,13 +421,23 @@ async function runSwBackgroundNotificationSync() {
             snap.kickoffNotified = true;
           }
 
+          const parseSwScorePair = (raw) => {
+            const m = String(raw || '').match(/^\s*(\d{1,2})\s*[-–:]\s*(\d{1,2})\s*$/);
+            return m ? [Number.parseInt(m[1], 10), Number.parseInt(m[2], 10)] : null;
+          };
+          const prevSwScore = parseSwScorePair(snap.lastScore);
+          const nextSwScore = parseSwScorePair(scoreStr);
+          const isValidSwGoalIncrease =
+            nextSwScore !== null &&
+            nextSwScore[0] + nextSwScore[1] > 0 &&
+            prevSwScore !== null &&
+            (nextSwScore[0] > prevSwScore[0] || nextSwScore[1] > prevSwScore[1]);
+
           if (
             isLive &&
             !isPenLive &&
             snap.kickoffNotified &&
-            snap.lastScore &&
-            snap.lastScore !== 'vs' &&
-            scoreStr !== snap.lastScore
+            isValidSwGoalIncrease
           ) {
             const goals = evListSw.filter((e) => e && e.type === 'goal' && !isShootoutSw(e));
             const parseMin = (m) => {

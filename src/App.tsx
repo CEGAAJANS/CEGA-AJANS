@@ -1393,7 +1393,7 @@ export default function App() {
           !isNowPlayed &&
           typeof triggerAt === 'number' &&
           now >= triggerAt &&
-          now < (kickoffAt || triggerAt) + 5 * 60_000;
+          (typeof kickoffAt === 'number' ? now < kickoffAt - 60_000 : now < triggerAt + 5 * 60_000);
 
         if (isPreMatchDue) {
           changed = true;
@@ -1485,13 +1485,27 @@ export default function App() {
           changed = true;
           continue;
         } else if (rem.kickoffNotified && isNowLive) {
-          if (
+          const parseScorePair = (raw?: string): [number, number] | null => {
+            const m = String(raw || '').match(/^\s*(\d{1,2})\s*[-–:]\s*(\d{1,2})\s*$/);
+            if (!m) return null;
+            return [Number.parseInt(m[1], 10), Number.parseInt(m[2], 10)];
+          };
+          const prevPair = parseScorePair(rem.lastScore);
+          const nextPair = parseScorePair(currentScore);
+          const isValidGoalIncrease =
+            nextPair !== null &&
+            nextPair[0] + nextPair[1] > 0 &&
+            prevPair !== null &&
+            (nextPair[0] > prevPair[0] || nextPair[1] > prevPair[1]);
+
+          if (nextPair && !prevPair) {
+            changed = true;
+            nextRem = { ...nextRem, lastScore: `${nextPair[0]} - ${nextPair[1]}` };
+          } else if (
             !isNowPenaltyLive &&
-            currentScore &&
-            currentScore !== 'vs' &&
-            rem.lastScore &&
-            currentScore !== rem.lastScore
+            isValidGoalIncrease
           ) {
+            const normalizedCurrentScore = `${nextPair[0]} - ${nextPair[1]}`;
             changed = true;
             const matchGoals = (matchedItem?.events || []).filter(
               (ev) => ev.type === 'goal' && !isShootoutEvent(ev)
@@ -1515,18 +1529,21 @@ export default function App() {
                 matchId: rem.matchId,
                 type: 'goal',
                 title: `GOL! (${rem.leagueName || 'KTFF'})`,
-                body: `${rem.homeTeam} ${currentScore} ${rem.awayTeam}\n${scorerLine}`,
+                body: `${rem.homeTeam} ${normalizedCurrentScore} ${rem.awayTeam}\n${scorerLine}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
                 homeLogo: nextRem.homeLogo,
                 awayLogo: nextRem.awayLogo,
-                scoreText: currentScore,
+                scoreText: normalizedCurrentScore,
                 leagueName: rem.leagueName,
               },
               'goal',
-              buildMatchAlertEventKey(rem.matchId, 'goal', currentScore)
+              buildMatchAlertEventKey(rem.matchId, 'goal', normalizedCurrentScore)
             );
-            nextRem = { ...nextRem, lastScore: currentScore };
+            nextRem = { ...nextRem, lastScore: normalizedCurrentScore };
+          } else if (nextPair && prevPair && (nextPair[0] !== prevPair[0] || nextPair[1] !== prevPair[1])) {
+            changed = true;
+            nextRem = { ...nextRem, lastScore: `${nextPair[0]} - ${nextPair[1]}` };
           }
 
           if (isNowRegularHT && !rem.halfTimeNotified && !isNowETLive && !rem.extraTimeNotified) {
