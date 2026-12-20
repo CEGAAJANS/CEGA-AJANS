@@ -1033,9 +1033,16 @@ const SwissMatchTimeline: React.FC<{
                 }
 
                 const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
+                const isPenalty = (ev.detail || '').toLowerCase().includes('penalt');
+                const isOwnGoal =
+                  /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b|\bog\b|own[\s_-]*goal/i.test(
+                    ev.detail || ''
+                  );
                 const dotColor =
                   ev.type === 'goal'
-                    ? 'bg-emerald-500'
+                    ? isOwnGoal
+                      ? 'bg-rose-500'
+                      : 'bg-emerald-500'
                     : ev.type === 'yellow-card'
                       ? 'bg-amber-400'
                       : ev.type === 'red-card' || ev.type === 'yellow-red-card'
@@ -1044,8 +1051,6 @@ const SwissMatchTimeline: React.FC<{
                           ? 'bg-sky-500'
                           : 'bg-zinc-400';
 
-                const isPenalty = (ev.detail || '').toLowerCase().includes('penalt');
-                const isOwnGoal = (ev.detail || '').toLowerCase().includes('kendi');
                 const localizedNote = localizeEventDetail(ev);
                 const showNote =
                   ev.type === 'goal'
@@ -1088,7 +1093,11 @@ const SwissMatchTimeline: React.FC<{
                       ) : (
                         <>
                           <div className="flex items-center gap-1.5 min-w-0">
-                            {ev.type === 'goal' && <SoccerBallIcon className="w-3.5 h-3.5" />}
+                            {ev.type === 'goal' && (
+                              <SoccerBallIcon
+                                className={`w-3.5 h-3.5 ${isOwnGoal ? 'text-rose-500' : ''}`}
+                              />
+                            )}
                             {ev.type === 'yellow-card' && <MiniCardIcon color="yellow" />}
                             {ev.type === 'red-card' && <MiniCardIcon color="red" />}
                             {ev.type === 'yellow-red-card' && <DualCardIcon />}

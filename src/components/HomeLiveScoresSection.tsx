@@ -1550,6 +1550,9 @@ const BroadcastMatchCard = React.memo<{
               >
                 {visibleGoals.map((g, idx) => {
                   const isEt = isExtraTimeGoalMinute(g.minute);
+                  const isOg = /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b|\bog\b|own[\s_-]*goal/i.test(
+                    g.detail || ''
+                  );
                   return (
                     <span
                       key={`b1g-${alignRight ? 'a' : 'h'}-${idx}-${g.minute}`}
@@ -1559,17 +1562,21 @@ const BroadcastMatchCard = React.memo<{
                     >
                       <SoccerBallIcon
                         className={`w-2.5 h-2.5 shrink-0 ${
-                          isEt
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-emerald-600 dark:text-emerald-400'
+                          isOg
+                            ? 'text-rose-500 dark:text-rose-400'
+                            : isEt
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
                         }`}
                       />
                       {g.minute && (
                         <span
                           className={`font-mono font-bold tabular-nums shrink-0 ${
-                            isEt
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-emerald-700 dark:text-emerald-400'
+                            isOg
+                              ? 'text-rose-500 dark:text-rose-400'
+                              : isEt
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
                           }`}
                         >
                           {g.minute}

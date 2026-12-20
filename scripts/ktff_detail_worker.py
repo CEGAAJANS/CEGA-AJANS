@@ -654,16 +654,16 @@ def run_browser_worker(
                 tabs: set[str] = set()
                 if score_changed:
                     print(
-                        f"[worker] GOAL / SCORE CHANGE on match {mid}: {prev_score} -> {cur_score}! Fetching events immediately."
+                        f"[worker] GOAL / SCORE CHANGE on match {mid}: {prev_score} -> {cur_score}! Fetching /maclar/{mid} timeline immediately."
                     )
-                    tabs.add("events")
                     tabs.add("summary")
                     urgent_score_changed = True
                 elif missing_goals and (now - st["last_events_at"] >= 12):
-                    tabs.add("events")
                     tabs.add("summary")
-                elif now - st["last_events_at"] >= 45:
-                    tabs.add("events")
+                    if now - st["last_lineups_at"] >= 35:
+                        tabs.add("lineups")
+                elif now - st["last_events_at"] >= 30:
+                    tabs.add("summary")
 
                 need_lineups = (not st["lineups_complete"]) and (
                     (pitem is None or pitem.get("needLineups", True))
@@ -683,7 +683,7 @@ def run_browser_worker(
                     fetch_plan[mid] = {
                         "base_url": base_url,
                         "tabs": tabs,
-                        "urgent": score_changed,
+                        "urgent": score_changed or missing_goals,
                     }
 
             for mid, pitem in pending_by_id.items():
@@ -716,7 +716,7 @@ def run_browser_worker(
                 if not fjob["pass1_done"] and now >= fjob["pass1_at"]:
                     fetch_plan[mid] = {
                         "base_url": fjob["url"],
-                        "tabs": {"summary", "events", "info", "lineups"},
+                        "tabs": {"summary", "info", "lineups"},
                         "urgent": True,
                     }
                     fjob["pass1_done"] = True
@@ -724,7 +724,7 @@ def run_browser_worker(
                 elif fjob["pass1_done"] and not fjob["pass2_done"] and now >= fjob["pass2_at"]:
                     fetch_plan[mid] = {
                         "base_url": fjob["url"],
-                        "tabs": {"summary", "events"},
+                        "tabs": {"summary"},
                         "urgent": True,
                     }
                     fjob["pass2_done"] = True
@@ -748,10 +748,8 @@ def run_browser_worker(
                         attempted_backlog_ids.add(mid)
                         continue
                     tabs = set()
-                    if pitem.get("needSummary"):
+                    if pitem.get("needSummary") or pitem.get("needEvents"):
                         tabs.add("summary")
-                    if pitem.get("needEvents"):
-                        tabs.add("events")
                     if pitem.get("needInfo"):
                         tabs.add("info")
                     if pitem.get("needLineups"):

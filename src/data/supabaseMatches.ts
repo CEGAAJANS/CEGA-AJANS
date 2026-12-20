@@ -1267,7 +1267,25 @@ function normalizeEventList(
   return result;
 }
 
-function finalizeEvents(events: KtffMatchTimelineEvent[]): KtffMatchTimelineEvent[] {
+function isOwnGoalDetailText(detail?: string): boolean {
+  if (!detail) return false;
+  return /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b|\bog\b|own[\s_-]*goal/i.test(detail);
+}
+
+function parseScoreSnapPair(snap?: string): [number, number] | null {
+  const m = String(snap || '').match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+  if (!m) return null;
+  return [Number.parseInt(m[1], 10), Number.parseInt(m[2], 10)];
+}
+
+function finalizeEvents(
+  events: KtffMatchTimelineEvent[],
+  context?: {
+    expectedHomeScore?: number | null;
+    expectedAwayScore?: number | null;
+    lineups?: { home?: KtffTeamLineup; away?: KtffTeamLineup };
+  }
+): KtffMatchTimelineEvent[] {
   const regularEvents: KtffMatchTimelineEvent[] = [];
   const rawShootoutEvents: Array<{ ev: KtffMatchTimelineEvent; origIdx: number }> = [];
 
@@ -1275,11 +1293,113 @@ function finalizeEvents(events: KtffMatchTimelineEvent[]): KtffMatchTimelineEven
     if (isShootoutEvent(ev)) {
       rawShootoutEvents.push({ ev: { ...ev, type: 'status' }, origIdx });
     } else {
-      regularEvents.push(ev);
+      regularEvents.push({ ...ev });
     }
   });
 
   regularEvents.sort((a, b) => extractNumericMinute(a.minute) - extractNumericMinute(b.minute));
+
+  const homeRoster = new Map<string, number>();
+  const awayRoster = new Map<string, number>();
+  const indexTeamLineup = (
+    team: KtffTeamLineup | undefined,
+    target: Map<string, number>
+  ) => {
+    if (!team) return;
+    for (const p of [...(team.starting || []), ...(team.substitutes || [])]) {
+      const key = normalizeText(p?.name || '');
+      if (!key) continue;
+      const num = Number.parseInt(String(p?.number || '').replace(/\D+/g, ''), 10);
+      target.set(key, Number.isFinite(num) ? num : 99);
+    }
+  };
+  indexTeamLineup(context?.lineups?.home, homeRoster);
+  indexTeamLineup(context?.lineups?.away, awayRoster);
+
+  // Step 1: If a goal carries an explicit scoreSnapshot (e.g. 1-0 -> 1-1), trust the
+  // incremented team as the benefiting side. If side had to flip, mark as Own Goal (KK).
+  let snapPrevH = 0;
+  let snapPrevA = 0;
+  for (const ev of regularEvents) {
+    if (ev.type !== 'goal') continue;
+    const snap = parseScoreSnapPair(ev.scoreSnapshot);
+    if (snap) {
+      const [sh, sa] = snap;
+      if (sh > snapPrevH && sa === snapPrevA && ev.side === 'away') {
+        ev.side = 'home';
+        if (!isOwnGoalDetailText(ev.detail)) ev.detail = 'Kendi Kalesine (KK)';
+      } else if (sa > snapPrevA && sh === snapPrevH && ev.side === 'home') {
+        ev.side = 'away';
+        if (!isOwnGoalDetailText(ev.detail)) ev.detail = 'Kendi Kalesine (KK)';
+      }
+      snapPrevH = sh;
+      snapPrevA = sa;
+    } else {
+      // Step 2: Explicit own goal without scoreSnapshot whose player is in ev.side's own lineup
+      if (isOwnGoalDetailText(ev.detail) && ev.player) {
+        const pKey = normalizeText(ev.player);
+        const inHome = homeRoster.has(pKey);
+        const inAway = awayRoster.has(pKey);
+        if (ev.side === 'home' && inHome && !inAway) {
+          ev.side = 'away';
+        } else if (ev.side === 'away' && inAway && !inHome) {
+          ev.side = 'home';
+        }
+      }
+      if (ev.side === 'home') snapPrevH += 1;
+      else if (ev.side === 'away') snapPrevA += 1;
+    }
+  }
+
+  // Step 3: Scoreline-parity Own Goal reconciliation for live/lineup-derived goals where
+  // KTFF's lineup badge omits "(KK)" (e.g. score is 1-1 while 2 home players have Gol badges).
+  const expH =
+    typeof context?.expectedHomeScore === 'number' && Number.isFinite(context.expectedHomeScore)
+      ? context.expectedHomeScore
+      : null;
+  const expA =
+    typeof context?.expectedAwayScore === 'number' && Number.isFinite(context.expectedAwayScore)
+      ? context.expectedAwayScore
+      : null;
+
+  if (expH !== null && expA !== null && expH >= 0 && expA >= 0) {
+    const goalEvents = regularEvents.filter((e) => e.type === 'goal');
+    if (goalEvents.length === expH + expA && goalEvents.length > 0) {
+      const homeGoals = goalEvents.filter((e) => e.side === 'home');
+      const awayGoals = goalEvents.filter((e) => e.side === 'away');
+      const excessSide: 'home' | 'away' | null =
+        homeGoals.length > expH && awayGoals.length < expA
+          ? 'home'
+          : awayGoals.length > expA && homeGoals.length < expH
+            ? 'away'
+            : null;
+
+      if (excessSide) {
+        const deficitSide: 'home' | 'away' = excessSide === 'home' ? 'away' : 'home';
+        const excessCount =
+          excessSide === 'home' ? homeGoals.length - expH : awayGoals.length - expA;
+        const roster = excessSide === 'home' ? homeRoster : awayRoster;
+        const candidates = (excessSide === 'home' ? homeGoals : awayGoals)
+          .filter((g) => !parseScoreSnapPair(g.scoreSnapshot))
+          .map((g, idx) => {
+            const pKey = normalizeText(g.player || '');
+            const jersey = roster.get(pKey) ?? 99;
+            // Defenders/goalkeepers (1..6) and later goals are stronger own-goal candidates
+            const defenderBonus = jersey >= 1 && jersey <= 6 ? 1000 : 0;
+            const ownBonus = isOwnGoalDetailText(g.detail) ? 10000 : 0;
+            const minScore = extractNumericMinute(g.minute);
+            return { g, score: ownBonus + defenderBonus + minScore + idx };
+          })
+          .sort((a, b) => b.score - a.score);
+
+        for (let i = 0; i < Math.min(excessCount, candidates.length); i += 1) {
+          const target = candidates[i].g;
+          target.side = deficitSide;
+          target.detail = 'Kendi Kalesine (KK)';
+        }
+      }
+    }
+  }
 
   let h = 0;
   let a = 0;
@@ -1362,7 +1482,12 @@ function finalizeEvents(events: KtffMatchTimelineEvent[]): KtffMatchTimelineEven
 function parseEventsFromRow(
   row: RawRow,
   homeTeam: string,
-  awayTeam: string
+  awayTeam: string,
+  context?: {
+    expectedHomeScore?: number | null;
+    expectedAwayScore?: number | null;
+    lineups?: { home?: KtffTeamLineup; away?: KtffTeamLineup };
+  }
 ): KtffMatchTimelineEvent[] {
   const events: KtffMatchTimelineEvent[] = [];
 
@@ -1399,7 +1524,7 @@ function parseEventsFromRow(
     );
   }
 
-  return finalizeEvents(events);
+  return finalizeEvents(events, context);
 }
 
 const DEFAULT_OFFICIAL_ROLES = [
@@ -1964,7 +2089,20 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
     awayScore !== undefined ? awayScore : phase.isLive || phase.isPlayed ? '0' : '';
 
   const { dateLabel, shortDate, time, kickoffIso } = parseDateAndTime(row);
-  const events = parseEventsFromRow(row, resolvedHomeTeam, resolvedAwayTeam);
+  const lineups = parseLineups(row, resolvedHomeTeam, resolvedAwayTeam, homeLogo, awayLogo);
+  const expectedHomeNum =
+    phase.isLive || phase.isPlayed
+      ? Number.parseInt(normalizedHomeScore || '0', 10)
+      : null;
+  const expectedAwayNum =
+    phase.isLive || phase.isPlayed
+      ? Number.parseInt(normalizedAwayScore || '0', 10)
+      : null;
+  const events = parseEventsFromRow(row, resolvedHomeTeam, resolvedAwayTeam, {
+    expectedHomeScore: expectedHomeNum !== null && Number.isFinite(expectedHomeNum) ? expectedHomeNum : null,
+    expectedAwayScore: expectedAwayNum !== null && Number.isFinite(expectedAwayNum) ? expectedAwayNum : null,
+    lineups,
+  });
   const manualOverride = Boolean(row.manual_override ?? row.manualOverride);
 
   const getEventBaseMinute = (minuteStr?: string): number => {
@@ -2164,7 +2302,6 @@ export function mapSupabaseRowToMatch(row: RawRow): KtffMatchItem | null {
       : rawScoreText || 'vs';
 
   const officials = parseOfficials(row);
-  const lineups = parseLineups(row, resolvedHomeTeam, resolvedAwayTeam, homeLogo, awayLogo);
   const halfTimeScore = readString(row, [
     'half_time_score',
     'halfTimeScore',

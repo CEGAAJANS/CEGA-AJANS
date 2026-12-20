@@ -1515,12 +1515,18 @@ export default function App() {
               if (!hit) return -1;
               return Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0);
             };
+            const expectedGoalsTotal = nextPair[0] + nextPair[1];
             const latestGoal =
-              matchGoals.length > 0
+              matchGoals.length >= expectedGoalsTotal && matchGoals.length > 0
                 ? [...matchGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
                 : undefined;
+            const latestTag = /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b/i.test(latestGoal?.detail || '')
+              ? ' (KK)'
+              : /penalt|\(p\)/i.test(latestGoal?.detail || '')
+                ? ' (P)'
+                : '';
             const scorerLine = latestGoal?.player
-              ? `${latestGoal.minute ? `${latestGoal.minute} ` : ''}${latestGoal.player} · Canlı`
+              ? `${latestGoal.minute ? `${latestGoal.minute} ` : ''}${latestGoal.player}${latestTag} · Canlı`
               : matchedItem?.minute
                 ? `${matchedItem.minute} · Canlı`
                 : 'Canlı';

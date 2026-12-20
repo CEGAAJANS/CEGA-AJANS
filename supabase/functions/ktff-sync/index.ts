@@ -1476,11 +1476,17 @@ function parseMatchDetailHtml(html: string): {
 
       const isGoal =
         Boolean(scoreSnapMatch) ||
-        /fa-futbol|match-timeline__goal|\bgol\b|penalt|kendi\s*kalesine/i.test(lowerBlock);
+        /fa-futbol|match-timeline__goal|\bgol\b|penalt|kendi\s*kalesi/i.test(lowerBlock);
       if (isGoal) {
         let detail = 'Gol';
         if (/penalt/i.test(lowerBlock)) detail = 'Penaltı (P)';
-        else if (/kendi\s*kalesine|\(kk\)/i.test(lowerBlock)) detail = 'Kendi Kalesine (KK)';
+        else if (
+          /match-timeline__goal--own|own[-_]?goal|kendi\s*kalesi|\(k\.?k\.?\)|\bk\.k\./i.test(
+            lowerBlock
+          )
+        ) {
+          detail = 'Kendi Kalesine (KK)';
+        }
         events.push({
           minute,
           side,
@@ -1682,10 +1688,10 @@ function deriveGoalEventsFromLineups(
           if (!minClean) continue;
           derived.push({
             minute: minClean,
-            side,
+            side: isOwn ? (side === 'home' ? 'away' : 'home') : side,
             type: 'goal',
             player: p.name,
-            detail: isOwn ? 'Kendi Kalesine (K.K.)' : isPen ? 'Penaltı (P)' : 'Gol',
+            detail: isOwn ? 'Kendi Kalesine (KK)' : isPen ? 'Penaltı (P)' : 'Gol',
           });
         }
       }
@@ -1774,21 +1780,33 @@ function parseMatchLineupsHtml(html: string): ParsedLineups | null {
 
         const badges: string[] = [];
 
-        // Extract badges (Kaptan, KL, etc.) from .match-lineup__event spans
+        // Extract badges (Kaptan, KL, Gol, Kendi Kalesine, etc.) from .match-lineup__event spans
         const eventSpans = Array.from(
-          rowHtml.matchAll(/<span[^>]*class=["'][^"']*match-lineup__event[^"']*["']([^>]*)>([\s\S]*?)<\/span>/gi)
+          rowHtml.matchAll(/<span([^>]*class=["'][^"']*match-lineup__event[^"']*["'][^>]*)>([\s\S]*?)<\/span>/gi)
         );
         for (const sp of eventSpans) {
-          const attrs = sp[1] || '';
-          const text = stripTags(sp[2] || '');
-          const titleM = attrs.match(/title=["']([^"']+)["']/i);
+          const fullAttrs = sp[1] || '';
+          const innerHtml = sp[2] || '';
+          const text = stripTags(innerHtml);
+          const titleM = fullAttrs.match(/title=["']([^"']+)["']/i);
           const titleVal = titleM ? decodeHtmlEntities(titleM[1]) : '';
+          const combinedSpanHint = `${fullAttrs} ${innerHtml} ${titleVal}`.toLowerCase();
+          const isOwnGoalSpan =
+            /own[-_]?goal|--own|kendi\s*kalesi|\(k\.?k\.?\)|\bk\.k\./i.test(combinedSpanHint);
+          const isPenaltySpan = /--pen|penalt/i.test(combinedSpanHint);
+
           if (/kaptan|captain/i.test(titleVal) || text === 'K') {
             if (!badges.includes('Kaptan')) badges.push('Kaptan');
           } else if (/kaleci|goalkeeper/i.test(titleVal) || text === 'KL') {
             if (!badges.includes('KL')) badges.push('KL');
           } else if (titleVal) {
-            if (!badges.includes(titleVal)) badges.push(titleVal);
+            let finalBadge = titleVal;
+            if (isOwnGoalSpan && /^gol\s*:/i.test(finalBadge)) {
+              finalBadge = finalBadge.replace(/^gol\s*:/i, 'Kendi Kalesine:');
+            } else if (isPenaltySpan && /^gol\s*:/i.test(finalBadge)) {
+              finalBadge = finalBadge.replace(/^gol\s*:/i, 'Penaltı:');
+            }
+            if (!badges.includes(finalBadge)) badges.push(finalBadge);
           } else if (text) {
             if (!badges.includes(text)) badges.push(text);
           }
@@ -2902,6 +2920,54 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Reconcile own-goal sides against scoreSnapshots and live scoreline so own goals
+      // count for the benefiting team and carry the "Kendi Kalesine (KK)" label.
+      if (nextEvents.length > 0) {
+        const expH = Number(existingRow.home_score ?? 0) || 0;
+        const expA = Number(existingRow.away_score ?? 0) || 0;
+        const inPlayGoals = nextEvents.filter((e) => e.type === 'goal' && !isShootoutParsedEvent(e));
+        let shPrev = 0;
+        let saPrev = 0;
+        for (const g of inPlayGoals) {
+          const sm = String(g.scoreSnapshot || '').match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+          if (sm) {
+            const sh = Number.parseInt(sm[1], 10);
+            const sa = Number.parseInt(sm[2], 10);
+            if (sh > shPrev && sa === saPrev && g.side === 'away') {
+              g.side = 'home';
+              if (!/kendi|kk/i.test(g.detail || '')) g.detail = 'Kendi Kalesine (KK)';
+            } else if (sa > saPrev && sh === shPrev && g.side === 'home') {
+              g.side = 'away';
+              if (!/kendi|kk/i.test(g.detail || '')) g.detail = 'Kendi Kalesine (KK)';
+            }
+            shPrev = sh;
+            saPrev = sa;
+          } else {
+            if (g.side === 'home') shPrev += 1;
+            else if (g.side === 'away') saPrev += 1;
+          }
+        }
+        if (inPlayGoals.length === expH + expA && inPlayGoals.length > 0) {
+          const hGoals = inPlayGoals.filter((g) => g.side === 'home');
+          const aGoals = inPlayGoals.filter((g) => g.side === 'away');
+          if (hGoals.length > expH && aGoals.length < expA) {
+            const excess = hGoals.length - expH;
+            const cands = hGoals.filter((g) => !g.scoreSnapshot).reverse();
+            for (let i = 0; i < Math.min(excess, cands.length); i += 1) {
+              cands[i].side = 'away';
+              cands[i].detail = 'Kendi Kalesine (KK)';
+            }
+          } else if (aGoals.length > expA && hGoals.length < expH) {
+            const excess = aGoals.length - expA;
+            const cands = aGoals.filter((g) => !g.scoreSnapshot).reverse();
+            for (let i = 0; i < Math.min(excess, cands.length); i += 1) {
+              cands[i].side = 'home';
+              cands[i].detail = 'Kendi Kalesine (KK)';
+            }
+          }
+        }
+      }
+
       let nextStadium = typeof existingRow.stadium === 'string' ? existingRow.stadium : 'Belirtilmedi';
       const parsedStadium = parsedSummary?.stadium || parsedEvents?.stadium || parsedOfficials?.stadium;
       if (parsedStadium && (!nextStadium || /^belirtilmedi$/i.test(nextStadium.trim()))) {
@@ -3628,10 +3694,9 @@ Deno.serve(async (req) => {
               ((hasMissingGoalEvents(match) && !isYouthWalkoverProneLeague) ||
                 (isLiveLeague && !hasAnyLineups(match.lineups))));
 
-      // Live KTFF match pages show "MAÇ DEVAM EDİYOR" on summary tab, so fetch ?tab=events directly when live with goals
-      const preferEventsTabFirst =
-        match._isLive && !match._isPlayed && match.home_score + match.away_score > 0;
-      const primaryUrl = preferEventsTabFirst ? `${cleanMatchUrl}?tab=events` : cleanMatchUrl;
+      // KTFF live & finished match timelines (MAÇ DEVAM EDİYOR / MAÇ SONUCU) live on /maclar/<id>
+      const preferEventsTabFirst = false;
+      const primaryUrl = cleanMatchUrl;
       const detailRes = await fetchHtml(primaryUrl, allowSolverForMatch, forceFull);
       if (detailRes.blocked) {
         detailDirectBlockedCount += 1;
@@ -4445,7 +4510,13 @@ Deno.serve(async (req) => {
         const newlyAddedGoals = nextGoals.filter(
           (g) => !prevGoalKeys.has(`${g.minute || ''}|${(g.player || '').trim().toLowerCase()}|${g.side}`)
         );
-        const candidateGoals = newlyAddedGoals.length > 0 ? newlyAddedGoals : nextGoals;
+        const expectedTotalGoals = Math.max(0, next.home_score) + Math.max(0, next.away_score);
+        const candidateGoals =
+          newlyAddedGoals.length > 0
+            ? newlyAddedGoals
+            : nextGoals.length >= expectedTotalGoals
+              ? nextGoals
+              : [];
         const latestGoal =
           candidateGoals.length > 0
             ? [...candidateGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
@@ -4456,7 +4527,7 @@ Deno.serve(async (req) => {
           typeof waitStartedAtMs === 'number' ? nowMs - waitStartedAtMs : 0;
 
         // If score changed without scorer name while match is still live, pause up to 50s so
-        // Chrome Extension / solver can ingest ?tab=events with the player name.
+        // the worker can ingest /maclar/<id> timeline with the player name.
         const shouldWaitForScorer =
           !hasScorerName &&
           next._isLive &&
@@ -4476,11 +4547,15 @@ Deno.serve(async (req) => {
           }
         } else {
           const isEtGoal = nextIsET || (parseGoalMin(latestGoal?.minute) >= 9100);
+          const isOwnGoalPush = /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b/i.test(latestGoal?.detail || '');
+          const isPenGoalPush = /penalt|\(p\)/i.test(latestGoal?.detail || '');
+          const pushGoalTagTr = isOwnGoalPush ? ' (KK)' : isPenGoalPush ? ' (P)' : '';
+          const pushGoalTagEn = isOwnGoalPush ? ' (OG)' : isPenGoalPush ? ' (P)' : '';
           const goalDetailTr = latestGoal?.player
-            ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`
+            ? `${latestGoal.minute || minuteLabel} ${latestGoal.player}${pushGoalTagTr} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`
             : `${minuteLabel} · ${isEtGoal ? 'Uzatma Canlı' : 'Canlı'}`;
           const goalDetailEn = latestGoal?.player
-            ? `${latestGoal.minute || minuteLabel} ${latestGoal.player} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`
+            ? `${latestGoal.minute || minuteLabel} ${latestGoal.player}${pushGoalTagEn} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`
             : `${minuteLabel} · ${isEtGoal ? 'Extra Time Live' : 'Live'}`;
           await dispatchOnce(
             `${next.id}:goal:${compactScoreKey}`,
