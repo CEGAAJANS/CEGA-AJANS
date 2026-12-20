@@ -4511,16 +4511,36 @@ Deno.serve(async (req) => {
           (g) => !prevGoalKeys.has(`${g.minute || ''}|${(g.player || '').trim().toLowerCase()}|${g.side}`)
         );
         const expectedTotalGoals = Math.max(0, next.home_score) + Math.max(0, next.away_score);
-        const candidateGoals =
+        const liveClockMatch = String(next.minute || '').match(/(\d+)/);
+        const liveClockMin = liveClockMatch ? Number.parseInt(liveClockMatch[1], 10) : -1;
+        const isFreshGoalCandidate = (g: ParsedMatchEvent): boolean => {
+          const snap = String(g.scoreSnapshot || '').replace(/\s+/g, '');
+          if (snap) {
+            return snap === compactScoreKey;
+          }
+          const gMinRaw = parseGoalMin(g.minute);
+          const gMin = gMinRaw >= 0 ? Math.floor(gMinRaw / 100) : -1;
+          // Never attach a 1st-half goal (e.g. 5', 17') to a 2nd-half goal notification (e.g. 55')
+          if (liveClockMin >= 20 && gMin > 0 && liveClockMin - gMin > 15) {
+            return false;
+          }
+          return true;
+        };
+        const exactSnapGoal = nextGoals.find(
+          (g) => String(g.scoreSnapshot || '').replace(/\s+/g, '') === compactScoreKey
+        );
+        const rawCandidates =
           newlyAddedGoals.length > 0
             ? newlyAddedGoals
             : nextGoals.length >= expectedTotalGoals
               ? nextGoals
               : [];
+        const candidateGoals = rawCandidates.filter(isFreshGoalCandidate);
         const latestGoal =
-          candidateGoals.length > 0
+          exactSnapGoal ||
+          (candidateGoals.length > 0
             ? [...candidateGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
-            : undefined;
+            : undefined);
         const hasScorerName = Boolean(latestGoal?.player && latestGoal.player.trim());
         const waitStartedAtMs = goalWaitByMatchScore.get(currentGoalWaitKey);
         const waitElapsedMs =

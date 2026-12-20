@@ -1516,10 +1516,25 @@ export default function App() {
               return Number.parseInt(hit[1], 10) * 100 + (hit[2] ? Number.parseInt(hit[2], 10) : 0);
             };
             const expectedGoalsTotal = nextPair[0] + nextPair[1];
+            const compactNextScore = `${nextPair[0]}-${nextPair[1]}`;
+            const liveClockMatch = String(matchedItem?.minute || '').match(/(\d+)/);
+            const liveClockMin = liveClockMatch ? Number.parseInt(liveClockMatch[1], 10) : -1;
+            const exactSnapGoal = matchGoals.find(
+              (g) => String(g.scoreSnapshot || '').replace(/\s+/g, '') === compactNextScore
+            );
+            const freshMatchGoals = matchGoals.filter((g) => {
+              const snap = String(g.scoreSnapshot || '').replace(/\s+/g, '');
+              if (snap) return snap === compactNextScore;
+              const gMinRaw = parseGoalMin(g.minute);
+              const gMin = gMinRaw >= 0 ? Math.floor(gMinRaw / 100) : -1;
+              if (liveClockMin >= 20 && gMin > 0 && liveClockMin - gMin > 15) return false;
+              return true;
+            });
             const latestGoal =
-              matchGoals.length >= expectedGoalsTotal && matchGoals.length > 0
-                ? [...matchGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
-                : undefined;
+              exactSnapGoal ||
+              (matchGoals.length >= expectedGoalsTotal && freshMatchGoals.length > 0
+                ? [...freshMatchGoals].sort((a, b) => parseGoalMin(b.minute) - parseGoalMin(a.minute))[0]
+                : undefined);
             const latestTag = /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b/i.test(latestGoal?.detail || '')
               ? ' (KK)'
               : /penalt|\(p\)/i.test(latestGoal?.detail || '')
