@@ -230,9 +230,10 @@ def write_github_output(key: str, value: str) -> None:
             f.write(f"{key}={value}\n")
 
 
-def is_cloudflare_blocked(html: str) -> bool:
-    if not html or len(html) < 500:
-        return True
+def is_real_cf_challenge(html: str) -> bool:
+    """True only when Cloudflare explicitly serves an interstitial/challenge page."""
+    if not html:
+        return False
     return bool(
         re.search(
             r"cf-browser-verification|Just a moment\.\.\.|Attention Required! \| Cloudflare|challenges\.cloudflare\.com|Enable JavaScript and cookies to continue",
@@ -240,6 +241,12 @@ def is_cloudflare_blocked(html: str) -> bool:
             re.IGNORECASE,
         )
     )
+
+
+def is_cloudflare_blocked(html: str) -> bool:
+    if not html or len(html) < 500:
+        return True
+    return is_real_cf_challenge(html)
 
 
 def run_browser_worker(
@@ -257,6 +264,8 @@ def run_browser_worker(
     started_at = time.monotonic()
 
     cf_ready = False
+    ever_cf_ready = False
+    cf_recovery_failures = 0
     cf_hard_blocked = False
 
     def try_click_turnstile(page: Any) -> bool:
@@ -343,42 +352,68 @@ def run_browser_worker(
             return ""
 
     def ensure_cf_session(page: Any, seed_url: str) -> str:
-        nonlocal cf_ready, cf_hard_blocked
+        nonlocal cf_ready, ever_cf_ready, cf_recovery_failures, cf_hard_blocked
         if not seed_url or cf_hard_blocked:
             return ""
         last_title = ""
         last_len = 0
         frame_urls: list[str] = []
-        try:
-            print(f"[worker] Opening Camoufox session on seed URL: {seed_url}")
-            page.goto(seed_url, wait_until="domcontentloaded", timeout=35000)
-            html = wait_for_match_page(page, max_wait_s=40.0)
-            last_len = len(html or "")
+        max_attempts = 3 if ever_cf_ready else 2
+        for recover_try in range(1, max_attempts + 1):
             try:
-                last_title = (page.title() or "").strip()
-            except Exception:
-                last_title = ""
-            try:
-                frame_urls = [
-                    (f.url or "")[:65]
-                    for f in page.frames
-                    if f.url and f.url != "about:blank"
-                ]
-            except Exception:
-                frame_urls = []
-            if html and not is_cloudflare_blocked(html):
-                cf_ready = True
-                print("[worker] Cloudflare session READY via Camoufox!")
-                return html
-        except Exception as exc:
-            print(f"[worker] Camoufox warm-up error for {seed_url}: {exc}")
+                if recover_try > 1:
+                    print(
+                        f"[worker] CF recovery retry {recover_try}/{max_attempts} after 8s backoff on {seed_url}"
+                    )
+                    time.sleep(8)
+                    try:
+                        page.goto("about:blank", timeout=10000)
+                    except Exception:
+                        pass
+                else:
+                    print(f"[worker] Opening Camoufox session on seed URL: {seed_url}")
+                page.goto(seed_url, wait_until="domcontentloaded", timeout=35000)
+                html = wait_for_match_page(page, max_wait_s=40.0)
+                last_len = len(html or "")
+                try:
+                    last_title = (page.title() or "").strip()
+                except Exception:
+                    last_title = ""
+                try:
+                    frame_urls = [
+                        (f.url or "")[:65]
+                        for f in page.frames
+                        if f.url and f.url != "about:blank"
+                    ]
+                except Exception:
+                    frame_urls = []
+                if html and not is_cloudflare_blocked(html):
+                    cf_ready = True
+                    ever_cf_ready = True
+                    cf_recovery_failures = 0
+                    print("[worker] Cloudflare session READY via Camoufox!")
+                    return html
+            except Exception as exc:
+                print(
+                    f"[worker] Camoufox warm-up error (try {recover_try}/{max_attempts}) for {seed_url}: {exc}"
+                )
 
         cf_ready = False
+        cf_recovery_failures += 1
+        # During an active live match (after CF already worked once), tolerate up to 3 separate
+        # transient recovery drops across ticks instead of exiting immediately at minute 79'!
+        if ever_cf_ready and cf_recovery_failures < 3:
+            print(
+                f"[worker] Transient Cloudflare drop #{cf_recovery_failures}/3 mid-match "
+                f"(title='{last_title[:60]}', htmlLen={last_len}). Will retry next tick without aborting!"
+            )
+            return ""
+
         cf_hard_blocked = True
         print(
-            f"[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear (~40s; "
-            f"title='{last_title[:60]}', htmlLen={last_len}, frames={frame_urls[:4]}). "
-            "Exiting cleanly without burning runner minutes."
+            f"[worker] FAIL-FAST: Cloudflare Managed Challenge did not clear "
+            f"(failures={cf_recovery_failures}, title='{last_title[:60]}', htmlLen={last_len}, "
+            f"frames={frame_urls[:4]}). Exiting cleanly without burning runner minutes."
         )
         return ""
 
@@ -414,8 +449,11 @@ def run_browser_worker(
                         """async (targets) => {
                           const entries = await Promise.all(targets.map(async (u) => {
                             try {
-                              const r = await fetch(u, { credentials: 'include', cache: 'no-store' });
-                              if (!r.ok) return [u, ''];
+                              const ctrl = new AbortController();
+                              const timer = setTimeout(() => ctrl.abort(), 14000);
+                              const r = await fetch(u, { credentials: 'include', cache: 'no-store', signal: ctrl.signal });
+                              clearTimeout(timer);
+                              if (!r.ok) return [u, r.status === 403 || r.status === 503 ? '__CF_STATUS__' + r.status : ''];
                               const t = await r.text();
                               return [u, t || ''];
                             } catch (e) {
@@ -427,24 +465,25 @@ def run_browser_worker(
                         batch,
                     )
                     if isinstance(fetched, dict):
-                        blocked_any = False
+                        real_cf_triggered = False
                         for u in batch:
                             html = fetched.get(u) if isinstance(fetched.get(u), str) else ""
-                            if html and not is_cloudflare_blocked(html):
+                            if html.startswith("__CF_STATUS__"):
+                                real_cf_triggered = True
+                            elif html and not is_cloudflare_blocked(html):
                                 out[u] = html
-                            else:
-                                blocked_any = True
-                        if not blocked_any:
+                            elif is_real_cf_challenge(html):
+                                real_cf_triggered = True
+                        if not real_cf_triggered:
                             continue
-                        print("[worker] Cloudflare challenge re-triggered; attempting single refresh...")
+                        print("[worker] Real Cloudflare challenge re-triggered; attempting recovery...")
                         cf_ready = False
                 except Exception as exc:
                     print(f"[worker] Parallel browser fetch warning: {exc}")
                     cf_ready = False
 
-            # Single recovery attempt — if it fails, fail fast rather than looping 24 URLs
             missing_in_batch = [u for u in batch if u not in out]
-            if missing_in_batch:
+            if missing_in_batch and not cf_ready:
                 recovered = ensure_cf_session(page, missing_in_batch[0])
                 if not recovered:
                     break
@@ -456,7 +495,10 @@ def run_browser_worker(
                             """async (targets) => {
                               const entries = await Promise.all(targets.map(async (u) => {
                                 try {
-                                  const r = await fetch(u, { credentials: 'include', cache: 'no-store' });
+                                  const ctrl = new AbortController();
+                                  const timer = setTimeout(() => ctrl.abort(), 14000);
+                                  const r = await fetch(u, { credentials: 'include', cache: 'no-store', signal: ctrl.signal });
+                                  clearTimeout(timer);
                                   if (!r.ok) return [u, ''];
                                   return [u, (await r.text()) || ''];
                                 } catch (e) {
@@ -469,7 +511,7 @@ def run_browser_worker(
                         )
                         if isinstance(fetched2, dict):
                             for ru, rhtml in fetched2.items():
-                                if isinstance(rhtml, str) and not is_cloudflare_blocked(rhtml):
+                                if isinstance(rhtml, str) and rhtml and not is_cloudflare_blocked(rhtml):
                                     out[ru] = rhtml
                     except Exception:
                         pass
@@ -579,14 +621,16 @@ def run_browser_worker(
             for prev_id, prev_url in list(seen_live_urls.items()):
                 if prev_id not in live_cards and prev_id not in finalize_queue:
                     print(
-                        f"[worker] Match {prev_id} left /canli-maclar -> scheduling post-match verification passes!"
+                        f"[worker] Match {prev_id} left /canli-maclar -> scheduling 3 post-match verification passes!"
                     )
                     finalize_queue[prev_id] = {
                         "url": prev_url,
-                        "pass1_at": now + 10,
-                        "pass2_at": now + 55,
+                        "pass1_at": now + 15,
+                        "pass2_at": now + 75,
+                        "pass3_at": now + 180,
                         "pass1_done": False,
                         "pass2_done": False,
+                        "pass3_done": False,
                     }
 
             for mid, card in live_cards.items():
@@ -618,6 +662,7 @@ def run_browser_worker(
                     {
                         "last_score": None,
                         "last_events_at": -1000.0,
+                        "last_events_tab_at": -1000.0,
                         "last_lineups_at": -1000.0,
                         "last_info_at": -1000.0,
                         "lineups_complete": False,
@@ -650,6 +695,7 @@ def run_browser_worker(
                 )
                 db_goal_events = int(pitem.get("goalEventsCount", 0)) if pitem else 0
                 missing_goals = total_goals > 0 and db_goal_events < total_goals
+                missing_non_goals = bool(pitem.get("missingNonGoalEvents")) if pitem else True
 
                 tabs: set[str] = set()
                 if score_changed:
@@ -657,13 +703,17 @@ def run_browser_worker(
                         f"[worker] GOAL / SCORE CHANGE on match {mid}: {prev_score} -> {cur_score}! Fetching /maclar/{mid} timeline immediately."
                     )
                     tabs.add("summary")
+                    tabs.add("events")
                     urgent_score_changed = True
-                elif missing_goals and (now - st["last_events_at"] >= 12):
+                elif missing_goals and (now - st["last_events_at"] >= 10):
                     tabs.add("summary")
+                    tabs.add("events")
                     if now - st["last_lineups_at"] >= 35:
                         tabs.add("lineups")
-                elif now - st["last_events_at"] >= 30:
+                elif now - st["last_events_at"] >= 25:
                     tabs.add("summary")
+                    if missing_non_goals or (now - st.get("last_events_tab_at", -1000.0) >= 60):
+                        tabs.add("events")
 
                 need_lineups = (not st["lineups_complete"]) and (
                     (pitem is None or pitem.get("needLineups", True))
@@ -697,6 +747,7 @@ def run_browser_worker(
                     {
                         "last_score": None,
                         "last_events_at": -1000.0,
+                        "last_events_tab_at": -1000.0,
                         "last_lineups_at": -1000.0,
                         "last_info_at": -1000.0,
                         "lineups_complete": False,
@@ -716,7 +767,7 @@ def run_browser_worker(
                 if not fjob["pass1_done"] and now >= fjob["pass1_at"]:
                     fetch_plan[mid] = {
                         "base_url": fjob["url"],
-                        "tabs": {"summary", "info", "lineups"},
+                        "tabs": {"summary", "events", "info", "lineups"},
                         "urgent": True,
                     }
                     fjob["pass1_done"] = True
@@ -724,10 +775,18 @@ def run_browser_worker(
                 elif fjob["pass1_done"] and not fjob["pass2_done"] and now >= fjob["pass2_at"]:
                     fetch_plan[mid] = {
                         "base_url": fjob["url"],
-                        "tabs": {"summary"},
+                        "tabs": {"summary", "events"},
                         "urgent": True,
                     }
                     fjob["pass2_done"] = True
+                    finalized_this_tick.append(mid)
+                elif fjob["pass2_done"] and not fjob["pass3_done"] and now >= fjob["pass3_at"]:
+                    fetch_plan[mid] = {
+                        "base_url": fjob["url"],
+                        "tabs": {"summary", "events", "lineups"},
+                        "urgent": True,
+                    }
+                    fjob["pass3_done"] = True
                     finalized_this_tick.append(mid)
 
             backlog_queued_this_tick: list[str] = []
@@ -750,6 +809,7 @@ def run_browser_worker(
                     tabs = set()
                     if pitem.get("needSummary") or pitem.get("needEvents"):
                         tabs.add("summary")
+                        tabs.add("events")
                     if pitem.get("needInfo"):
                         tabs.add("info")
                     if pitem.get("needLineups"):
@@ -815,6 +875,8 @@ def run_browser_worker(
                             "info_complete": False,
                         },
                     )
+                    if "events" in tabs_html:
+                        st["last_events_tab_at"] = time.monotonic()
                     if "events" in tabs_html or "summary" in tabs_html:
                         st["last_events_at"] = time.monotonic()
                     if "lineups" in tabs_html:
@@ -850,7 +912,11 @@ def run_browser_worker(
                         print(f"[worker] post-backlog pending-details refresh warning: {exc}")
 
             for mid in list(finalize_queue.keys()):
-                if finalize_queue[mid]["pass1_done"] and finalize_queue[mid]["pass2_done"]:
+                if (
+                    finalize_queue[mid]["pass1_done"]
+                    and finalize_queue[mid]["pass2_done"]
+                    and finalize_queue[mid].get("pass3_done", True)
+                ):
                     del finalize_queue[mid]
 
             has_unverified_finishes = len(finalize_queue) > 0

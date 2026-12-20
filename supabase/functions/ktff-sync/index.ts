@@ -1357,7 +1357,7 @@ function parseMatchDetailHtml(html: string): {
     const rowHtml = cutIdx >= 0 ? chunk.slice(0, cutIdx) : chunk;
 
     const minMatch = rowHtml.match(
-      /<div[^>]*class=["'][^"']*match-timeline__minute[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+      /<(?:div|span|time)[^>]*class=["'][^"']*match-timeline__minute[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|span|time)>/i
     );
     if (!minMatch || minMatch.index === undefined) continue;
 
@@ -1455,7 +1455,9 @@ function parseMatchDetailHtml(html: string): {
       }
 
       // E) Penalty Shootout Kick (1. P, 2. P ...) vs In-Play Goal
-      const scoreSnapMatch = block.match(/<span>\s*\((\d{1,2}\s*-\s*\d{1,2})\)\s*<\/span>/i);
+      const scoreSnapMatch =
+        block.match(/<span>\s*\((\d{1,2}\s*-\s*\d{1,2})\)\s*<\/span>/i) ||
+        block.match(/\((\d{1,2}\s*-\s*\d{1,2})\)/);
       const isShootoutKick =
         /^\d+\.\s*p\b/i.test(minute) ||
         /\d+\.\s*penalt[ıi]/i.test(smallText);
@@ -2799,10 +2801,17 @@ Deno.serve(async (req) => {
         const referees = Array.isArray(row.referees) ? row.referees : [];
         const stadium = typeof row.stadium === 'string' ? row.stadium : '';
         const goalEventsCount = countGoalEvents(events);
+        const nonGoalEventsCount = events.filter((e) => e.type !== 'goal').length;
+        const ageHours = Number.isFinite(kickoffMs)
+          ? (nowCheckMs - kickoffMs) / 3_600_000
+          : 999;
+        const missingNonGoalEvents =
+          isLiveLeague && ageHours >= 0.2 && ageHours <= 48 && nonGoalEventsCount === 0;
         const needEvents =
           (isLive && homeScore + awayScore > 0) ||
           (homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
-          (isPlayed && events.length === 0);
+          (isPlayed && events.length === 0) ||
+          (isPlayed && missingNonGoalEvents);
         const needInfo = referees.length === 0 || !stadium || /^belirtilmedi$/i.test(stadium.trim());
         const needLineups = !hasCompleteLineups(row.lineups);
         const needSummary = isLive || needEvents || !stadium || /^belirtilmedi$/i.test(stadium.trim());
@@ -2827,7 +2836,8 @@ Deno.serve(async (req) => {
           needInfo,
           needLineups,
           priority,
-        });
+          missingNonGoalEvents,
+        } as typeof pending[number]);
       }
 
       pending.sort((a, b) => {
@@ -2893,15 +2903,19 @@ Deno.serve(async (req) => {
       let nextEvents: ParsedMatchEvent[] = Array.isArray(existingRow.events)
         ? (existingRow.events as ParsedMatchEvent[])
         : [];
+      const sumEvs = parsedSummary?.events || [];
+      const tabEvs = parsedEvents?.events || [];
+      // Prefer whichever tab produced more total events; break ties by non-goal richness & scoreSnapshots.
+      const scoreRichness = (list: ParsedMatchEvent[]) =>
+        list.length * 100 +
+        list.filter((e) => e.type !== 'goal').length * 10 +
+        (list.some((e) => Boolean(e.scoreSnapshot)) ? 5 : 0);
       const candidateEvents =
-        (parsedEvents?.events?.length || 0) >= (parsedSummary?.events?.length || 0)
-          ? parsedEvents?.events || []
-          : parsedSummary?.events || [];
-      const existingHasSnapshots = nextEvents.some((e) => Boolean(e.scoreSnapshot));
-      const candidateHasSnapshots = candidateEvents.some((e) => Boolean(e.scoreSnapshot));
+        scoreRichness(tabEvs) >= scoreRichness(sumEvs) ? tabEvs : sumEvs;
+      const existingRichness = scoreRichness(nextEvents);
       if (
         candidateEvents.length > 0 &&
-        (candidateEvents.length >= nextEvents.length || (!existingHasSnapshots && candidateHasSnapshots))
+        scoreRichness(candidateEvents) >= existingRichness
       ) {
         nextEvents = candidateEvents;
       }
@@ -3024,6 +3038,8 @@ Deno.serve(async (req) => {
           ok: true,
           matchId,
           eventsCount: nextEvents.length,
+          goalEventsCount: nextGoalEventsCount,
+          nonGoalEventsCount: nextEvents.filter((e) => e.type !== 'goal').length,
           addedNewGoalEvents,
           isLiveRow,
           refereesCount: nextReferees.length,
@@ -4906,6 +4922,18 @@ Deno.serve(async (req) => {
           if (Number.isFinite(kMs)) {
             const diffMin = (kMs - nowMs) / 60_000;
             if (diffMin <= 25 && diffMin >= -10) return true;
+          }
+        }
+        if (m._isPlayed && m.match_time && !isCyprusMidnightIso(m.match_time)) {
+          const kMs = Date.parse(m.match_time);
+          if (Number.isFinite(kMs)) {
+            const ageHours = (nowMs - kMs) / 3_600_000;
+            if (ageHours >= 0 && ageHours <= 6) {
+              const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
+              const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
+              const missingCardsOrSubs = !m.events.some((e) => e.type !== 'goal');
+              if (missingGoals || missingCardsOrSubs) return true;
+            }
           }
         }
         return false;
