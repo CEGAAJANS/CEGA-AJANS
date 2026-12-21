@@ -14,14 +14,14 @@ import {
   Search,
   Share2,
   ShoppingBag,
-  Trophy,
   X,
 } from 'lucide-react';
 import type { Album, LicenseType, PhotoItem } from '../types';
-import { ALBUM_LEAGUE_CATEGORIES, findKtffTeamLogo } from '../data/ktffStaticData';
+import { ALBUM_LEAGUE_CATEGORIES, KTFF_LEAGUES, findKtffTeamLogo } from '../data/ktffStaticData';
 import { formatAlbumDateTr, searchPhotosAcrossSupabase } from '../data/supabaseCms';
 import { ProtectedPhoto } from './ProtectedPhoto';
 import { TeamLogo } from './TeamLogo';
+import { LeagueLogoBadge } from './LeagueSelectDropdown';
 import { useLanguage } from '../lib/i18n';
 
 interface AlbumShowcaseProps {
@@ -120,6 +120,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
     }
     return Array.from(set);
   }, [scopedAlbums]);
+
+  const resolveLeagueSlug = (categoryName: string): string | undefined => {
+    const trimmed = categoryName.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'tümü') return 'all';
+    return KTFF_LEAGUES.find(
+      (league) => league.name.toLowerCase() === trimmed.toLowerCase()
+    )?.slug;
+  };
 
   const albumCountByCategory = useMemo(() => {
     const map = new Map<string, number>();
@@ -353,7 +361,11 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <Trophy className="w-4 h-4 text-accent shrink-0" />
+                <LeagueLogoBadge
+                  slug={resolveLeagueSlug(selectedCategory)}
+                  name={selectedCategory}
+                  sizeClassName="w-6 h-6"
+                />
                 <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
                   Lig:
                 </span>
@@ -401,7 +413,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                           : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
                       }`}
                     >
-                      <span className="truncate">{category}</span>
+                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <LeagueLogoBadge
+                          slug={resolveLeagueSlug(category)}
+                          name={category}
+                          sizeClassName="w-6 h-6"
+                        />
+                        <span className="truncate">{category}</span>
+                      </span>
                       <span className="flex items-center gap-2 shrink-0">
                         <span
                           className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${

@@ -23,11 +23,20 @@ const LEAGUE_LOGO_BY_SLUG: Record<string, string> = {
 
 export function getKtffLeagueLogoUrl(slug?: string, name?: string): string {
   const s = (slug || '').trim().toLowerCase();
-  if (!s || s === 'all') return KTFF_FEDERATION_LOGO_URL;
-  if (LEAGUE_LOGO_BY_SLUG[s]) return LEAGUE_LOGO_BY_SLUG[s];
+  const lowerName = (name || '').trim().toLocaleLowerCase('tr-TR');
+  if (
+    s === 'all' ||
+    (!s &&
+      (!lowerName ||
+        lowerName === 'tümü' ||
+        lowerName === 'tüm ligler' ||
+        lowerName === 'all'))
+  ) {
+    return KTFF_FEDERATION_LOGO_URL;
+  }
+  if (s && LEAGUE_LOGO_BY_SLUG[s]) return LEAGUE_LOGO_BY_SLUG[s];
 
-  const lowerName = (name || '').toLocaleLowerCase('tr-TR');
-  const combined = `${s} ${lowerName}`;
+  const combined = `${s} ${lowerName}`.trim();
 
   if (combined.includes('a2') && combined.includes('süper')) {
     return LEAGUE_LOGO_BY_SLUG['aksa-a2-super-lig-165'];
