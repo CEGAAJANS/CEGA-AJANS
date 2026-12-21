@@ -1278,6 +1278,167 @@ function parseScoreSnapPair(snap?: string): [number, number] | null {
   return [Number.parseInt(m[1], 10), Number.parseInt(m[2], 10)];
 }
 
+function deriveAllEventsFromLineups(lineups?: {
+  home?: KtffTeamLineup;
+  away?: KtffTeamLineup;
+}): KtffMatchTimelineEvent[] {
+  if (!lineups) return [];
+  const derived: KtffMatchTimelineEvent[] = [];
+
+  const collectSide = (team: KtffTeamLineup | undefined, side: 'home' | 'away') => {
+    if (!team) return;
+    const outsByMin = new Map<string, Array<{ minute: string; player: string }>>();
+    const insByMin = new Map<string, Array<{ minute: string; player: string }>>();
+    const players = [...(team.starting || []), ...(team.substitutes || [])];
+
+    for (const p of players) {
+      const pName = (p?.name || '').trim();
+      if (!pName || !Array.isArray(p.badges)) continue;
+      for (const rawBadge of p.badges) {
+        const b = String(rawBadge || '').trim();
+        const m = b.match(/^([^:]+)\s*:\s*(.+)$/);
+        if (!m) continue;
+        const labelNorm = normalizeText(m[1]);
+        const rawMins = m[2]
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+
+        for (const minRaw of rawMins) {
+          if (!/\d/.test(minRaw)) continue;
+          const minClean = minRaw.endsWith("'") ? minRaw : `${minRaw}'`;
+          const minKey = String(extractNumericMinute(minClean));
+
+          if (
+            labelNorm === 'gol' ||
+            labelNorm.startsWith('penalt') ||
+            labelNorm === 'p' ||
+            labelNorm === 'kk' ||
+            labelNorm === 'k.k.' ||
+            labelNorm.includes('kendi kalesi')
+          ) {
+            const isPen = labelNorm.startsWith('penalt') || labelNorm === 'p';
+            const isOwn =
+              labelNorm === 'kk' || labelNorm === 'k.k.' || labelNorm.includes('kendi kalesi');
+            derived.push({
+              minute: minClean,
+              side: isOwn ? (side === 'home' ? 'away' : 'home') : side,
+              type: 'goal',
+              player: pName,
+              detail: isOwn ? 'Kendi Kalesine (KK)' : isPen ? 'Penaltı (P)' : 'Gol',
+            });
+          } else if (
+            labelNorm.includes('ikinci sari') ||
+            labelNorm.includes('cift sari') ||
+            labelNorm.includes('2. sari') ||
+            labelNorm.includes('sari-kirmizi') ||
+            labelNorm.includes('sari kirmizi')
+          ) {
+            derived.push({
+              minute: minClean,
+              side,
+              type: 'yellow-red-card',
+              player: pName,
+              detail: 'İkinci Sarıdan Kırmızı Kart',
+            });
+          } else if (labelNorm.includes('kirmizi kart')) {
+            derived.push({
+              minute: minClean,
+              side,
+              type: 'red-card',
+              player: pName,
+              detail: 'Kırmızı Kart',
+            });
+          } else if (labelNorm.includes('sari kart')) {
+            derived.push({
+              minute: minClean,
+              side,
+              type: 'yellow-card',
+              player: pName,
+              detail: 'Sarı Kart',
+            });
+          } else if (labelNorm.includes('oyundan cik')) {
+            const list = outsByMin.get(minKey) || [];
+            list.push({ minute: minClean, player: pName });
+            outsByMin.set(minKey, list);
+          } else if (labelNorm.includes('oyuna gir')) {
+            const list = insByMin.get(minKey) || [];
+            list.push({ minute: minClean, player: pName });
+            insByMin.set(minKey, list);
+          }
+        }
+      }
+    }
+
+    const allSubKeys = new Set([...outsByMin.keys(), ...insByMin.keys()]);
+    for (const minKey of allSubKeys) {
+      const outs = outsByMin.get(minKey) || [];
+      const ins = insByMin.get(minKey) || [];
+      const pairCount = Math.max(outs.length, ins.length);
+      for (let i = 0; i < pairCount; i += 1) {
+        const outItem = outs[i];
+        const inItem = ins[i];
+        const minClean = inItem?.minute || outItem?.minute || '';
+        if (!minClean) continue;
+        derived.push({
+          minute: minClean,
+          side,
+          type: 'substitution',
+          player: inItem?.player || outItem?.player,
+          playerIn: inItem?.player,
+          playerOut: outItem?.player,
+          detail: 'Oyuncu Değişikliği',
+        });
+      }
+    }
+  };
+
+  collectSide(lineups.home, 'home');
+  collectSide(lineups.away, 'away');
+  return derived;
+}
+
+function mergeMissingEventsFromLineups(
+  events: KtffMatchTimelineEvent[],
+  lineups?: { home?: KtffTeamLineup; away?: KtffTeamLineup }
+): KtffMatchTimelineEvent[] {
+  const derived = deriveAllEventsFromLineups(lineups);
+  if (derived.length === 0) return events;
+
+  const merged = [...events];
+  const playersMatch = (a?: string, b?: string) => {
+    const na = normalizeText(a || '');
+    const nb = normalizeText(b || '');
+    if (!na || !nb) return false;
+    return na === nb || na.includes(nb) || nb.includes(na);
+  };
+
+  for (const d of derived) {
+    const dMin = Math.floor(extractNumericMinute(d.minute) / 100);
+    if (d.type === 'substitution') {
+      const alreadyHas = merged.some((ev) => {
+        if (ev.type !== 'substitution' || ev.side !== d.side) return false;
+        const eMin = Math.floor(extractNumericMinute(ev.minute) / 100);
+        if (Math.abs(eMin - dMin) > 1) return false;
+        return (
+          (d.playerIn && (playersMatch(ev.playerIn, d.playerIn) || playersMatch(ev.player, d.playerIn))) ||
+          (d.playerOut && playersMatch(ev.playerOut, d.playerOut))
+        );
+      });
+      if (!alreadyHas) merged.push(d);
+    } else {
+      const alreadyHas = merged.some((ev) => {
+        if (ev.type !== d.type) return false;
+        const eMin = Math.floor(extractNumericMinute(ev.minute) / 100);
+        if (Math.abs(eMin - dMin) > 1) return false;
+        return playersMatch(ev.player, d.player);
+      });
+      if (!alreadyHas) merged.push(d);
+    }
+  }
+  return merged;
+}
+
 function finalizeEvents(
   events: KtffMatchTimelineEvent[],
   context?: {
@@ -1286,10 +1447,11 @@ function finalizeEvents(
     lineups?: { home?: KtffTeamLineup; away?: KtffTeamLineup };
   }
 ): KtffMatchTimelineEvent[] {
+  const enrichedInput = mergeMissingEventsFromLineups(events, context?.lineups);
   const regularEvents: KtffMatchTimelineEvent[] = [];
   const rawShootoutEvents: Array<{ ev: KtffMatchTimelineEvent; origIdx: number }> = [];
 
-  events.forEach((ev, origIdx) => {
+  enrichedInput.forEach((ev, origIdx) => {
     if (isShootoutEvent(ev)) {
       rawShootoutEvents.push({ ev: { ...ev, type: 'status' }, origIdx });
     } else {

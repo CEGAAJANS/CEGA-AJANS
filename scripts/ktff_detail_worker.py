@@ -807,7 +807,7 @@ def run_browser_worker(
                         attempted_backlog_ids.add(mid)
                         continue
                     tabs = set()
-                    if pitem.get("needSummary") or pitem.get("needEvents"):
+                    if pitem.get("needSummary") or pitem.get("needEvents") or pitem.get("needLineups"):
                         tabs.add("summary")
                         tabs.add("events")
                     if pitem.get("needInfo"):
@@ -995,9 +995,15 @@ def main() -> int:
     event_name = (os.environ.get("GITHUB_EVENT_NAME") or "").strip()
     is_manual_or_dispatch = event_name in ("workflow_dispatch", "repository_dispatch")
     utc_now = time.gmtime()
-    is_off_hours_slot = utc_now.tm_hour <= 8 or utc_now.tm_hour >= 22
-    is_scheduled_backlog_slot = (utc_now.tm_hour % 2 == 0) and (
-        is_off_hours_slot or utc_now.tm_min < 15
+    is_off_hours_slot = utc_now.tm_hour <= 7 or utc_now.tm_hour >= 22
+    has_urgent_backlog = int(pending_res.get("urgentBacklogCount") or 0) > 0
+    # Off-hours cron runs only 1x/hour ('17 0-7,22-23 * * *'), so NEVER skip on odd hours or cron delays.
+    # Daytime cron runs 4x/hour ('7,22,37,52 8-21 * * *'): run on first ~25m of every hour OR whenever
+    # a Süper Lig / 1. Lig / Kupa match is still missing goals/cards/subs (urgentBacklogCount > 0).
+    is_scheduled_backlog_slot = (
+        is_off_hours_slot
+        or has_urgent_backlog
+        or (utc_now.tm_min < 25)
     )
 
     has_live = len(live_cards) > 0 or bool(pending_res.get("hasLiveMatches"))
@@ -1010,7 +1016,7 @@ def main() -> int:
     print(
         f"[worker] Precheck: ktffLive={len(live_cards)}, dbLive={pending_res.get('liveCount', 0)}, "
         f"startingSoon={pending_res.get('startingSoonCount', 0)}, pending={len(pending)}, "
-        f"backlogRun={has_backlog_work}, hasWork={has_work}"
+        f"urgentBacklog={pending_res.get('urgentBacklogCount', 0)}, backlogRun={has_backlog_work}, hasWork={has_work}"
     )
     write_github_output("has_work", "true" if has_work else "false")
     write_github_output("has_live", "true" if (has_live or has_starting_soon) else "false")

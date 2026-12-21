@@ -1357,7 +1357,7 @@ function parseMatchDetailHtml(html: string): {
     const rowHtml = cutIdx >= 0 ? chunk.slice(0, cutIdx) : chunk;
 
     const minMatch = rowHtml.match(
-      /<(?:div|span|time)[^>]*class=["'][^"']*match-timeline__minute[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|span|time)>/i
+      /<(?:div|span|time|p|strong|b)[^>]*class=["'][^"']*match-timeline__minute[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|span|time|p|strong|b)>/i
     );
     if (!minMatch || minMatch.index === undefined) continue;
 
@@ -1366,9 +1366,15 @@ function parseMatchDetailHtml(html: string): {
     const awayBlock = rowHtml.slice(minMatch.index + minMatch[0].length);
 
     const parseSideBlock = (block: string, side: 'home' | 'away') => {
-      const personLinks = Array.from(
+      const explicitPersonLinks = Array.from(
         block.matchAll(/<a[^>]*class=["'][^"']*match-timeline__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)
       ).map((m) => stripTags(m[1]));
+      const personLinks =
+        explicitPersonLinks.length > 0
+          ? explicitPersonLinks
+          : Array.from(
+              block.matchAll(/<a[^>]*href=["'][^"']*\/(?:futbolcular|oyuncular)\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)
+            ).map((m) => stripTags(m[1]));
 
       const strongMatch = block.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i);
       if (personLinks.length === 0 && !strongMatch) return;
@@ -1376,18 +1382,19 @@ function parseMatchDetailHtml(html: string): {
       const smallMatch = block.match(/<small[^>]*>([\s\S]*?)<\/small>/i);
       const smallText = smallMatch ? stripTags(smallMatch[1]) : '';
       const lowerBlock = `${block} ${smallText}`.toLowerCase();
+      const normBlock = normalizeTr(`${block} ${smallText}`);
 
       // A) Substitution
       if (
-        /match-timeline__substitution|oyuncu\s*değişikliği|oyuncu\s*degisikligi|çıkan\s*oyuncu|giren\s*oyuncu/i.test(
-          lowerBlock
+        /match-timeline__substitution|oyuncu\s*degisikligi|cikan\s*oyuncu|giren\s*oyuncu/i.test(
+          normBlock
         )
       ) {
         const outLinkMatch = block.match(
-          /match-timeline__substitution-out[\s\S]*?<a[^>]*class=["'][^"']*match-timeline__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+          /match-timeline__substitution-out[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i
         );
         const inLinkMatch = block.match(
-          /match-timeline__substitution-in[\s\S]*?<a[^>]*class=["'][^"']*match-timeline__person-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+          /match-timeline__substitution-in[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i
         );
         const playerOut = outLinkMatch ? stripTags(outLinkMatch[1]) : personLinks[0];
         const playerIn = inLinkMatch ? stripTags(inLinkMatch[1]) : personLinks[1] || personLinks[0];
@@ -1416,8 +1423,8 @@ function parseMatchDetailHtml(html: string): {
 
       // B) Second Yellow -> Red Card
       if (
-        /çift\s*sarı|ikinci\s*sarı|2\.\s*sarı|sarı.?kırmızı|yellow.?red|card--second-yellow/i.test(
-          lowerBlock
+        /cift\s*sari|ikinci\s*sari|2\.\s*sari|sari.?kirmizi|yellow.?red|card--second-yellow/i.test(
+          normBlock
         )
       ) {
         events.push({
@@ -1431,7 +1438,7 @@ function parseMatchDetailHtml(html: string): {
       }
 
       // C) Red Card
-      if (/kırmızı\s*kart|kirmizi\s*kart|card--red|red-card/i.test(lowerBlock)) {
+      if (/kirmizi\s*kart|card--red|red-card/i.test(normBlock)) {
         events.push({
           minute,
           side,
@@ -1443,7 +1450,7 @@ function parseMatchDetailHtml(html: string): {
       }
 
       // D) Yellow Card
-      if (/sarı\s*kart|sari\s*kart|card--yellow|yellow-card/i.test(lowerBlock)) {
+      if (/sari\s*kart|card--yellow|yellow-card/i.test(normBlock)) {
         events.push({
           minute,
           side,
@@ -1661,53 +1668,216 @@ function hasMissingGoalEvents(m: ScrapedMatch): boolean {
   return totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
 }
 
-function deriveGoalEventsFromLineups(
+function parseEventSortMin(v: string): number {
+  const m = String(v || '').match(/(\d{1,3})(?:\+(\d{1,2}))?/);
+  return m ? Number(m[1]) * 100 + Number(m[2] || 0) : 0;
+}
+
+function deriveAllEventsFromLineups(
   lineups: ParsedLineups | null | undefined
 ): ParsedMatchEvent[] {
   if (!lineups) return [];
   const derived: ParsedMatchEvent[] = [];
+
   const collectSide = (team: ParsedTeamLineup | undefined, side: 'home' | 'away') => {
     if (!team) return;
+    const outsByMin = new Map<string, Array<{ minute: string; player: string }>>();
+    const insByMin = new Map<string, Array<{ minute: string; player: string }>>();
     const players = [...(team.starting || []), ...(team.substitutes || [])];
+
     for (const p of players) {
-      if (!p?.name || !Array.isArray(p.badges)) continue;
+      const pName = (p?.name || '').trim();
+      if (!pName || !Array.isArray(p.badges)) continue;
       for (const badge of p.badges) {
         const b = String(badge || '').trim();
-        const m = b.match(/^(?:Gol|Penalt[ıi]|P|K\.K\.|KK|Kendi\s+Kalesine)\s*:\s*(.+)$/i);
+        const m = b.match(/^([^:]+)\s*:\s*(.+)$/);
         if (!m) continue;
-        const rawMins = m[1]
+        const labelNorm = normalizeTr(m[1]);
+        const rawMins = m[2]
           .split(',')
           .map((x) => x.trim())
           .filter(Boolean);
-        const isPen = /^penalt|^p\b/i.test(b);
-        const isOwn = /^k\.k\.|^kk\b|kendi\s+kalesine/i.test(b);
+
         for (const minRaw of rawMins) {
-          const minClean = /\d/.test(minRaw)
-            ? minRaw.endsWith("'")
-              ? minRaw
-              : `${minRaw}'`
-            : '';
-          if (!minClean) continue;
-          derived.push({
-            minute: minClean,
-            side: isOwn ? (side === 'home' ? 'away' : 'home') : side,
-            type: 'goal',
-            player: p.name,
-            detail: isOwn ? 'Kendi Kalesine (KK)' : isPen ? 'Penaltı (P)' : 'Gol',
-          });
+          if (!/\d/.test(minRaw)) continue;
+          const minClean = minRaw.endsWith("'") ? minRaw : `${minRaw}'`;
+          const minKey = String(parseEventSortMin(minClean));
+
+          if (
+            labelNorm === 'gol' ||
+            labelNorm.startsWith('penalt') ||
+            labelNorm === 'p' ||
+            labelNorm === 'kk' ||
+            labelNorm === 'k.k.' ||
+            labelNorm.includes('kendi kalesi')
+          ) {
+            const isPen = labelNorm.startsWith('penalt') || labelNorm === 'p';
+            const isOwn =
+              labelNorm === 'kk' || labelNorm === 'k.k.' || labelNorm.includes('kendi kalesi');
+            derived.push({
+              minute: minClean,
+              side: isOwn ? (side === 'home' ? 'away' : 'home') : side,
+              type: 'goal',
+              player: pName,
+              detail: isOwn ? 'Kendi Kalesine (KK)' : isPen ? 'Penaltı (P)' : 'Gol',
+            });
+          } else if (
+            labelNorm.includes('ikinci sari') ||
+            labelNorm.includes('cift sari') ||
+            labelNorm.includes('2. sari') ||
+            labelNorm.includes('sari-kirmizi') ||
+            labelNorm.includes('sari kirmizi')
+          ) {
+            derived.push({
+              minute: minClean,
+              side,
+              type: 'yellow-red-card',
+              player: pName,
+              detail: 'İkinci Sarıdan Kırmızı Kart',
+            });
+          } else if (labelNorm.includes('kirmizi kart')) {
+            derived.push({
+              minute: minClean,
+              side,
+              type: 'red-card',
+              player: pName,
+              detail: 'Kırmızı Kart',
+            });
+          } else if (labelNorm.includes('sari kart')) {
+            derived.push({
+              minute: minClean,
+              side,
+              type: 'yellow-card',
+              player: pName,
+              detail: 'Sarı Kart',
+            });
+          } else if (labelNorm.includes('oyundan cik')) {
+            const list = outsByMin.get(minKey) || [];
+            list.push({ minute: minClean, player: pName });
+            outsByMin.set(minKey, list);
+          } else if (labelNorm.includes('oyuna gir')) {
+            const list = insByMin.get(minKey) || [];
+            list.push({ minute: minClean, player: pName });
+            insByMin.set(minKey, list);
+          }
         }
       }
     }
+
+    const allSubKeys = new Set([...outsByMin.keys(), ...insByMin.keys()]);
+    for (const minKey of allSubKeys) {
+      const outs = outsByMin.get(minKey) || [];
+      const ins = insByMin.get(minKey) || [];
+      const pairCount = Math.max(outs.length, ins.length);
+      for (let i = 0; i < pairCount; i += 1) {
+        const outItem = outs[i];
+        const inItem = ins[i];
+        const minClean = inItem?.minute || outItem?.minute || '';
+        if (!minClean) continue;
+        derived.push({
+          minute: minClean,
+          side,
+          type: 'substitution',
+          player: inItem?.player || outItem?.player,
+          playerIn: inItem?.player,
+          playerOut: outItem?.player,
+          detail: 'Oyuncu Değişikliği',
+        });
+      }
+    }
   };
+
   collectSide(lineups.home, 'home');
   collectSide(lineups.away, 'away');
-  return derived.sort((a, b) => {
-    const parseMin = (v: string) => {
-      const m = v.match(/(\d{1,3})(?:\+(\d{1,2}))?/);
-      return m ? Number(m[1]) * 100 + Number(m[2] || 0) : 0;
-    };
-    return parseMin(a.minute) - parseMin(b.minute);
-  });
+  return derived.sort((a, b) => parseEventSortMin(a.minute) - parseEventSortMin(b.minute));
+}
+
+function mergeParsedEventLists(
+  primary: ParsedMatchEvent[],
+  secondary: ParsedMatchEvent[]
+): ParsedMatchEvent[] {
+  if (secondary.length === 0) return primary;
+  if (primary.length === 0) return secondary;
+  const merged = [...primary];
+  const playersMatch = (a?: string, b?: string) => {
+    const na = normalizeTr(a || '');
+    const nb = normalizeTr(b || '');
+    if (!na || !nb) return false;
+    return na === nb || na.includes(nb) || nb.includes(na);
+  };
+  for (const cand of secondary) {
+    const cMin = Math.floor(parseEventSortMin(cand.minute) / 100);
+    if (cand.type === 'substitution') {
+      const dup = merged.some((ev) => {
+        if (ev.type !== 'substitution' || ev.side !== cand.side) return false;
+        const eMin = Math.floor(parseEventSortMin(ev.minute) / 100);
+        if (Math.abs(eMin - cMin) > 1) return false;
+        return (
+          (cand.playerIn && (playersMatch(ev.playerIn, cand.playerIn) || playersMatch(ev.player, cand.playerIn))) ||
+          (cand.playerOut && playersMatch(ev.playerOut, cand.playerOut))
+        );
+      });
+      if (!dup) merged.push(cand);
+    } else {
+      const dup = merged.some((ev) => {
+        if (ev.type !== cand.type) return false;
+        const eMin = Math.floor(parseEventSortMin(ev.minute) / 100);
+        if (Math.abs(eMin - cMin) > 1) return false;
+        return playersMatch(ev.player, cand.player);
+      });
+      if (!dup) merged.push(cand);
+    }
+  }
+  return merged.sort((a, b) => parseEventSortMin(a.minute) - parseEventSortMin(b.minute));
+}
+
+function reconcileOwnGoalEvents(
+  events: ParsedMatchEvent[],
+  expH: number,
+  expA: number
+): void {
+  if (events.length === 0) return;
+  const inPlayGoals = events.filter((e) => e.type === 'goal' && !isShootoutParsedEvent(e));
+  let shPrev = 0;
+  let saPrev = 0;
+  for (const g of inPlayGoals) {
+    const sm = String(g.scoreSnapshot || '').match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
+    if (sm) {
+      const sh = Number.parseInt(sm[1], 10);
+      const sa = Number.parseInt(sm[2], 10);
+      if (sh > shPrev && sa === saPrev && g.side === 'away') {
+        g.side = 'home';
+        if (!/kendi|kk/i.test(g.detail || '')) g.detail = 'Kendi Kalesine (KK)';
+      } else if (sa > saPrev && sh === shPrev && g.side === 'home') {
+        g.side = 'away';
+        if (!/kendi|kk/i.test(g.detail || '')) g.detail = 'Kendi Kalesine (KK)';
+      }
+      shPrev = sh;
+      saPrev = sa;
+    } else {
+      if (g.side === 'home') shPrev += 1;
+      else if (g.side === 'away') saPrev += 1;
+    }
+  }
+  if (inPlayGoals.length === expH + expA && inPlayGoals.length > 0) {
+    const hGoals = inPlayGoals.filter((g) => g.side === 'home');
+    const aGoals = inPlayGoals.filter((g) => g.side === 'away');
+    if (hGoals.length > expH && aGoals.length < expA) {
+      const excess = hGoals.length - expH;
+      const cands = hGoals.filter((g) => !g.scoreSnapshot).reverse();
+      for (let i = 0; i < Math.min(excess, cands.length); i += 1) {
+        cands[i].side = 'away';
+        cands[i].detail = 'Kendi Kalesine (KK)';
+      }
+    } else if (aGoals.length > expA && hGoals.length < expH) {
+      const excess = aGoals.length - expA;
+      const cands = aGoals.filter((g) => !g.scoreSnapshot).reverse();
+      for (let i = 0; i < Math.min(excess, cands.length); i += 1) {
+        cands[i].side = 'home';
+        cands[i].detail = 'Kendi Kalesine (KK)';
+      }
+    }
+  }
 }
 
 function needsCupOrShootoutRefresh(m: ScrapedMatch, prev?: Record<string, unknown>): boolean {
@@ -2758,6 +2928,7 @@ Deno.serve(async (req) => {
 
       let liveCount = 0;
       let startingSoonCount = 0;
+      let urgentBacklogCount = 0;
 
       for (const row of candidateRows || []) {
         const matchUrl = typeof row.match_url === 'string' ? stripUrlHash(row.match_url) : '';
@@ -2801,12 +2972,18 @@ Deno.serve(async (req) => {
         const referees = Array.isArray(row.referees) ? row.referees : [];
         const stadium = typeof row.stadium === 'string' ? row.stadium : '';
         const goalEventsCount = countGoalEvents(events);
+        const cardEventsCount = events.filter(
+          (e) => e.type === 'yellow-card' || e.type === 'red-card' || e.type === 'yellow-red-card'
+        ).length;
         const nonGoalEventsCount = events.filter((e) => e.type !== 'goal').length;
         const ageHours = Number.isFinite(kickoffMs)
           ? (nowCheckMs - kickoffMs) / 3_600_000
           : 999;
         const missingNonGoalEvents =
-          isLiveLeague && ageHours >= 0.2 && ageHours <= 48 && nonGoalEventsCount === 0;
+          isLiveLeague &&
+          ageHours >= 0.2 &&
+          ((ageHours <= 48 && nonGoalEventsCount === 0) ||
+            (ageHours <= 12 && cardEventsCount === 0));
         const needEvents =
           (isLive && homeScore + awayScore > 0) ||
           (homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
@@ -2814,13 +2991,27 @@ Deno.serve(async (req) => {
           (isPlayed && missingNonGoalEvents);
         const needInfo = referees.length === 0 || !stadium || /^belirtilmedi$/i.test(stadium.trim());
         const needLineups = !hasCompleteLineups(row.lineups);
-        const needSummary = isLive || needEvents || !stadium || /^belirtilmedi$/i.test(stadium.trim());
+        const needSummary =
+          isLive || needEvents || needLineups || !stadium || /^belirtilmedi$/i.test(stadium.trim());
 
         if (!needEvents && !needInfo && !needLineups && !isLive && !isStartingSoon) continue;
 
-        // Always prioritize Süper Lig / 1. Lig / Kıbrıs Kupası ahead of lower-tier youth/BTM matches
-        const basePriority = isLive ? 100 : isStartingSoon ? 90 : needEvents ? 80 : needLineups ? 60 : 40;
-        const priority = basePriority + (isLiveLeague ? 40 : 0);
+        if (
+          isPlayed &&
+          isLiveLeague &&
+          ageHours >= 0 &&
+          ageHours <= 36 &&
+          ((homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
+            nonGoalEventsCount === 0)
+        ) {
+          urgentBacklogCount += 1;
+        }
+
+        // Prioritize live > startingSoon > recent (<48h) missing events > older missing events;
+        // always rank Süper Lig / 1. Lig / Kıbrıs Kupası ahead of youth/BTM matches.
+        const recentBoost = ageHours <= 48 ? 25 : 0;
+        const basePriority = isLive ? 120 : isStartingSoon ? 105 : needEvents ? 80 : needLineups ? 55 : 35;
+        const priority = basePriority + recentBoost + (isLiveLeague ? 40 : 0);
         pending.push({
           id: String(row.id),
           match_url: matchUrl,
@@ -2852,9 +3043,10 @@ Deno.serve(async (req) => {
           hasStartingSoon: startingSoonCount > 0,
           liveCount,
           startingSoonCount,
+          urgentBacklogCount,
           recommendedIntervalSec: liveCount > 0 || startingSoonCount > 0 ? 20 : 180,
-          count: Math.min(30, pending.length),
-          pending: pending.slice(0, 30),
+          count: Math.min(80, pending.length),
+          pending: pending.slice(0, 80),
         }),
         { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
       );
@@ -2905,19 +3097,25 @@ Deno.serve(async (req) => {
         : [];
       const sumEvs = parsedSummary?.events || [];
       const tabEvs = parsedEvents?.events || [];
-      // Prefer whichever tab produced more total events; break ties by non-goal richness & scoreSnapshots.
+      // Combine summary + events tabs so neither tab drops cards/subs vs scoreSnapshots.
       const scoreRichness = (list: ParsedMatchEvent[]) =>
         list.length * 100 +
         list.filter((e) => e.type !== 'goal').length * 10 +
         (list.some((e) => Boolean(e.scoreSnapshot)) ? 5 : 0);
-      const candidateEvents =
+      const primaryTabEvents =
         scoreRichness(tabEvs) >= scoreRichness(sumEvs) ? tabEvs : sumEvs;
+      const secondaryTabEvents = primaryTabEvents === tabEvs ? sumEvs : tabEvs;
+      const candidateEvents = mergeParsedEventLists(primaryTabEvents, secondaryTabEvents);
       const existingRichness = scoreRichness(nextEvents);
       if (
         candidateEvents.length > 0 &&
         scoreRichness(candidateEvents) >= existingRichness
       ) {
-        nextEvents = candidateEvents;
+        if (countGoalEvents(candidateEvents) < countGoalEvents(nextEvents)) {
+          nextEvents = mergeParsedEventLists(candidateEvents, nextEvents.filter((e) => e.type === 'goal'));
+        } else {
+          nextEvents = candidateEvents;
+        }
       }
 
       let nextLineups = (existingRow.lineups as ParsedLineups | null) || null;
@@ -2927,60 +3125,20 @@ Deno.serve(async (req) => {
         }
       }
 
-      if (nextEvents.length === 0 && nextLineups) {
-        const badgeGoals = deriveGoalEventsFromLineups(nextLineups);
-        if (badgeGoals.length > 0) {
-          nextEvents = badgeGoals;
+      if (nextLineups) {
+        const badgeEvents = deriveAllEventsFromLineups(nextLineups);
+        if (badgeEvents.length > 0) {
+          nextEvents = mergeParsedEventLists(nextEvents, badgeEvents);
         }
       }
 
       // Reconcile own-goal sides against scoreSnapshots and live scoreline so own goals
       // count for the benefiting team and carry the "Kendi Kalesine (KK)" label.
-      if (nextEvents.length > 0) {
-        const expH = Number(existingRow.home_score ?? 0) || 0;
-        const expA = Number(existingRow.away_score ?? 0) || 0;
-        const inPlayGoals = nextEvents.filter((e) => e.type === 'goal' && !isShootoutParsedEvent(e));
-        let shPrev = 0;
-        let saPrev = 0;
-        for (const g of inPlayGoals) {
-          const sm = String(g.scoreSnapshot || '').match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/);
-          if (sm) {
-            const sh = Number.parseInt(sm[1], 10);
-            const sa = Number.parseInt(sm[2], 10);
-            if (sh > shPrev && sa === saPrev && g.side === 'away') {
-              g.side = 'home';
-              if (!/kendi|kk/i.test(g.detail || '')) g.detail = 'Kendi Kalesine (KK)';
-            } else if (sa > saPrev && sh === shPrev && g.side === 'home') {
-              g.side = 'away';
-              if (!/kendi|kk/i.test(g.detail || '')) g.detail = 'Kendi Kalesine (KK)';
-            }
-            shPrev = sh;
-            saPrev = sa;
-          } else {
-            if (g.side === 'home') shPrev += 1;
-            else if (g.side === 'away') saPrev += 1;
-          }
-        }
-        if (inPlayGoals.length === expH + expA && inPlayGoals.length > 0) {
-          const hGoals = inPlayGoals.filter((g) => g.side === 'home');
-          const aGoals = inPlayGoals.filter((g) => g.side === 'away');
-          if (hGoals.length > expH && aGoals.length < expA) {
-            const excess = hGoals.length - expH;
-            const cands = hGoals.filter((g) => !g.scoreSnapshot).reverse();
-            for (let i = 0; i < Math.min(excess, cands.length); i += 1) {
-              cands[i].side = 'away';
-              cands[i].detail = 'Kendi Kalesine (KK)';
-            }
-          } else if (aGoals.length > expA && hGoals.length < expH) {
-            const excess = aGoals.length - expA;
-            const cands = aGoals.filter((g) => !g.scoreSnapshot).reverse();
-            for (let i = 0; i < Math.min(excess, cands.length); i += 1) {
-              cands[i].side = 'home';
-              cands[i].detail = 'Kendi Kalesine (KK)';
-            }
-          }
-        }
-      }
+      reconcileOwnGoalEvents(
+        nextEvents,
+        Number(existingRow.home_score ?? 0) || 0,
+        Number(existingRow.away_score ?? 0) || 0
+      );
 
       let nextStadium = typeof existingRow.stadium === 'string' ? existingRow.stadium : 'Belirtilmedi';
       const parsedStadium = parsedSummary?.stadium || parsedEvents?.stadium || parsedOfficials?.stadium;
@@ -4043,10 +4201,10 @@ Deno.serve(async (req) => {
         }
       }
 
-      if (match.events.length === 0 && match.lineups) {
-        const badgeGoals = deriveGoalEventsFromLineups(match.lineups);
-        if (badgeGoals.length > 0) {
-          match.events = badgeGoals;
+      if (match.lineups) {
+        const badgeEvents = deriveAllEventsFromLineups(match.lineups);
+        if (badgeEvents.length > 0) {
+          match.events = mergeParsedEventLists(match.events, badgeEvents);
         }
       }
     });
@@ -4103,6 +4261,14 @@ Deno.serve(async (req) => {
               manualStatusNorm === 'ms' ||
               manualStatusNorm === 'ft');
         }
+        const effectiveLineups = m.lineups ?? ((prev?.lineups as ParsedLineups | null) ?? null);
+        if (effectiveLineups) {
+          const badgeEvents = deriveAllEventsFromLineups(effectiveLineups);
+          if (badgeEvents.length > 0) {
+            m.events = mergeParsedEventLists(m.events, badgeEvents);
+          }
+        }
+        reconcileOwnGoalEvents(m.events, m.home_score, m.away_score);
         return {
           id: m.id,
           league: m.league,
@@ -4122,7 +4288,7 @@ Deno.serve(async (req) => {
           match_url: m.match_url,
           events: m.events,
           referees: m.referees,
-          lineups: m.lineups ?? (prev?.lineups ?? null),
+          lineups: effectiveLineups,
           updated_at: m.updated_at,
         };
       });
@@ -4905,53 +5071,64 @@ Deno.serve(async (req) => {
     }
 
     // 7. Auto-wake GitHub Actions Detail Worker via repository_dispatch if configured
-    //    so live matches & pre-match lineups never depend on GitHub's congested schedule cron.
+    //    so live matches & post-match cards/subs/lineups never depend on GitHub's congested schedule cron.
     const ghDispatchToken = (Deno.env.get('GITHUB_DISPATCH_TOKEN') || '').trim();
     const ghDispatchRepo = (Deno.env.get('GITHUB_DISPATCH_REPO') || 'CEGAAJANS/CEGA-AJANS').trim();
     if (ghDispatchToken && ghDispatchRepo) {
-      const needsWorkerNow = allScrapedMatches.some((m) => {
-        if (!isLiveTrackedLeague(m.league_slug, m.league)) return false;
+      let needsUrgentWake = false;
+      let needsBacklogWake = false;
+      for (const m of allScrapedMatches) {
+        if (!isLiveTrackedLeague(m.league_slug, m.league)) continue;
         if (m._isLive) {
           const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
           const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
           const missingLineups = !hasCompleteLineups(m.lineups);
-          return missingGoals || missingLineups || (m.referees?.length || 0) === 0;
+          if (missingGoals || missingLineups || (m.referees?.length || 0) === 0) {
+            needsUrgentWake = true;
+          }
+          continue;
         }
         if (!m._isPlayed && m.match_time && !isCyprusMidnightIso(m.match_time)) {
           const kMs = Date.parse(m.match_time);
           if (Number.isFinite(kMs)) {
             const diffMin = (kMs - nowMs) / 60_000;
-            if (diffMin <= 25 && diffMin >= -10) return true;
+            if (diffMin <= 25 && diffMin >= -10) {
+              needsUrgentWake = true;
+            }
           }
+          continue;
         }
         if (m._isPlayed && m.match_time && !isCyprusMidnightIso(m.match_time)) {
           const kMs = Date.parse(m.match_time);
           if (Number.isFinite(kMs)) {
             const ageHours = (nowMs - kMs) / 3_600_000;
-            if (ageHours >= 0 && ageHours <= 6) {
-              const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
-              const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
-              const missingCardsOrSubs = !m.events.some((e) => e.type !== 'goal');
-              if (missingGoals || missingCardsOrSubs) return true;
+            const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
+            const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
+            const missingCardsOrSubs = !m.events.some((e) => e.type !== 'goal');
+            if (ageHours >= 0 && ageHours <= 6 && (missingGoals || missingCardsOrSubs)) {
+              needsUrgentWake = true;
+            } else if (ageHours > 6 && ageHours <= 48 && (missingGoals || missingCardsOrSubs)) {
+              needsBacklogWake = true;
             }
           }
         }
-        return false;
-      });
-      if (needsWorkerNow) {
+      }
+      if (needsUrgentWake || needsBacklogWake) {
         try {
+          const wakeLogKey = needsUrgentWake ? 'system:gh_worker_dispatch' : 'system:gh_backlog_dispatch';
+          const cooldownMs = needsUrgentWake ? 10 * 60_000 : 90 * 60_000;
           const { data: lastWake } = await supabase
             .from('match_notification_logs')
             .select('sent_at')
-            .eq('event_key', 'system:gh_worker_dispatch')
+            .eq('event_key', wakeLogKey)
             .maybeSingle();
           const lastWakeMs = lastWake?.sent_at ? Date.parse(String(lastWake.sent_at)) : 0;
-          if (!Number.isFinite(lastWakeMs) || nowMs - lastWakeMs >= 10 * 60_000) {
+          if (!Number.isFinite(lastWakeMs) || nowMs - lastWakeMs >= cooldownMs) {
             await supabase.from('match_notification_logs').upsert({
-              event_key: 'system:gh_worker_dispatch',
+              event_key: wakeLogKey,
               match_id: 'system',
               event_type: 'worker_dispatch',
-              payload: { liveCount: liveMatchMap.size },
+              payload: { liveCount: liveMatchMap.size, urgent: needsUrgentWake },
               sent_at: new Date().toISOString(),
             });
             await fetch(`https://api.github.com/repos/${ghDispatchRepo}/dispatches`, {
