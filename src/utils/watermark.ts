@@ -393,26 +393,49 @@ export function drawWatermarkOnCanvas(
 
   ctx.restore();
 
-  // Optional bottom photo numerator bar (no owner name text on watermark)
+  // Optional bottom photo numerator bar inside a semi-transparent dark capsule
   if (numeratorLabel) {
     ctx.save();
-    const bottomFs = Math.max(22, Math.round(baseUnit * 0.038));
-    ctx.font = `800 ${bottomFs}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+    const bottomFs = Math.max(20, Math.round(baseUnit * 0.034));
+    ctx.font = `800 ${bottomFs}px "JetBrains Mono", "Plus Jakarta Sans", sans-serif`;
     if ('letterSpacing' in ctx) {
-      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0.04em';
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0.03em';
     }
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-    ctx.shadowBlur = Math.max(4, Math.round(bottomFs * 0.18));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-    ctx.lineWidth = Math.max(4, Math.round(bottomFs * 0.19));
-    const yPos = height - Math.max(12, Math.round(height * 0.024));
-    ctx.strokeText(numeratorLabel, width / 2, yPos);
+    const textMetrics = ctx.measureText(numeratorLabel);
+    const padX = Math.max(12, Math.round(bottomFs * 0.58));
+    const padY = Math.max(6, Math.round(bottomFs * 0.28));
+    const pillW = Math.ceil(textMetrics.width + padX * 2);
+    const pillH = Math.ceil(bottomFs + padY * 2);
+    const bottomMargin = Math.max(10, Math.round(height * 0.022));
+    const pillX = Math.round((width - pillW) / 2);
+    const pillY = Math.round(height - bottomMargin - pillH);
+    const radius = Math.round(pillH / 2);
+
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(pillX, pillY, pillW, pillH, radius);
+    } else {
+      ctx.moveTo(pillX + radius, pillY);
+      ctx.lineTo(pillX + pillW - radius, pillY);
+      ctx.quadraticCurveTo(pillX + pillW, pillY, pillX + pillW, pillY + radius);
+      ctx.lineTo(pillX + pillW, pillY + pillH - radius);
+      ctx.quadraticCurveTo(pillX + pillW, pillY + pillH, pillX + pillW - radius, pillY + pillH);
+      ctx.lineTo(pillX + radius, pillY + pillH);
+      ctx.quadraticCurveTo(pillX, pillY + pillH, pillX, pillY + pillH - radius);
+      ctx.lineTo(pillX, pillY + radius);
+      ctx.quadraticCurveTo(pillX, pillY, pillX + radius, pillY);
+      ctx.closePath();
+    }
+    ctx.fillStyle = 'rgba(12, 16, 23, 0.72)';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, Math.round(bottomFs * 0.05));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
-    ctx.fillText(numeratorLabel, width / 2, yPos);
+    ctx.fillText(numeratorLabel, width / 2, pillY + pillH / 2 + Math.round(bottomFs * 0.03));
     ctx.restore();
   }
 }

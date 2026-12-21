@@ -25,6 +25,8 @@ import { findKtffTeamLogo } from '../data/ktffStaticData';
 import { formatAlbumDateTr } from '../data/supabaseCms';
 import { ProtectedPhoto } from './ProtectedPhoto';
 import { TeamLogo } from './TeamLogo';
+import { PlayerLinkedText, useKtffPlayersContext } from './PlayerLookupContext';
+import { splitTextWithMatchedPlayers, type KtffPlayerRecord } from '../utils/ktffPlayers';
 import { useLanguage } from '../lib/i18n';
 
 interface AlbumDetailViewProps {
@@ -59,6 +61,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
   onAddAlbumBundleToCart,
 }) => {
   const { t } = useLanguage();
+  const { players, openPlayerRecord } = useKtffPlayersContext();
   const [unlocked, setUnlocked] = useState(album.visibility !== 'pin');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
@@ -118,6 +121,27 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
     () => allAlbums.filter((a) => a.id !== album.id).slice(0, 4),
     [allAlbums, album.id]
   );
+
+  const matchedAlbumPlayers = useMemo<KtffPlayerRecord[]>(() => {
+    if (players.length === 0) return [];
+    const corpus = [
+      album.title,
+      album.description,
+      ...photos.slice(0, 200).map((p) => `${p.title || ''} ${p.filename || ''}`),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (!corpus) return [];
+    const seen = new Set<string>();
+    const out: KtffPlayerRecord[] = [];
+    for (const seg of splitTextWithMatchedPlayers(corpus, players)) {
+      if (seg.type === 'player' && !seen.has(seg.record.id)) {
+        seen.add(seg.record.id);
+        out.push(seg.record);
+      }
+    }
+    return out;
+  }, [players, album.title, album.description, photos]);
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,7 +316,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
           </div>
 
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance break-words">
-            {album.title}
+            <PlayerLinkedText text={album.title} />
           </h1>
 
           {(album.homeTeam || album.awayTeam) && (
@@ -324,6 +348,22 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                   shieldClassName="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-300"
                 />
               </span>
+            </div>
+          )}
+
+          {matchedAlbumPlayers.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {matchedAlbumPlayers.map((pl) => (
+                <button
+                  key={pl.id}
+                  type="button"
+                  onClick={() => openPlayerRecord(pl)}
+                  title="Oyuncu Lisans & Transfer Kartını Aç"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-soft)] text-[11.5px] font-bold text-[var(--accent-text)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  <span>{pl.fullName}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -551,7 +591,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                       className="w-full h-full"
                     />
 
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/88 border border-white/15 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20">
+                    <div className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-black/72 border border-white/25 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-white tabular-nums pointer-events-none z-20">
                       {numLabel}
                     </div>
 

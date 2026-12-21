@@ -305,7 +305,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
           </h2>
           <p className="mt-1 text-[13px] text-[var(--text-muted)]">
             {t('albumSearchSubtitlePrefix')}
-            <span className="font-mono text-[var(--accent)] font-semibold">#0425</span>
+            <span className="font-mono text-[var(--accent-text)] font-semibold">#0425</span>
             {t('albumSearchSubtitleSuffix')}
           </p>
         </div>
@@ -416,7 +416,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                       }}
                       className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-lg text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
                           : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)]'
                       }`}
                     >
@@ -432,7 +432,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                         <span
                           className={`font-mono text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
                             active
-                              ? 'bg-[var(--bg-surface)]/80 text-[var(--accent)]'
+                              ? 'bg-[var(--bg-surface)]/80 text-[var(--accent-text)]'
                               : 'bg-[var(--bg-category-bar)] text-[var(--text-muted)]'
                           }`}
                         >
@@ -454,7 +454,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                 setSelectedCategory('Tümü');
                 setLeagueMenuOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-transparent text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-transparent text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Tüm Ligleri Göster</span>
@@ -533,14 +533,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                         numeratorLabel={numLabel}
                         className="w-full h-full"
                       />
-                      <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/80 border border-white/25 font-mono text-xs font-extrabold tracking-tight text-white pointer-events-none">
+                      <div className="absolute top-2.5 left-2.5 z-20 px-2.5 py-0.5 rounded-full bg-black/72 border border-white/25 font-mono text-xs font-extrabold tracking-tight text-white tabular-nums pointer-events-none">
                         {numLabel}
                       </div>
                     </div>
 
                     <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-[12.5px] font-medium text-amber-700 dark:text-accent truncate">
+                        <p className="text-[12.5px] font-medium text-[var(--accent-text)] truncate">
                           {album.category}
                           {album.shootDate ? ` · ${formatAlbumDateTr(album.shootDate)}` : ''}
                         </p>
@@ -671,7 +671,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
           {!isDedicatedPage && (
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[12.5px] sm:text-[13px] text-[var(--text-muted)]">
-                <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-accent shrink-0" />
+                <Calendar className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                 <span>
                   {isSearching
                     ? `${filteredAlbums.length} albüm eşleşti`
@@ -824,19 +824,19 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                           </div>
                         </div>
                       ) : (
-                        <h3 className="font-display text-lg font-bold text-[var(--text-main)] group-hover:text-[var(--accent)] transition-colors line-clamp-2">
+                        <h3 className="font-display text-lg font-bold text-[var(--text-main)] group-hover:text-[var(--accent-text)] transition-colors line-clamp-2">
                           {album.title}
                         </h3>
                       )}
 
                       {/* League pill & match date */}
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] font-semibold text-[var(--accent)] truncate">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] font-semibold text-[var(--accent-text)] truncate">
                           {album.category || 'AKSA Süper Lig'}
                         </span>
                         {album.shootDate && (
                           <span className="inline-flex items-center gap-1 text-[var(--text-muted)] shrink-0">
-                            <Calendar className="w-3.5 h-3.5 text-[var(--accent)]" />
+                            <Calendar className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                             <span>{formatAlbumDateTr(album.shootDate)}</span>
                           </span>
                         )}
@@ -848,7 +848,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                         type="button"
                         onClick={() => onShareAlbum(album)}
                         aria-label={`${album.title} albümünü paylaş`}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 cursor-pointer"
                       >
                         <Share2 className="w-3.5 h-3.5" />
                         <span>Paylaş</span>

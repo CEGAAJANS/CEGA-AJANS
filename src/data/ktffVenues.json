@@ -1,0 +1,895 @@
+[
+  {
+    "name": "ALANİÇİ SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "ALTINOVA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "ARSLANKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "AYDINKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "AYGÜN SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Akdeniz Mustafa Güneralp Stadı",
+    "city": "GİRNE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Akdeniz KVSD"
+    ]
+  },
+  {
+    "name": "Alsancak Mustafa Hidayet Çağlar Stadı",
+    "city": "GİRNE",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Alsancak Yeşilova SK"
+    ]
+  },
+  {
+    "name": "Arkın Bellapais Stadı",
+    "city": "GİRNE",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Türk Ocağı Limasol SK"
+    ]
+  },
+  {
+    "name": "AĞIRDAĞ SAHASI",
+    "city": "LEFKOŞA",
+    "capacity": "500"
+  },
+  {
+    "name": "Ağırdağ Boğaz Ahmet Dayı Stadı",
+    "city": "GİRNE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Ağırdağ Boğaz TSK",
+      "Doğan Türk Birliği",
+      "Çetinkaya TSK"
+    ]
+  },
+  {
+    "name": "BAHÇELİ AYTUNÇ ŞEN STADI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "BOĞAZİÇİ İBRAHIM GADIR STADI",
+    "city": "LEFKOŞA",
+    "capacity": "150"
+  },
+  {
+    "name": "Bostancı Tahsin Mertekçi Stadı",
+    "city": "GÜZELYURT",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Yalova SK"
+    ]
+  },
+  {
+    "name": "BÜYÜKKAYA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "BÜYÜKKONUK SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Cihangir Antrenman Sahası",
+    "city": "LEFKOŞA",
+    "capacity": "100",
+    "season": "2026-2027",
+    "clubs": [
+      "Cihangir GSK"
+    ]
+  },
+  {
+    "name": "Cihangir Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Cihangir GSK"
+    ]
+  },
+  {
+    "name": "Civisil Zehra Çırakoğlu Stadı",
+    "city": "İSKELE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Civisil SK"
+    ]
+  },
+  {
+    "name": "Değirmenlik Sadık Cemil Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Değirmenlik SK"
+    ]
+  },
+  {
+    "name": "Dika Kırıkkale Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "250",
+    "season": "2026-2027",
+    "clubs": [
+      "Dika SK"
+    ]
+  },
+  {
+    "name": "DÜZOVA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "DİLEKKAYA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "ERGAZİ SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Esentepe Erdal Barut Stadı",
+    "city": "GİRNE",
+    "capacity": "750",
+    "season": "2026-2027",
+    "clubs": [
+      "Esentepe KSKK"
+    ]
+  },
+  {
+    "name": "Esentepe Mehmet Kim Stadı",
+    "city": "GİRNE",
+    "capacity": "100"
+  },
+  {
+    "name": "Gayretköy Sahası",
+    "city": "GÜZELYURT",
+    "capacity": "100"
+  },
+  {
+    "name": "Gaziköy Şenol Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "250",
+    "season": "2026-2027",
+    "clubs": [
+      "Aslanköy GSD"
+    ]
+  },
+  {
+    "name": "Gazimağusa Canbulat Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Mağusa Türk Gücü",
+      "Mutluyaka HSK"
+    ]
+  },
+  {
+    "name": "Geçitkale Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Geçitkale GSK"
+    ]
+  },
+  {
+    "name": "GÜNEŞKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Güvercinlik Bay Therma Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Evleksiz Uni. Güvercinlik İYSK"
+    ]
+  },
+  {
+    "name": "HASPOLAT SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "HİSARKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "KALKANLI SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "KARAAĞAÇ",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "KIRIKKALE SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Kaplıca Emre Genç Stadı",
+    "city": "İSKELE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Kaplıca Karadeniz 61 SK"
+    ]
+  },
+  {
+    "name": "Karaoğlanoğlu Orhan Dural Stadı",
+    "city": "GİRNE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Akdeniz Spor Birliği",
+      "Doğan Türk Birliği",
+      "Karaoğlanoğlu SK"
+    ]
+  },
+  {
+    "name": "Karşıyaka Şampiyon Melekler Stadı",
+    "city": "GİRNE",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Karşıyaka SK"
+    ]
+  },
+  {
+    "name": "Küçük Kaymaklı Şht. Hüseyin Ruso Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "2.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Küçük Kaymaklı TSK"
+    ]
+  },
+  {
+    "name": "LAÜ RAUF RAİF DENKTAŞ SPOR SALONU",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Lapta Şht. Şevket Kadir Stadı",
+    "city": "GİRNE",
+    "capacity": "750",
+    "season": "2026-2027",
+    "clubs": [
+      "Lapta Türk Birliği SK"
+    ]
+  },
+  {
+    "name": "MAĞUSA GELİŞİM AKADEMİSİ SPOR SALONU",
+    "city": "LEFKOŞA",
+    "capacity": "500"
+  },
+  {
+    "name": "MAĞUSA HALİL HAMZA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "MAĞUSA HARİKA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "MAĞUSA İDMAN YURDU",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "METEHAN KEMAL KÜÇÜK",
+    "city": "LEFKOŞA",
+    "capacity": "250"
+  },
+  {
+    "name": "MUTLUYAKA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Mormenekşe Cemal Balses Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "750",
+    "season": "2026-2027",
+    "clubs": [
+      "Mormenekşe GBSK"
+    ]
+  },
+  {
+    "name": "MİNARELİKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "NECATİ TAŞKIN İLKOKULU SPOR SALONU",
+    "city": "LEFKOŞA",
+    "capacity": "500"
+  },
+  {
+    "name": "NERGİSLİ SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Paşaköy Hasan Onalt Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "200",
+    "season": "2026-2027",
+    "clubs": [
+      "Mesarya SK"
+    ]
+  },
+  {
+    "name": "Pınarbaşı Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "100",
+    "season": "2026-2027",
+    "clubs": [
+      "Ysabel Pınarbaşı ÇSK"
+    ]
+  },
+  {
+    "name": "SAHASI BELLİ DEĞİL",
+    "city": "LEFKOŞA",
+    "season": "2026-2027",
+    "clubs": [
+      "Alayköy Gençlik SK",
+      "Girne Halk Evi SK"
+    ]
+  },
+  {
+    "name": "SERHATKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Taşkent 15 Ağustos Şehitler Stadı",
+    "city": "GİRNE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Taşkent TSK"
+    ]
+  },
+  {
+    "name": "Tuzla Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Tuzlaspor"
+    ]
+  },
+  {
+    "name": "UKÜ ARENA",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "YARKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "YAYLA SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "YENİCEKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "YEŞİLKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "YEŞİLYURT SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "YILDIRIM SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Yeniboğaziçi Osman Ergün Mehmet Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Yeniboğaziçi DSK"
+    ]
+  },
+  {
+    "name": "YİĞİTLER SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Yılmazköy Mustafa Üçöz Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "M. Hacıali Yılmazköy SK"
+    ]
+  },
+  {
+    "name": "ÇAMLIKÖY SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "ÇAYÖNÜ SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Çamlıbel Ahmet Ratip Okkan Stadı",
+    "city": "GİRNE",
+    "capacity": "250",
+    "season": "2026-2027",
+    "clubs": [
+      "Çamlıbel SKD"
+    ]
+  },
+  {
+    "name": "Çatalköy Nihat Bağcıer Stadı",
+    "city": "GİRNE",
+    "capacity": "1.500",
+    "season": "2026-2027",
+    "clubs": [
+      "Düzkaya KOSK"
+    ]
+  },
+  {
+    "name": "ÖTÜKEN SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "İnönü Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Sinde ASK"
+    ]
+  },
+  {
+    "name": "İskele Şht. Eren Bülbül Stadı",
+    "city": "İSKELE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "1461 İskele Trabzonspor"
+    ]
+  },
+  {
+    "name": "ŞİRİNEVLER SAHASI",
+    "city": "LEFKOŞA"
+  },
+  {
+    "name": "Akçay Rauf Raif Denktaş Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "100"
+  },
+  {
+    "name": "Akdoğan Polatpaşa Lisesi Sahası",
+    "city": "GAZİMAĞUSA",
+    "capacity": "100"
+  },
+  {
+    "name": "Akdoğan Özgürlük Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Akdoğan SK"
+    ]
+  },
+  {
+    "name": "Akova Eray Vudalı Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Boğaziçi SK"
+    ]
+  },
+  {
+    "name": "Alayköy Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "100"
+  },
+  {
+    "name": "Atatürk Spor Kompleksi Antrenman Sahası",
+    "city": "LEFKOŞA",
+    "capacity": "100"
+  },
+  {
+    "name": "Balıkesir Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "100"
+  },
+  {
+    "name": "Beyarmudu Mustafa Taner Yalluri Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "400"
+  },
+  {
+    "name": "Bostancı Bağcıl Stadı",
+    "city": "GÜZELYURT",
+    "capacity": "500"
+  },
+  {
+    "name": "Dörtyol Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "250",
+    "season": "2026-2027",
+    "clubs": [
+      "Aslanköy GSD",
+      "Dörtyol SK"
+    ]
+  },
+  {
+    "name": "Dağyolu Stadı",
+    "city": "GİRNE",
+    "capacity": "500"
+  },
+  {
+    "name": "Demirhan Ramadan Yücel Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "500"
+  },
+  {
+    "name": "Denizli Bilal İyigün Stadı",
+    "city": "LEFKE",
+    "capacity": "250",
+    "season": "2026-2027",
+    "clubs": [
+      "Denizli SK"
+    ]
+  },
+  {
+    "name": "Dikmen Dr. Fazıl Küçük Stadı",
+    "city": "GİRNE",
+    "capacity": "200",
+    "season": "2026-2027",
+    "clubs": [
+      "Çello Dikmen Gücü SK"
+    ]
+  },
+  {
+    "name": "Dipkarpaz Stadı",
+    "city": "İSKELE",
+    "capacity": "200",
+    "season": "2026-2027",
+    "clubs": [
+      "Dipkarpaz SK"
+    ]
+  },
+  {
+    "name": "Doğancı Emek Stadı",
+    "city": "LEFKE",
+    "capacity": "250"
+  },
+  {
+    "name": "Göçmenköy Sentetik Sahası",
+    "city": "LEFKOŞA",
+    "capacity": "100",
+    "season": "2026-2027",
+    "clubs": [
+      "Göçmenköy İYSK"
+    ]
+  },
+  {
+    "name": "Göçmenköy Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Göçmenköy İYSK"
+    ]
+  },
+  {
+    "name": "Gönyeli Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "2.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Gönyeli SK"
+    ]
+  },
+  {
+    "name": "Görneç Üç Şehitler Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "200"
+  },
+  {
+    "name": "Güzelyurt Atatürk Spor Salonu",
+    "city": "GÜZELYURT",
+    "capacity": "1.000"
+  },
+  {
+    "name": "Güzelyurt Baf Ülkü Yurdu Alpay Volkan Sahası",
+    "city": "GÜZELYURT",
+    "capacity": "200",
+    "season": "2026-2027",
+    "clubs": [
+      "Baf Ülkü Yurdu"
+    ]
+  },
+  {
+    "name": "Güzelyurt Besim Erdenay Sahası",
+    "city": "GÜZELYURT",
+    "capacity": "200"
+  },
+  {
+    "name": "Güzelyurt Binatlı Erhan Şendur Sahası",
+    "city": "GÜZELYURT",
+    "capacity": "200",
+    "season": "2026-2027",
+    "clubs": [
+      "Binatlı YSK"
+    ]
+  },
+  {
+    "name": "Güzelyurt Üner Berkalp Stadı",
+    "city": "GÜZELYURT",
+    "capacity": "7.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Baf Ülkü Yurdu",
+      "Binatlı YSK"
+    ]
+  },
+  {
+    "name": "Gazimağusa Dr. Fazıl Küçük Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "2.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Dumlupınar TSK",
+      "Mağusa Türk Gücü"
+    ]
+  },
+  {
+    "name": "Gazimağusa Lala Mustafa Paşa Spor Salonu",
+    "city": "GAZİMAĞUSA",
+    "capacity": "1.000"
+  },
+  {
+    "name": "Gazimağusa Yonpaş Arena",
+    "city": "GAZİMAĞUSA",
+    "capacity": "100"
+  },
+  {
+    "name": "Gaziveren Hüseyin Özkorkut Stadı",
+    "city": "LEFKE",
+    "capacity": "250",
+    "season": "2026-2027",
+    "clubs": [
+      "Gaziveren SK"
+    ]
+  },
+  {
+    "name": "Girne 20 Temmuz Mete Adanır Stadı",
+    "city": "GİRNE",
+    "capacity": "3.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Doğan Türk Birliği",
+      "Girne Halk Evi SK",
+      "Türk Ocağı Limasol SK"
+    ]
+  },
+  {
+    "name": "Girne Acapulco Sports Park",
+    "city": "GİRNE",
+    "capacity": "250"
+  },
+  {
+    "name": "Girne Ertuğrul Apakan Spor Salonu",
+    "city": "GİRNE",
+    "capacity": "500"
+  },
+  {
+    "name": "Girne Pia Bella Sahası",
+    "city": "GİRNE",
+    "capacity": "250"
+  },
+  {
+    "name": "Hamitköy Esat Erdoğmuş Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Hamitköy ŞHSK"
+    ]
+  },
+  {
+    "name": "Kozanköy Raif Rauf Denktaş Stadı",
+    "city": "GİRNE",
+    "capacity": "200"
+  },
+  {
+    "name": "Kumyalı Şht. Süleyman Gül Stadı",
+    "city": "İSKELE",
+    "capacity": "250"
+  },
+  {
+    "name": "Lefke 16 Ağustos Stadı",
+    "city": "LEFKE",
+    "capacity": "2.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Lefke TSK"
+    ]
+  },
+  {
+    "name": "Lefkoşa Atatürk Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "20.000",
+    "season": "2026-2027",
+    "clubs": [
+      "China Bazaar Gençlik Gücü TSK",
+      "Yenicami AK",
+      "Çetinkaya TSK"
+    ]
+  },
+  {
+    "name": "Lefkoşa Attila Topaloğlu Sahası",
+    "city": "LEFKOŞA",
+    "season": "2026-2027",
+    "clubs": [
+      "Yenicami AK",
+      "Çetinkaya TSK"
+    ]
+  },
+  {
+    "name": "Lefkoşa Ortaköy İrsen Küçük Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "China Bazaar Gençlik Gücü TSK",
+      "Ortaköy SK",
+      "Yenikent Perçinci SK"
+    ]
+  },
+  {
+    "name": "Lefkoşa YDÜ Futbol Sahası",
+    "city": "LEFKOŞA",
+    "capacity": "500"
+  },
+  {
+    "name": "Lefkoşa Yusuf Kaptan Sahası",
+    "city": "LEFKOŞA",
+    "capacity": "250"
+  },
+  {
+    "name": "Maraş Necip Halil Kartal Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Dumlupınar TSK",
+      "Maraş GSK"
+    ]
+  },
+  {
+    "name": "Mehmetçik Stadı",
+    "city": "İSKELE",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Mehmetçik TÇBSK"
+    ]
+  },
+  {
+    "name": "ODTÜ Spor Salonu",
+    "city": "GÜZELYURT",
+    "capacity": "500"
+  },
+  {
+    "name": "Ozanköy Mustafa Özkayım Stadı",
+    "city": "GİRNE",
+    "capacity": "750"
+  },
+  {
+    "name": "Pile Aydan Karahan Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "100"
+  },
+  {
+    "name": "Serdarlı 14 Ağustos Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "750"
+  },
+  {
+    "name": "Türkmenköy Suma Zafer Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "Alacan Group Türkmenköy ASK"
+    ]
+  },
+  {
+    "name": "Tatlısu Rauf Raif Denktaş Stadı",
+    "city": "İSKELE",
+    "capacity": "500"
+  },
+  {
+    "name": "Tepebaşı Turgay Ersalıcı Stadı",
+    "city": "GİRNE",
+    "capacity": "100",
+    "season": "2026-2027",
+    "clubs": [
+      "T. Ersalıcı Tepebaşı SK"
+    ]
+  },
+  {
+    "name": "Turunçlu Hasan Bardakko Stadı",
+    "city": "LEFKOŞA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Mesarya SK"
+    ]
+  },
+  {
+    "name": "Vadili 14 Ağustos Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500",
+    "season": "2026-2027",
+    "clubs": [
+      "Vadili TÇBSK"
+    ]
+  },
+  {
+    "name": "YDÜ RA 25 Spor Salonu",
+    "city": "LEFKOŞA",
+    "capacity": "1.000"
+  },
+  {
+    "name": "Yedikonuk Sahası",
+    "city": "İSKELE"
+  },
+  {
+    "name": "Yenierenköy 8 Ağustos Stadı",
+    "city": "İSKELE",
+    "capacity": "500"
+  },
+  {
+    "name": "Zümrütköy Stadı",
+    "city": "GÜZELYURT",
+    "capacity": "250"
+  },
+  {
+    "name": "Çanakkale Muharrem Döveç Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "500"
+  },
+  {
+    "name": "İncirli Hüseyin Altıncıoğlu Stadı",
+    "city": "GAZİMAĞUSA",
+    "capacity": "200"
+  },
+  {
+    "name": "İskele Cumhuriyet Stadı",
+    "city": "İSKELE",
+    "capacity": "1.000",
+    "season": "2026-2027",
+    "clubs": [
+      "DND L. Gençler Birliği SK"
+    ]
+  }
+]

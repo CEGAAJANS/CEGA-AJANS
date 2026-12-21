@@ -111,6 +111,7 @@ import {
   readCachedMatches,
   readCachedNews,
   readCachedStandings,
+  readCachedSummaryStats,
   readCachedTopScorers,
   writeCachedAdSlots,
   writeCachedAlbums,
@@ -118,7 +119,9 @@ import {
   writeCachedMatches,
   writeCachedNews,
   writeCachedStandings,
+  writeCachedSummaryStats,
   writeCachedTopScorers,
+  type SummaryCacheStats,
 } from './lib/swrCache';
 import {
   buildMatchAlertEventKey,
@@ -203,6 +206,10 @@ export default function App() {
   const initialCachedMatchesRef = useRef<KtffMatchItem[] | null | undefined>(undefined);
   if (initialCachedMatchesRef.current === undefined) {
     initialCachedMatchesRef.current = readCachedMatches();
+  }
+  const initialCachedStatsRef = useRef<SummaryCacheStats | null | undefined>(undefined);
+  if (initialCachedStatsRef.current === undefined) {
+    initialCachedStatsRef.current = readCachedSummaryStats()?.data ?? null;
   }
 
   const [cmsAlbums, setCmsAlbums] = useState<Album[]>(() => initialCachedAlbumsRef.current ?? []);
@@ -1761,6 +1768,10 @@ export default function App() {
         const publicAlbumsOnly = fetchedAlbums.filter((a) => a.status !== 'draft');
         setCmsAlbums(fetchedAlbums);
         writeCachedAlbums(publicAlbumsOnly);
+        writeCachedSummaryStats({
+          albumCount: publicAlbumsOnly.length,
+          photoCount: publicAlbumsOnly.reduce((sum, alb) => sum + (alb.photoCount || 0), 0),
+        });
         setPhotosByAlbum({});
       } else if (isSupabaseQuotaError(albumsRes.reason)) {
         reportSupabaseQuotaExceeded('albums');
@@ -1773,6 +1784,9 @@ export default function App() {
         const publicNewsOnly = fetchedNews.filter((n) => n.status !== 'draft');
         setCmsNews(fetchedNews);
         writeCachedNews(publicNewsOnly);
+        writeCachedSummaryStats({
+          newsCount: publicNewsOnly.length,
+        });
       } else if (isSupabaseQuotaError(newsRes.reason)) {
         reportSupabaseQuotaExceeded('news');
       } else {
@@ -1993,6 +2007,9 @@ export default function App() {
       setHasFreshServerMatches(true);
       setKtffLiveError('');
       writeCachedMatches(rows);
+      writeCachedSummaryStats({
+        liveMatchesCount: rows.filter((m) => m.isLive).length,
+      });
     } catch (err) {
       resumeSyncPendingRef.current = false;
       if (isSupabaseQuotaError(err)) {
@@ -2034,11 +2051,17 @@ export default function App() {
         setSupabaseMatches((prev) => {
           const merged = mergeMatchesById(prev, rows);
           writeCachedMatches(merged);
+          writeCachedSummaryStats({
+            liveMatchesCount: merged.filter((m) => m.isLive).length,
+          });
           return merged;
         });
       } else {
         setSupabaseMatches(rows);
         writeCachedMatches(rows);
+        writeCachedSummaryStats({
+          liveMatchesCount: rows.filter((m) => m.isLive).length,
+        });
       }
       setSupabaseMatchesLoaded(true);
       setHasFreshServerMatches(true);
@@ -2917,10 +2940,26 @@ export default function App() {
 
                 {/* Reklam Alanı ile Hero Arası 3 Hızlı Geçiş Kartı */}
                 <QuickPortalBar
-                  albumCount={publishedAlbums.length}
-                  photoCount={totalSupabasePhotoCount}
-                  newsCount={publishedNews.length}
-                  liveMatchesCount={ktffLive?.liveMatches?.length || 0}
+                  albumCount={
+                    publishedAlbums.length > 0
+                      ? publishedAlbums.length
+                      : initialCachedStatsRef.current?.albumCount ?? 0
+                  }
+                  photoCount={
+                    totalSupabasePhotoCount > 0
+                      ? totalSupabasePhotoCount
+                      : initialCachedStatsRef.current?.photoCount ?? 0
+                  }
+                  newsCount={
+                    publishedNews.length > 0
+                      ? publishedNews.length
+                      : initialCachedStatsRef.current?.newsCount ?? 0
+                  }
+                  liveMatchesCount={
+                    supabaseMatchesLoaded
+                      ? ktffLive?.liveMatches?.length || 0
+                      : initialCachedStatsRef.current?.liveMatchesCount ?? 0
+                  }
                   onOpenAlbums={handleOpenAlbumsView}
                   onOpenNews={handleOpenNewsView}
                   onOpenKtff={() => handleOpenKtffPage()}
@@ -3075,9 +3114,9 @@ export default function App() {
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent)] transition-colors"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent-text)] transition-colors"
             >
-              <WhatsAppLogo className="w-4 h-4 text-[var(--accent)]" />
+              <WhatsAppLogo className="w-4 h-4 text-[var(--accent-text)]" />
               <span>WhatsApp</span>
             </a>
             <a
@@ -3089,18 +3128,18 @@ export default function App() {
               )}/`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent)] transition-colors"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent-text)] transition-colors"
             >
-              <InstagramLogo className="w-4 h-4 text-[var(--accent)]" />
+              <InstagramLogo className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Instagram</span>
             </a>
             <a
               href="https://www.facebook.com/cegaajans/?locale=tr_TR"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent)] transition-colors"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent-text)] transition-colors"
             >
-              <FacebookLogo className="w-4 h-4 text-[var(--accent)]" />
+              <FacebookLogo className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Facebook</span>
             </a>
           </div>
@@ -3119,14 +3158,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenKunyePage}
-                className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer lg:order-3"
+                className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer lg:order-3"
               >
                 Künye
               </button>
             </div>
 
             <div className="pt-3 border-t border-[var(--border-subtle)] lg:pt-0 lg:border-t-0 pr-12 lg:pr-0 flex items-start sm:items-center gap-2 text-[var(--text-muted)] leading-relaxed max-w-2xl lg:order-2">
-              <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5 sm:mt-0" />
+              <ShieldCheck className="w-4 h-4 text-[var(--accent-text)] shrink-0 mt-0.5 sm:mt-0" />
               <p>
                 Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
                 işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.
@@ -3174,6 +3213,7 @@ export default function App() {
       <KtffMatchDetailModal
         match={activeSelectedKtffMatch}
         allMatches={supabaseMatches}
+        standingsByLeague={supabaseStandings}
         hasReminder={activeSelectedKtffMatch ? reminderIds.has(activeSelectedKtffMatch.id) : false}
         onToggleReminder={handleToggleMatchReminder}
         onClose={() => setSelectedKtffMatch(null)}

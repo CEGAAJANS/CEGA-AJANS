@@ -35,6 +35,7 @@ import {
   LeagueLogoBadge,
   LeagueSelectDropdown,
 } from './LeagueSelectDropdown';
+import { useKtffPlayersContext } from './PlayerLookupContext';
 import { useLanguage } from '../lib/i18n';
 
 interface KtffCenterPageProps {
@@ -69,6 +70,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   onBackHome,
 }) => {
   const { lang, t } = useLanguage();
+  const { openPlayerCard } = useKtffPlayersContext();
 
   const leagues = useMemo<KtffLeagueOption[]>(() => {
     const map = new Map<string, KtffLeagueOption>();
@@ -554,9 +556,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   </span>
                 </td>
                 <td className="py-2.5 sm:py-3 px-1.5 sm:px-3 font-semibold text-zinc-950 dark:text-white min-w-0">
-                  <span className="block truncate sm:max-w-[260px]">
+                  <button
+                    type="button"
+                    onClick={() => openPlayerCard(row.playerName, row.teamName)}
+                    title="Oyuncu Lisans & Transfer Kartını Aç"
+                    className="block truncate sm:max-w-[260px] text-left hover:text-[var(--accent-text)] hover:underline underline-offset-2 cursor-pointer"
+                  >
                     {row.playerName}
-                  </span>
+                  </button>
                 </td>
                 <td className="py-2.5 sm:py-3 px-1.5 sm:px-3 min-w-0">
                   <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">

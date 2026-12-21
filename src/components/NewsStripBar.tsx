@@ -76,10 +76,10 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
                   onClick={() => onReadArticle(article)}
                   className="inline-flex items-center gap-2 text-left group shrink-0 cursor-pointer"
                 >
-                  <span className="text-[11px] font-semibold text-accent shrink-0">
+                  <span className="text-[11px] font-semibold text-[var(--accent-text)] shrink-0">
                     {article.category}
                   </span>
-                  <span className="text-xs sm:text-[13px] font-medium text-zinc-800 dark:text-zinc-100 group-hover:text-accent transition-colors">
+                  <span className="text-xs sm:text-[13px] font-medium text-zinc-800 dark:text-zinc-100 group-hover:text-[var(--accent-text)] transition-colors">
                     {article.title}
                   </span>
                   <span className="hidden md:inline text-[11px] text-zinc-500 dark:text-zinc-300 shrink-0">
@@ -95,11 +95,11 @@ export const NewsStripBar: React.FC<NewsStripBarProps> = ({
         <button
           type="button"
           onClick={onOpenAllNews}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:text-[var(--accent-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <span className="hidden sm:inline">{t('allNews')}</span>
           <span className="sm:hidden">{t('all')}</span>
-          <ChevronRight className="w-3.5 h-3.5 text-accent" />
+          <ChevronRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
         </button>
       </div>
     </div>

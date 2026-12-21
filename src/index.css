@@ -6,10 +6,13 @@
   --bg-page: #EEF0F4;
   --bg-surface: #F9FAFC;
   --bg-category-bar: #E3E7EE;
+  --bg-strip: #D7DDE8;
   --border-subtle: #CFD5E0;
+  --border-strip: #B6C0D2;
   --text-main: #1C2129;
   --text-muted: #555E6D;
   --accent: #C98A00;
+  --accent-text: #9E6800;
   --accent-soft: #F9EBC2;
 }
 
@@ -19,10 +22,13 @@ html.dark {
   --bg-page: #141820;
   --bg-surface: #1E2430;
   --bg-category-bar: #262E3D;
+  --bg-strip: #161B25;
   --border-subtle: #353F52;
+  --border-strip: #424E66;
   --text-main: #E7EAF0;
   --text-muted: #9BA5B7;
   --accent: #F5B82E;
+  --accent-text: #F5B82E;
   --accent-soft: #362D18;
 }
 

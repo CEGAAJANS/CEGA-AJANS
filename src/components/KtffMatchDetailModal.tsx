@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDown,
   ArrowUp,
@@ -7,6 +8,8 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  Download,
+  ExternalLink,
   MapPin,
   RefreshCw,
   UserCheck,
@@ -19,6 +22,7 @@ import type {
   KtffMatchDetail,
   KtffMatchItem,
   KtffMatchTimelineEvent,
+  KtffStandingRow,
   KtffTeamLineup,
 } from '../types';
 import {
@@ -39,18 +43,23 @@ import {
 import { findKtffTeamLogo } from '../data/ktffStaticData';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
+import { MatchGeneralSummaryContent } from './MatchComparisonModal';
+import { MatchScoreCardModal } from './MatchScoreCardModal';
+import { useKtffPlayersContext } from './PlayerLookupContext';
+import { formatCityDisplay, resolveMatchVenueInfo } from '../utils/ktffVenues';
 import { translateMatchStatus, useLanguage } from '../lib/i18n';
 
 interface KtffMatchDetailModalProps {
   match: KtffMatchItem | null;
   allMatches?: KtffMatchItem[];
+  standingsByLeague?: Record<string, KtffStandingRow[]>;
   hasReminder?: boolean;
   onToggleReminder?: (match: KtffMatchItem, minutesBefore?: number) => void;
   onClose: () => void;
   onOpenLeagueStandings?: (leagueSlug?: string) => void;
 }
 
-type DetailTab = 'events' | 'lineups' | 'info';
+type DetailTab = 'summary' | 'events' | 'lineups' | 'info';
 type EventFilterType = 'all' | 'goal' | 'yellow' | 'red' | 'sub';
 
 interface TeamFormEntry {
@@ -174,6 +183,7 @@ const SubArrowIcon: React.FC = () => (
 export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   match,
   allMatches = [],
+  standingsByLeague = {},
   hasReminder = false,
   onToggleReminder,
   onClose,
@@ -186,6 +196,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   const [activeTab, setActiveTab] = useState<DetailTab>('events');
   const [lineupSide, setLineupSide] = useState<'home' | 'away'>('home');
   const [minutesBefore, setMinutesBefore] = useState<number>(30);
+  const [scoreCardOpen, setScoreCardOpen] = useState<boolean>(false);
 
   const resolvedMatchId = useMemo(() => {
     if (!match) return '';
@@ -229,19 +240,20 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
   useEffect(() => {
     if (!match?.id) return;
-    setActiveTab('events');
+    setActiveTab(!match.isPlayed && !match.isLive ? 'summary' : 'events');
     setLineupSide('home');
+    setScoreCardOpen(false);
     void fetchMatchDetail(String(match.id));
-  }, [match?.id, fetchMatchDetail]);
+  }, [match?.id, match?.isPlayed, match?.isLive, fetchMatchDetail]);
 
   useEffect(() => {
     if (!match) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !scoreCardOpen) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [match, onClose]);
+  }, [match, scoreCardOpen, onClose]);
 
   // Lock background page scroll cleanly across mobile (iOS/Android) & desktop while modal is open
   useEffect(() => {
@@ -335,7 +347,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             ? translateMatchStatus(detail.statusLabel, lang)
             : t('scheduled');
 
-  const resolvedStadium = detail?.venue?.stadium || match.stadium || '';
+  const resolvedVenue = resolveMatchVenueInfo(match, detail, allMatches);
+  const resolvedStadium = resolvedVenue?.stadium || detail?.venue?.stadium || match.stadium || '';
+  const resolvedCity = formatCityDisplay(resolvedVenue?.city || detail?.venue?.city || match.city);
   const resolvedReferees =
     detail?.officials && detail.officials.length > 0
       ? detail.officials
@@ -392,9 +406,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
   const eventCount = detail?.events.length ?? 0;
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 overflow-hidden overscroll-none flex items-end sm:items-center justify-center sm:p-5 bg-black/80"
+      className="fixed inset-0 z-[75] overflow-hidden overscroll-none flex items-end sm:items-center justify-center sm:p-5 bg-black/80"
       role="dialog"
       aria-modal="true"
       aria-label={`${homeTeam} - ${awayTeam} Maç Detayı`}
@@ -572,18 +586,45 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Quiet Metadata Line (Stadium · Date) */}
+          {/* Quiet Metadata Line (Stadium · Google Maps · Date) */}
           {(resolvedStadium || dateLine) && (
-            <p className="mt-3 text-center text-[11px] text-zinc-400 dark:text-zinc-500 flex items-center justify-center gap-1 truncate">
-              {resolvedStadium && <MapPin className="w-3 h-3 shrink-0" />}
-              <span className="truncate">
-                {[resolvedStadium, dateLine].filter(Boolean).join(' · ')}
-              </span>
-            </p>
+            <div className="mt-3 text-center text-[11px] text-zinc-400 dark:text-zinc-500 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
+              {resolvedStadium && resolvedVenue?.googleMapsUrl ? (
+                <a
+                  href={resolvedVenue.googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Google Maps'te Aç"
+                  className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 hover:text-[var(--accent-text)] hover:underline underline-offset-2 font-medium max-w-full"
+                >
+                  <MapPin className="w-3 h-3 shrink-0 text-[var(--accent-text)]" />
+                  <span className="truncate">{resolvedStadium}</span>
+                  <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-75" />
+                </a>
+              ) : resolvedStadium ? (
+                <span className="inline-flex items-center gap-1 truncate max-w-full">
+                  <MapPin className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{resolvedStadium}</span>
+                </span>
+              ) : null}
+              {resolvedStadium && dateLine && <span aria-hidden="true">·</span>}
+              {dateLine && <span className="truncate">{dateLine}</span>}
+            </div>
           )}
 
           {/* Native iOS Segmented Control */}
-          <div className="mt-4 p-1 rounded-xl bg-[#F2F4F7] dark:bg-white/[0.06] grid grid-cols-3 gap-1">
+          <div className="mt-4 p-1 rounded-xl bg-[#F2F4F7] dark:bg-white/[0.06] grid grid-cols-2 sm:grid-cols-4 gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('summary')}
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
+                activeTab === 'summary'
+                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+              }`}
+            >
+              {lang === 'en' ? 'Overview' : 'Genel Özet'}
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('events')}
@@ -647,6 +688,12 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 </button>
               )}
             </div>
+          ) : activeTab === 'summary' ? (
+            <MatchGeneralSummaryContent
+              match={match}
+              allMatches={allMatches}
+              standingsByLeague={standingsByLeague}
+            />
           ) : activeTab === 'events' ? (
             detail && detail.events.length > 0 ? (
               <SwissMatchTimeline
@@ -696,7 +743,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           ) : (
             <SwissMatchInfoView
               stadium={resolvedStadium}
-              city={detail?.venue?.city}
+              city={resolvedCity}
+              capacity={resolvedVenue?.capacity}
+              googleMapsUrl={resolvedVenue?.googleMapsUrl}
+              isConfirmedFixtureVenue={resolvedVenue?.isConfirmedFixtureVenue ?? true}
               dateTimeLabel={dateLine}
               leagueLabel={detail?.leagueLabel || match.leagueName}
               matchNo={detail?.matchNo || resolvedMatchId || match.id}
@@ -761,6 +811,16 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   </button>
                 </div>
               )}
+            {isPlayed && !isLive && !isHalfTime && (
+              <button
+                type="button"
+                onClick={() => setScoreCardOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent text-accent-fg font-bold hover:bg-accent-hover transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{lang === 'en' ? 'Download Score Card' : 'Skor Kartı İndir'}</span>
+              </button>
+            )}
             {match.leagueSlug && onOpenLeagueStandings && (
               <button
                 type="button"
@@ -768,7 +828,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   onClose();
                   onOpenLeagueStandings(match.leagueSlug);
                 }}
-                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-accent text-white dark:text-accent-fg font-semibold hover:bg-zinc-800 dark:hover:bg-accent-hover transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-white/10 text-white font-semibold hover:bg-zinc-800 dark:hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>{t('goToLeagueStandings')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -778,6 +838,19 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
       </div>
     </div>
+  );
+
+  const portalRoot =
+    typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
+
+  return (
+    <>
+      {portalRoot}
+      <MatchScoreCardModal
+        match={scoreCardOpen ? match : null}
+        onClose={() => setScoreCardOpen(false)}
+      />
+    </>
   );
 };
 
@@ -840,6 +913,7 @@ const SwissMatchTimeline: React.FC<{
   penaltyScoreText?: string;
 }> = ({ events, homeTeam, awayTeam, penaltyScoreText }) => {
   const { lang, t } = useLanguage();
+  const { openPlayerCard } = useKtffPlayersContext();
   const [filter, setFilter] = useState<EventFilterType>('all');
 
   const inPlayEvents = useMemo(
@@ -1081,13 +1155,38 @@ const SwissMatchTimeline: React.FC<{
                         <>
                           <div className="flex items-center gap-1.5 min-w-0">
                             <SubArrowIcon />
-                            <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                              {ev.playerIn || ev.player || localizeEventDetail(ev)}
-                            </span>
+                            {ev.playerIn || ev.player ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openPlayerCard(ev.playerIn || ev.player || '', teamLabel)
+                                }
+                                title="Oyuncu Lisans & Transfer Kartını Aç"
+                                className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left"
+                              >
+                                {ev.playerIn || ev.player}
+                              </button>
+                            ) : (
+                              <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                {localizeEventDetail(ev)}
+                              </span>
+                            )}
                           </div>
                           <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
                             {teamLabel}
-                            {ev.playerOut ? ` · Çıkan: ${ev.playerOut}` : ''}
+                            {ev.playerOut ? (
+                              <>
+                                {' · Çıkan: '}
+                                <button
+                                  type="button"
+                                  onClick={() => openPlayerCard(ev.playerOut || '', teamLabel)}
+                                  title="Oyuncu Lisans & Transfer Kartını Aç"
+                                  className="hover:text-[var(--accent-text)] hover:underline underline-offset-2 cursor-pointer"
+                                >
+                                  {ev.playerOut}
+                                </button>
+                              </>
+                            ) : null}
                           </p>
                         </>
                       ) : (
@@ -1101,9 +1200,20 @@ const SwissMatchTimeline: React.FC<{
                             {ev.type === 'yellow-card' && <MiniCardIcon color="yellow" />}
                             {ev.type === 'red-card' && <MiniCardIcon color="red" />}
                             {ev.type === 'yellow-red-card' && <DualCardIcon />}
-                            <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                              {ev.player || localizedNote}
-                            </span>
+                            {ev.player ? (
+                              <button
+                                type="button"
+                                onClick={() => openPlayerCard(ev.player || '', teamLabel)}
+                                title="Oyuncu Lisans & Transfer Kartını Aç"
+                                className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left"
+                              >
+                                {ev.player}
+                              </button>
+                            ) : (
+                              <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                {localizedNote}
+                              </span>
+                            )}
                             {ev.type === 'goal' && isPenalty && (
                               <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
                                 (P)
@@ -1174,9 +1284,20 @@ const SwissMatchTimeline: React.FC<{
                         </span>
                         <SoccerBallIcon className="w-3.5 h-3.5" />
                         <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                            {ev.player || t('scoredPenaltyLabel')}
-                          </p>
+                          {ev.player ? (
+                            <button
+                              type="button"
+                              onClick={() => openPlayerCard(ev.player || '', teamLabel)}
+                              title="Oyuncu Lisans & Transfer Kartını Aç"
+                              className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left block max-w-full"
+                            >
+                              {ev.player}
+                            </button>
+                          ) : (
+                            <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {t('scoredPenaltyLabel')}
+                            </p>
+                          )}
                           <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
                             {teamLabel} · {t('scoredPenaltyLabel')}
                           </p>
@@ -1269,9 +1390,20 @@ const SwissMatchTimeline: React.FC<{
                           <SoccerBallIcon className="w-3.5 h-3.5" />
                         )}
                         <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                            {ev.player || (missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel'))}
-                          </p>
+                          {ev.player ? (
+                            <button
+                              type="button"
+                              onClick={() => openPlayerCard(ev.player || '', teamLabel)}
+                              title="Oyuncu Lisans & Transfer Kartını Aç"
+                              className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left block max-w-full"
+                            >
+                              {ev.player}
+                            </button>
+                          ) : (
+                            <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
+                            </p>
+                          )}
                           <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
                             {teamLabel} · {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
                           </p>
@@ -1368,7 +1500,7 @@ const SwissLineupsView: React.FC<{
               {homeLineup.teamName || homeTeam}
             </span>
           </div>
-          <TeamRosterList lineup={homeLineup} />
+          <TeamRosterList lineup={homeLineup} teamName={homeLineup.teamName || homeTeam} />
         </div>
 
         <div className={selectedSide === 'away' ? 'block' : 'hidden md:block'}>
@@ -1382,14 +1514,17 @@ const SwissLineupsView: React.FC<{
               {awayLineup.teamName || awayTeam}
             </span>
           </div>
-          <TeamRosterList lineup={awayLineup} />
+          <TeamRosterList lineup={awayLineup} teamName={awayLineup.teamName || awayTeam} />
         </div>
       </div>
     </div>
   );
 };
 
-const TeamRosterList: React.FC<{ lineup: KtffTeamLineup }> = ({ lineup }) => {
+const TeamRosterList: React.FC<{ lineup: KtffTeamLineup; teamName: string }> = ({
+  lineup,
+  teamName,
+}) => {
   const hasAny =
     lineup.starting.length > 0 || lineup.substitutes.length > 0 || lineup.staff.length > 0;
 
@@ -1413,7 +1548,7 @@ const TeamRosterList: React.FC<{ lineup: KtffTeamLineup }> = ({ lineup }) => {
           </p>
           <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
             {lineup.starting.map((p, i) => (
-              <SwissPlayerRow key={`st-${i}`} player={p} index={i} />
+              <SwissPlayerRow key={`st-${i}`} player={p} index={i} teamName={teamName} />
             ))}
           </div>
         </div>
@@ -1426,7 +1561,7 @@ const TeamRosterList: React.FC<{ lineup: KtffTeamLineup }> = ({ lineup }) => {
           </p>
           <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
             {lineup.substitutes.map((p, i) => (
-              <SwissPlayerRow key={`sub-${i}`} player={p} index={i} isSub />
+              <SwissPlayerRow key={`sub-${i}`} player={p} index={i} teamName={teamName} isSub />
             ))}
           </div>
         </div>
@@ -1468,8 +1603,10 @@ const TeamRosterList: React.FC<{ lineup: KtffTeamLineup }> = ({ lineup }) => {
 const SwissPlayerRow: React.FC<{
   player: KtffLineupPlayer;
   index: number;
+  teamName: string;
   isSub?: boolean;
-}> = ({ player, index, isSub = false }) => {
+}> = ({ player, index, teamName, isSub = false }) => {
+  const { openPlayerCard } = useKtffPlayersContext();
   const isGk = player.badges.some((b) => /^Kaleci$/i.test(b) || /^KL$/i.test(b));
   const isCaptain = player.badges.some((b) => /^Kaptan$/i.test(b));
   const visibleBadges = player.badges.filter(
@@ -1485,15 +1622,18 @@ const SwissPlayerRow: React.FC<{
         </span>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className={`text-[13px] truncate ${
+            <button
+              type="button"
+              onClick={() => openPlayerCard(player.name, teamName)}
+              title="Oyuncu Lisans & Transfer Kartını Aç"
+              className={`text-[13px] truncate text-left hover:text-[var(--accent-text)] hover:underline underline-offset-2 cursor-pointer ${
                 isSub
                   ? 'font-medium text-zinc-700 dark:text-zinc-300'
                   : 'font-semibold text-zinc-900 dark:text-zinc-100'
               }`}
             >
               {player.name}
-            </span>
+            </button>
             {isCaptain && (
               <span className="text-[10px] font-bold text-[#B57C00] dark:text-accent shrink-0">
                 Kaptan
@@ -1615,15 +1755,75 @@ const InlinePlayerEvents: React.FC<{ badges: string[] }> = ({ badges }) => {
 const SwissMatchInfoView: React.FC<{
   stadium: string;
   city?: string;
+  capacity?: string;
+  googleMapsUrl?: string;
+  isConfirmedFixtureVenue?: boolean;
   dateTimeLabel?: string;
   leagueLabel?: string;
   matchNo: string;
   referees: Array<{ role: string; name: string }>;
-}> = ({ stadium, city, dateTimeLabel, leagueLabel, matchNo, referees }) => {
-  const { t } = useLanguage();
+}> = ({
+  stadium,
+  city,
+  capacity,
+  googleMapsUrl,
+  isConfirmedFixtureVenue = true,
+  dateTimeLabel,
+  leagueLabel,
+  matchNo,
+  referees,
+}) => {
+  const { lang, t } = useLanguage();
 
   return (
     <div className="space-y-6">
+      {stadium && (
+        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/80 dark:bg-white/[0.03] p-4 sm:p-5 flex flex-col items-center text-center">
+          <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1C2029] border border-zinc-200 dark:border-white/10 flex items-center justify-center mb-3">
+            <MapPin className="w-5 h-5 text-[var(--accent-text)]" />
+          </div>
+          <p className="text-sm sm:text-base font-extrabold text-zinc-900 dark:text-white leading-snug">
+            {stadium}
+          </p>
+          <p className="mt-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+            {isConfirmedFixtureVenue
+              ? lang === 'en'
+                ? 'MATCH VENUE'
+                : 'MAÇIN OYNANDIĞI SAHA'
+              : lang === 'en'
+                ? 'REGISTERED HOME VENUE · KTFF'
+                : 'EV SAHİBİ KULÜP SAHASI · KTFF KAYDI'}
+          </p>
+          {(city || capacity) && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              {city && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{city.toLocaleUpperCase('tr-TR')}</span>
+                </span>
+              )}
+              {capacity && (
+                <span className="text-zinc-500 dark:text-zinc-400 font-mono text-[11px]">
+                  {lang === 'en' ? 'Capacity:' : 'Kapasite:'} {capacity}
+                </span>
+              )}
+            </div>
+          )}
+          {googleMapsUrl && (
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3.5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>{lang === 'en' ? 'Open in Google Maps' : "Google Maps'te Aç"}</span>
+              <ExternalLink className="w-3 h-3 opacity-80" />
+            </a>
+          )}
+        </div>
+      )}
+
       <div>
         <p className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 mb-1.5">
           {t('stadiumAndMatchInfo')}
@@ -1640,6 +1840,14 @@ const SwissMatchInfoView: React.FC<{
               <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Şehir / Bölge</span>
               <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right">
                 {city}
+              </span>
+            </div>
+          )}
+          {capacity && (
+            <div className="py-3 flex items-center justify-between gap-4">
+              <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Kapasite</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right font-mono">
+                {capacity}
               </span>
             </div>
           )}

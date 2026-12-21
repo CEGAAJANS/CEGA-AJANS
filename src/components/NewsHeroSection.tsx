@@ -157,7 +157,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
             {/* Left editorial news column */}
             <div className="hidden lg:flex lg:col-span-5 flex-col justify-between py-1 min-w-0">
               <div>
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
                   <Newspaper className="w-3.5 h-3.5" />
                   <span>{t('newsHeroTagline')}</span>
                 </span>
@@ -186,7 +186,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
                   <button
                     type="button"
                     onClick={onOpenAllNews}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <span>{t('allNews')}</span>
                   </button>
@@ -196,7 +196,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
               {/* Synchronized spotlight metadata readout */}
               <div className="mt-6 pt-4 border-t border-[var(--border-subtle)]">
                 <div className="flex items-center justify-between gap-3 text-[12.5px] text-[var(--text-muted)]">
-                  <span className="font-semibold uppercase tracking-wider text-[12.5px] text-[var(--accent)]">
+                  <span className="font-semibold uppercase tracking-wider text-[12.5px] text-[var(--accent-text)]">
                     {t('featuredNews')}
                   </span>
                   <span className="font-mono tabular-nums font-bold text-[var(--text-main)]">
@@ -223,13 +223,27 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
 
             {/* Right cohesive interactive news cover stage */}
             <div
-              className="lg:col-span-7 flex flex-col min-w-0"
+              tabIndex={0}
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="Öne çıkan haber galerisi"
+              onKeyDown={(e) => {
+                if (slides.length <= 1) return;
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev + 1) % slides.length);
+                }
+              }}
+              className="lg:col-span-7 flex flex-col min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-[12px]"
               onMouseEnter={() => setIsPaused(true)}
               onMouseLeave={() => setIsPaused(false)}
               onFocus={() => setIsPaused(true)}
               onBlur={() => setIsPaused(false)}
             >
-              <div className="flex-1 flex flex-col rounded-[12px] border border-[var(--border-subtle)] overflow-hidden bg-[var(--bg-category-bar)]">
+              <div className="flex-1 flex flex-col rounded-[12px] border border-[var(--border-strip)] overflow-hidden bg-[var(--bg-strip)]">
                 <div
                   className="relative aspect-[16/10] sm:aspect-auto sm:h-[330px] lg:h-[390px] w-full bg-[var(--bg-category-bar)] overflow-hidden touch-pan-y select-none"
                 onTouchStart={(e) => {
@@ -280,7 +294,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
                   />
 
                   <div className="absolute inset-x-0 bottom-0 z-20 p-4 sm:p-5 flex items-end justify-between gap-4 text-left">
-                    <div className="min-w-0 pr-24 sm:pr-28">
+                    <div className="min-w-0">
                       <p className="text-[12.5px] sm:text-[13px] font-medium text-zinc-200 truncate">
                         {activeArticle.category}
                         {formattedDate ? ` · ${formattedDate}` : ''}
@@ -289,7 +303,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
                         {activeArticle.title}
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-xs font-bold whitespace-nowrap shrink-0 mb-4 sm:mb-5">
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-accent text-accent-fg text-xs font-bold whitespace-nowrap shrink-0">
                       <span>{t('readNews')}</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </span>
@@ -320,7 +334,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
 
               {slides.length > 1 && (
                 <div
-                  className={`grid ${thumbGridCols} gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-category-bar)] p-2.5`}
+                  className={`grid ${thumbGridCols} gap-2 border-t border-[var(--border-strip)] bg-[var(--bg-strip)] p-2.5 sm:p-3`}
                   role="tablist"
                   aria-label="Öne çıkan haber seçici"
                 >
@@ -334,10 +348,10 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
                         aria-selected={isActive}
                         aria-label={`${idx + 1}. haberi önizle: ${article.title}`}
                         onClick={() => setActiveIndex(idx)}
-                        className={`relative h-12 sm:h-15 bg-[var(--bg-category-bar)] rounded-lg border-2 overflow-hidden cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent ${
+                        className={`relative h-12 sm:h-15 bg-[var(--bg-surface)] rounded-lg overflow-hidden cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent ${
                           isActive
-                            ? 'border-[var(--accent)] opacity-100'
-                            : 'border-transparent opacity-65 hover:opacity-100 hover:border-[var(--border-subtle)]'
+                            ? 'border-2 border-[var(--accent)] opacity-100'
+                            : 'border border-[var(--border-strip)] opacity-85 hover:opacity-100 hover:border-[var(--accent-text)]'
                         }`}
                       >
                         <NewsCoverPhoto

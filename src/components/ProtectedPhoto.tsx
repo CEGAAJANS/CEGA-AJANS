@@ -36,7 +36,7 @@ export function buildProtectedCacheKey(
   numeratorLabel: string | undefined,
   watermarkConfig: WatermarkConfig
 ): string {
-  return `v11-resp::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
+  return `v12-resp::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
 }
 
 export function warmProtectedPhotoPreview(

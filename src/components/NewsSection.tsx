@@ -60,7 +60,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
       <div className="site-container">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
+            <div className="flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
               <Newspaper className="w-3.5 h-3.5" />
               <span>{t('newsBrandLabel')}</span>
             </div>
@@ -207,7 +207,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
 
                   <div className="p-4 sm:p-5">
                     <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] font-bold text-[var(--accent)]">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] font-bold text-[var(--accent-text)]">
                         {article.category}
                       </span>
                       <span>·</span>
@@ -218,7 +218,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => onReadArticle(article)}
-                        className="text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
+                        className="text-left hover:text-[var(--accent-text)] transition-colors cursor-pointer"
                       >
                         {article.title}
                       </button>
@@ -234,7 +234,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onShareArticle(article)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     <span>{t('share')}</span>
@@ -243,7 +243,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onReadArticle(article)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent)] hover:opacity-85 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)] hover:opacity-85 transition-colors cursor-pointer"
                   >
                     <span>{t('readNews')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />

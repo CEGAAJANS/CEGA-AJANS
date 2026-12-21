@@ -165,8 +165,8 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
             {/* Left editorial column */}
             <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
               <div>
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-text)]" />
                   <span>{t('heroTagline')}</span>
                 </span>
 
@@ -195,7 +195,7 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onSelectAlbum(activeSlide.album)}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <span>{t('inspectSelectedAlbum')}</span>
                     </button>
@@ -207,7 +207,7 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
               {activeSlide && (
                 <div className="mt-6 pt-4 border-t border-[var(--border-subtle)]">
                   <div className="flex items-center justify-between gap-3 text-[12.5px] text-[var(--text-muted)]">
-                    <span className="font-semibold uppercase tracking-wider text-[12.5px] text-[var(--accent)]">
+                    <span className="font-semibold uppercase tracking-wider text-[12.5px] text-[var(--accent-text)]">
                       {t('featuredFrame')}
                     </span>
                     <span className="font-mono tabular-nums font-bold text-[var(--text-main)]">
@@ -241,13 +241,27 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
 
             {/* Right cohesive interactive gallery stage */}
             <div
-              className="lg:col-span-7 flex flex-col min-w-0"
+              tabIndex={0}
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="Manşet fotoğraf galerisi"
+              onKeyDown={(e) => {
+                if (slides.length <= 1) return;
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev + 1) % slides.length);
+                }
+              }}
+              className="lg:col-span-7 flex flex-col min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-[12px]"
               onMouseEnter={() => setIsPaused(true)}
               onMouseLeave={() => setIsPaused(false)}
               onFocus={() => setIsPaused(true)}
               onBlur={() => setIsPaused(false)}
             >
-              <div className="flex-1 flex flex-col rounded-[12px] border border-[var(--border-subtle)] overflow-hidden bg-[var(--bg-category-bar)]">
+              <div className="flex-1 flex flex-col rounded-[12px] border border-[var(--border-strip)] overflow-hidden bg-[var(--bg-strip)]">
                 {/* Primary Spotlight Frame */}
                 <div
                   className="relative aspect-[16/10] sm:aspect-auto sm:h-[330px] lg:h-[390px] w-full bg-[var(--bg-category-bar)] overflow-hidden touch-pan-y select-none"
@@ -297,10 +311,16 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
                       className="w-full h-full"
                     />
 
+                    {activeSlide.photoLabel && (
+                      <div className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-black/72 border border-white/20 font-mono text-xs font-bold tracking-tight text-white tabular-nums pointer-events-none">
+                        {activeSlide.photoLabel}
+                      </div>
+                    )}
+
                     {/* Bottom contrast scrim */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/40 to-transparent z-20"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/88 via-black/45 to-transparent z-20"
                     />
 
                     {/* Bottom caption */}
@@ -362,7 +382,7 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
               {/* Integrated Filmstrip Selector Dock */}
               {slides.length > 1 && (
                 <div
-                  className={`grid ${thumbGridCols} gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-category-bar)] p-2.5`}
+                  className={`grid ${thumbGridCols} gap-2 border-t border-[var(--border-strip)] bg-[var(--bg-strip)] p-2.5 sm:p-3`}
                   role="tablist"
                   aria-label="Vitrin fotoğraf seçici"
                 >
@@ -376,10 +396,10 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
                         aria-selected={isActive}
                         aria-label={`${idx + 1}. kareyi önizle: ${slide.album.title}`}
                         onClick={() => setActiveIndex(idx)}
-                        className={`relative h-12 sm:h-15 bg-[var(--bg-category-bar)] rounded-lg border-2 overflow-hidden cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent ${
+                        className={`relative h-12 sm:h-15 bg-[var(--bg-surface)] rounded-lg overflow-hidden cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent ${
                           isActive
-                            ? 'border-[var(--accent)] opacity-100'
-                            : 'border-transparent opacity-65 hover:opacity-100 hover:border-[var(--border-subtle)]'
+                            ? 'border-2 border-[var(--accent)] opacity-100'
+                            : 'border border-[var(--border-strip)] opacity-85 hover:opacity-100 hover:border-[var(--accent-text)]'
                         }`}
                       >
                         <ProtectedPhoto

@@ -4,6 +4,7 @@ import {buildSync} from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {lookupKtffPlayerLive} from './api/ktffPlayerScraper';
 
 export default defineConfig(() => {
   return {
@@ -12,6 +13,37 @@ export default defineConfig(() => {
       tailwindcss(),
       // Copies src/assets into dist/ and bundles Cloudflare Pages _worker.js
       // so root-relative assets and dynamic social share OG tags work in production builds.
+      {
+        name: 'ktff-player-dev-api',
+        configureServer(server) {
+          server.middlewares.use('/api/ktff-player', async (req, res, next) => {
+            if (req.method !== 'GET') {
+              next();
+              return;
+            }
+            try {
+              const reqUrl = new URL(req.url || '/', 'http://localhost');
+              const name = (reqUrl.searchParams.get('name') || '').trim();
+              const club = (reqUrl.searchParams.get('club') || '').trim();
+              if (!name) {
+                res.statusCode = 400;
+                res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                res.end(JSON.stringify({found: false, player: null}));
+                return;
+              }
+              const player = await lookupKtffPlayerLive(name, club || undefined);
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              res.setHeader('Cache-Control', 'public, max-age=3600');
+              res.end(JSON.stringify({found: Boolean(player), player}));
+            } catch {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              res.end(JSON.stringify({found: false, player: null}));
+            }
+          });
+        },
+      },
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',

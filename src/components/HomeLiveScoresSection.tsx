@@ -7,8 +7,12 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  CloudSun,
+  Download,
+  ExternalLink,
   LayoutGrid,
   ListOrdered,
+  MapPin,
   RefreshCw,
   Search,
   Star,
@@ -39,7 +43,13 @@ import {
   isFavoriteTeamMatchName,
   type FavoriteTeamOption,
 } from '../utils/favoriteTeam';
+import {
+  loadUpcomingMatchesWeather,
+  type MatchWeatherSummary,
+} from '../utils/matchWeather';
+import { resolveMatchVenueInfo, type ResolvedKtffVenue } from '../utils/ktffVenues';
 import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
+import { MatchScoreCardModal } from './MatchScoreCardModal';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { LeagueLogoBadge, LeagueSelectDropdown } from './LeagueSelectDropdown';
@@ -142,6 +152,8 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
   const [onlyReminders, setOnlyReminders] = useState(false);
   const [onlyFavoriteTeam, setOnlyFavoriteTeam] = useState(false);
   const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
+  const [scoreCardMatch, setScoreCardMatch] = useState<KtffMatchItem | null>(null);
+  const [weatherByMatchId, setWeatherByMatchId] = useState<Record<string, MatchWeatherSummary>>({});
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_MATCHES);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -169,6 +181,19 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
     () => dedupeMatches(liveData?.todayMatches || []),
     [liveData?.todayMatches]
   );
+
+  useEffect(() => {
+    if (upcomingMatches.length === 0) return;
+    let cancelled = false;
+    void loadUpcomingMatchesWeather(upcomingMatches).then((data) => {
+      if (!cancelled) {
+        setWeatherByMatchId(data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [upcomingMatches]);
 
   // Completed matches scoped to last 7 days
   const finishedLastWeekMatches = useMemo(() => {
@@ -523,7 +548,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 </h2>
                 {visibleLiveCount > 0 && activeTab === 'leagues' && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[11px] font-mono font-bold text-red-600 dark:text-red-400 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                     <span>
                       {visibleLiveCount} {t('liveBadge')}
                     </span>
@@ -568,7 +593,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                         onClick={() => setUserTimeFilter(tab.id)}
                         className={`px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 whitespace-nowrap text-center cursor-pointer ${
                           active
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                             : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                         }`}
                       >
@@ -616,8 +641,8 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   }}
                   className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-bold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'standings'
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)]'
                   }`}
                 >
                   {activeTab === 'standings' ? (
@@ -734,7 +759,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     activeTab === 'standings' ? 'col-span-2 sm:col-span-1' : ''
                   } ${
                     favoriteTeam
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] hover:border-[var(--accent)]'
                   }`}
                 >
@@ -743,12 +768,12 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                       src={selectedFavoriteOption.logoUrl}
                       alt={favoriteTeam}
                       imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-[var(--border-subtle)] p-0.5 shrink-0"
-                      shieldClassName="w-3.5 h-3.5 text-[var(--accent)] shrink-0"
+                      shieldClassName="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0"
                     />
                   ) : (
                     <Star
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        favoriteTeam ? 'text-[var(--accent)] fill-current' : 'text-[var(--accent)]'
+                        favoriteTeam ? 'text-[var(--accent-text)] fill-current' : 'text-[var(--accent-text)]'
                       }`}
                     />
                   )}
@@ -1132,8 +1157,15 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                           hasReminder={reminderIds.has(m.id)}
                           favoriteTeam={favoriteTeam}
                           isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
+                          weatherSummary={
+                            !m.isPlayed && !m.isLive && !m.isHalfTime
+                              ? weatherByMatchId[m.id]
+                              : undefined
+                          }
+                          resolvedVenue={resolveMatchVenueInfo(m, null, liveData?.recentResults)}
                           onToggleReminder={onToggleReminder}
                           onSelectMatch={onSelectMatch}
+                          onOpenScoreCard={setScoreCardMatch}
                         />
                       ))}
                     </div>
@@ -1196,6 +1228,11 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
           onClose={() => setFavoritePickerOpen(false)}
         />
       )}
+
+      <MatchScoreCardModal
+        match={scoreCardMatch}
+        onClose={() => setScoreCardMatch(null)}
+      />
     </section>
   );
 });
@@ -1209,16 +1246,22 @@ const BroadcastMatchCard = React.memo<{
   hasReminder: boolean;
   favoriteTeam?: string | null;
   isStartingSoon?: boolean;
+  weatherSummary?: MatchWeatherSummary;
+  resolvedVenue?: ResolvedKtffVenue | null;
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onSelectMatch: (match: KtffMatchItem) => void;
+  onOpenScoreCard: (match: KtffMatchItem) => void;
 }>(({
   match,
   leagueShortName,
   hasReminder,
   favoriteTeam = null,
   isStartingSoon = false,
+  weatherSummary,
+  resolvedVenue,
   onToggleReminder,
   onSelectMatch,
+  onOpenScoreCard,
 }) => {
   const { t, lang } = useLanguage();
   const shortDate =
@@ -1273,6 +1316,7 @@ const BroadcastMatchCard = React.memo<{
       tabIndex={0}
       onClick={() => onSelectMatch(match)}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onSelectMatch(match);
@@ -1394,7 +1438,7 @@ const BroadcastMatchCard = React.memo<{
             className={`mt-2 text-xs sm:text-[13px] font-bold leading-tight line-clamp-2 break-words ${
               isHomeFavorite || cupMeta.winnerSide === 'home'
                 ? 'text-amber-700 dark:text-amber-300'
-                : 'text-[var(--text-main)] group-hover:text-[var(--accent)] transition-colors duration-150'
+                : 'text-[var(--text-main)] group-hover:text-[var(--accent-text)] transition-colors duration-150'
             }`}
           >
             {match.homeTeam}
@@ -1428,13 +1472,13 @@ const BroadcastMatchCard = React.memo<{
                   isLive && !isHalfTime
                     ? 'border-red-500/50 bg-red-600/15 text-red-600 dark:text-white'
                     : isHalfTime
-                      ? 'border-amber-500/45 bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'border-amber-500/45 bg-[var(--accent-soft)] text-[var(--accent-text)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)]'
                 }`}
               >
                 <span>{centerText}</span>
                 {showCupExtraTimeBlock && (
-                  <span className="text-[10.5px] sm:text-[11px] font-extrabold text-[var(--accent)] tracking-wide">
+                  <span className="text-[10.5px] sm:text-[11px] font-extrabold text-[var(--accent-text)] tracking-wide">
                     [{t('extraTimeBadge')}]
                   </span>
                 )}
@@ -1474,7 +1518,7 @@ const BroadcastMatchCard = React.memo<{
             className={`mt-2 text-xs sm:text-[13px] font-bold leading-tight line-clamp-2 break-words ${
               isAwayFavorite || cupMeta.winnerSide === 'away'
                 ? 'text-amber-700 dark:text-amber-300'
-                : 'text-[var(--text-main)] group-hover:text-[var(--accent)] transition-colors duration-150'
+                : 'text-[var(--text-main)] group-hover:text-[var(--accent-text)] transition-colors duration-150'
             }`}
           >
             {match.awayTeam}
@@ -1654,7 +1698,7 @@ const BroadcastMatchCard = React.memo<{
                   : 'Golsüz beraberlik'}
           </span>
           <span className="text-zinc-400 dark:text-zinc-500 shrink-0">·</span>
-          <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-700 dark:text-zinc-200 group-hover:text-amber-700 dark:group-hover:text-accent transition-colors shrink-0">
+          <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-700 dark:text-zinc-200 group-hover:text-[var(--accent-text)] transition-colors shrink-0">
             <span>
               {hasGoalsInScore
                 ? lang === 'en'
@@ -1672,6 +1716,78 @@ const BroadcastMatchCard = React.memo<{
           </span>
         </div>
       ) : null}
+
+      {!hasScoreline && (resolvedVenue?.stadium || weatherSummary) && (
+        <div className="mt-auto pt-2.5 border-t border-[var(--border-subtle)] space-y-1.5">
+          {resolvedVenue?.stadium && (
+            <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)] min-w-0">
+              <span
+                title={
+                  resolvedVenue.isConfirmedFixtureVenue
+                    ? resolvedVenue.stadium
+                    : `${resolvedVenue.stadium} (KTFF kayıtlı ev sahibi sahası)`
+                }
+                className="inline-flex items-center gap-1.5 min-w-0"
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+                <span className="truncate font-medium text-[var(--text-main)]">
+                  {resolvedVenue.stadium}
+                </span>
+              </span>
+              <a
+                href={resolvedVenue.googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                title={lang === 'en' ? 'Open stadium in Google Maps' : "Sahayı Google Maps'te aç"}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent-text)] hover:underline underline-offset-2 shrink-0"
+              >
+                <span>{lang === 'en' ? 'Map' : 'Harita'}</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            </div>
+          )}
+
+          {weatherSummary && (
+            <div
+              title={`${weatherSummary.regionName} · ${weatherSummary.temperatureC}°C · Rüzgâr ${weatherSummary.windKmh} km/s · Yağış %${weatherSummary.precipitationPct}`}
+              className="flex items-center justify-center gap-1.5 text-[11.5px] text-[var(--text-muted)] tabular-nums whitespace-nowrap overflow-hidden"
+            >
+              <CloudSun className="w-3.5 h-3.5 shrink-0 opacity-75" />
+              <span className="truncate">
+                {`${weatherSummary.temperatureC}°C · Rüzgâr ${weatherSummary.windKmh} km/s · Yağış %${weatherSummary.precipitationPct}`}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {isFinished && (
+        <div
+          className={`${
+            homeGoals.length > 0 ||
+            awayGoals.length > 0 ||
+            reds.length > 0 ||
+            (hasScoreline && !cupMeta.hasShootoutKicks)
+              ? 'pt-2 border-t border-[var(--border-subtle)]/70'
+              : 'mt-auto pt-2.5 border-t border-[var(--border-subtle)]'
+          } flex justify-end`}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenScoreCard(match);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-bold text-[var(--accent-text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors duration-150 cursor-pointer"
+          >
+            <Download className="w-3 h-3" />
+            <span>Skor Kartı İndir</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 });

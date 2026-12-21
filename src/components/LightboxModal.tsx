@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import type { Album, LicenseType, PhotoItem } from '../types';
 import { ProtectedPhoto, warmProtectedPhotoPreview } from './ProtectedPhoto';
+import { useKtffPlayersContext } from './PlayerLookupContext';
+import { splitTextWithMatchedPlayers, type KtffPlayerRecord } from '../utils/ktffPlayers';
 import { useLanguage } from '../lib/i18n';
 
 interface LightboxModalProps {
@@ -31,6 +33,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   onAddToCart,
 }) => {
   const { t } = useLanguage();
+  const { players, openPlayerRecord } = useKtffPlayersContext();
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const isOpen = Boolean(photo);
 
@@ -81,6 +84,23 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
     }
     return items;
   }, [allPhotos, safeIdx]);
+
+  const matchedPhotoPlayers = useMemo<KtffPlayerRecord[]>(() => {
+    if (!photo || players.length === 0) return [];
+    const corpus = [photo.title, photo.filename, album?.title, album?.description]
+      .filter(Boolean)
+      .join(' ');
+    if (!corpus) return [];
+    const seen = new Set<string>();
+    const out: KtffPlayerRecord[] = [];
+    for (const seg of splitTextWithMatchedPlayers(corpus, players)) {
+      if (seg.type === 'player' && !seen.has(seg.record.id)) {
+        seen.add(seg.record.id);
+        out.push(seg.record);
+      }
+    }
+    return out;
+  }, [photo, album?.title, album?.description, players]);
 
   // Pre-warm previous and next photos in cache for instant arrow navigation
   useEffect(() => {
@@ -215,6 +235,10 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             imgClassName="object-contain"
           />
 
+          <div className="absolute top-3 left-3 z-20 px-3 py-1 rounded-full bg-black/72 border border-white/25 font-mono text-xs font-extrabold tracking-tight text-white tabular-nums pointer-events-none">
+            {numLabel}
+          </div>
+
           {allPhotos.length > 1 && (
             <>
               <button
@@ -274,6 +298,22 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                   </span>
                 )}
               </div>
+
+              {matchedPhotoPlayers.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {matchedPhotoPlayers.map((pl) => (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => openPlayerRecord(pl)}
+                      title="Oyuncu Lisans & Transfer Kartını Aç"
+                      className="inline-flex items-center px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-soft)] text-[11px] font-bold text-[var(--accent-text)] hover:border-[var(--accent)] cursor-pointer"
+                    >
+                      {pl.fullName}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Interactive filmstrip & quick frame switcher */}

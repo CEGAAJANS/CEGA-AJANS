@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Images, Newspaper, Search, Share2 } from 'lucide-react';
 import type { Album, NewsArticle } from '../types';
 import { NewsCoverPhoto } from './NewsCoverPhoto';
+import { PlayerLinkedText } from './PlayerLookupContext';
 import { useLanguage } from '../lib/i18n';
 
 interface NewsPageProps {
@@ -143,7 +144,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
         </h1>
 
         <p className="mt-4 text-base sm:text-lg text-zinc-700 dark:text-zinc-200 leading-relaxed">
-          {activeArticle.summary}
+          <PlayerLinkedText text={activeArticle.summary} />
         </p>
 
         <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 overflow-hidden bg-zinc-200 dark:bg-zinc-900 aspect-[16/10]">
@@ -159,7 +160,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
         </div>
 
         <div className="mt-8 space-y-4 text-sm sm:text-base text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-          {activeArticle.content}
+          <PlayerLinkedText text={activeArticle.content} />
         </div>
 
         <div className="mt-8 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex flex-col sm:flex-row sm:items-center justify-between gap-4">

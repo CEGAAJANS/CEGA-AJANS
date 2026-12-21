@@ -125,9 +125,9 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
   const selectedRowCls =
     accent === 'red'
       ? 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/40 font-bold'
-      : 'bg-[var(--accent-soft)] text-[var(--accent)] border-transparent font-bold';
+      : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-transparent font-bold';
 
-  const checkCls = accent === 'red' ? 'text-red-600 dark:text-red-300' : 'text-[var(--accent)]';
+  const checkCls = accent === 'red' ? 'text-red-600 dark:text-red-300' : 'text-[var(--accent-text)]';
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
@@ -302,7 +302,7 @@ export const CompactSelectDropdown: React.FC<{
                 }}
                 className={`w-full min-h-[36px] px-[14px] py-[8px] rounded-lg text-xs flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
                     : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)] font-medium'
                 }`}
               >

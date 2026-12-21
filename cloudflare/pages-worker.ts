@@ -1,3 +1,5 @@
+import { lookupKtffPlayerLive } from '../api/ktffPlayerScraper';
+
 const SUPABASE_URL = 'https://vgnwzczkskytuozuducz.supabase.co';
 const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZnbnd6Y3prc2t5dHVvenVkdWN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNDQ0MzgsImV4cCI6MjExMDgyMDQzOH0.oTa1ODNgDTfT2GBcZNgBR4Ep_d_N_BEQUq5RQws7QUo';
@@ -451,6 +453,42 @@ function withSecurityHeaders(response: Response, pathname: string): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/ktff-player' && request.method === 'GET') {
+      const name = (url.searchParams.get('name') || '').trim();
+      const club = (url.searchParams.get('club') || '').trim();
+      if (!name) {
+        return withSecurityHeaders(
+          new Response(JSON.stringify({ found: false, player: null }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          }),
+          url.pathname
+        );
+      }
+      try {
+        const player = await lookupKtffPlayerLive(name, club || undefined);
+        return withSecurityHeaders(
+          new Response(JSON.stringify({ found: Boolean(player), player }), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=3600, s-maxage=86400',
+            },
+          }),
+          url.pathname
+        );
+      } catch {
+        return withSecurityHeaders(
+          new Response(JSON.stringify({ found: false, player: null }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          }),
+          url.pathname
+        );
+      }
+    }
+
     const isDocumentRoute = url.pathname === '/' || url.pathname === '/index.html';
     const haberSlug = url.searchParams.get('haber')?.trim() || '';
     const albumSlug = url.searchParams.get('album')?.trim() || '';

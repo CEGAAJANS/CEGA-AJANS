@@ -260,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 }
                 className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-10 sm:px-2.5 md:px-3 rounded-xl border text-xs md:text-[13px] font-semibold transition-colors duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
                   favoriteTeam
-                    ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/60'
                 }`}
               >
@@ -296,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-pressed={lang === 'tr'}
                 className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'tr'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -310,7 +310,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-pressed={lang === 'en'}
                 className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'en'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -330,7 +330,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-pressed={!isDark}
                 className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   !isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -344,7 +344,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-pressed={isDark}
                 className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -401,31 +401,31 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             <button
               type="button"
               onClick={() => handleLink('storefront', 'top')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
             >
-              <Home className="w-4 h-4 text-[var(--accent)]" />
+              <Home className="w-4 h-4 text-[var(--accent-text)]" />
               <span>{t('navHome')}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLink('albums')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
             >
-              <Images className="w-4 h-4 text-[var(--accent)]" />
+              <Images className="w-4 h-4 text-[var(--accent-text)]" />
               <span>{t('navAlbumsPage')}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLink('news')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
             >
-              <Newspaper className="w-4 h-4 text-[var(--accent)]" />
+              <Newspaper className="w-4 h-4 text-[var(--accent-text)]" />
               <span>{t('navNews')}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLink('ktff')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
             >
               <Trophy className="w-4 h-4 text-red-500" />
               <span>{t('navLeaguesStandingsFull')}</span>
