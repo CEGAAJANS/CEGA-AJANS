@@ -222,8 +222,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
   return (
     <>
-      <header className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 px-2 sm:px-6 lg:px-5 pt-2 sm:pt-3 pb-1.5 pointer-events-none">
-        <div className="max-w-7xl lg:max-w-[1440px] mx-auto pointer-events-auto rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-white/95 dark:bg-[#11131B]/95 backdrop-blur-md shadow-[0_10px_28px_-12px_rgba(15,23,42,0.14),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_36px_-14px_rgba(0,0,0,0.88)] px-2.5 sm:px-5 md:px-7 h-[54px] sm:h-[66px] md:h-[82px] lg:h-[88px] flex items-center justify-between gap-1.5 sm:gap-4 transition-colors">
+      <header className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] transition-colors">
+        <div className="max-w-7xl lg:max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-[54px] sm:h-[62px] md:h-[72px] flex items-center justify-between gap-2 sm:gap-5">
           {/* Zone 1: Official brand logo anchored strictly on the left */}
           <a
             href="#top"
@@ -242,12 +242,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               loading="eager"
               fetchPriority="high"
               decoding="sync"
-              className="relative z-10 block h-7 w-[84px] sm:w-auto sm:h-11 md:h-14 lg:h-[66px] object-contain transform-gpu"
+              className="relative z-10 block h-7 w-[84px] sm:w-auto sm:h-10 md:h-12 lg:h-13 object-contain transform-gpu"
             />
           </a>
 
-          {/* Zone 2 & 3: F4 Favorite Team between Logo & TR/EN + TR/EN + T1 Theme + Ana Sayfa on subpages + Settings + Cart */}
-          <div className="flex items-center gap-1 sm:gap-2 md:gap-2.5 shrink-0">
+          {/* Zone 2 & 3: Action Controls */}
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-2.5 shrink-0">
             {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
               <button
                 type="button"
@@ -258,14 +258,14 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 title={
                   favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
                 }
-                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-11 sm:px-2.5 md:px-3.5 rounded-xl border text-xs md:text-sm font-semibold active:scale-95 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
+                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-10 sm:px-2.5 md:px-3 rounded-xl border text-xs md:text-[13px] font-semibold transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
                   favoriteTeam
-                    ? 'border-amber-400/75 dark:border-amber-400/60 bg-amber-50/95 dark:bg-amber-400/[0.12] text-slate-950 dark:text-white hover:bg-amber-100/90 dark:hover:bg-amber-400/[0.18] shadow-[0_0_16px_rgba(242,183,5,0.16)]'
-                    : 'border-slate-200/95 dark:border-white/[0.14] bg-white/95 dark:bg-white/[0.07] text-slate-900 dark:text-zinc-100 shadow-[0_4px_14px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-amber-400/75 dark:hover:border-amber-400/60 hover:bg-white dark:hover:bg-white/[0.1]'
+                    ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/60'
                 }`}
               >
                 {favoriteTeam ? (
-                  <span className="w-6 h-6 md:w-7 md:h-7 rounded-full bg-white ring-1 ring-amber-400/70 p-0.5 flex items-center justify-center shadow-xs shrink-0">
+                  <span className="w-5 h-5 md:w-6 md:h-6 rounded-full bg-white border border-amber-400/50 p-0.5 flex items-center justify-center shrink-0">
                     <TeamLogo
                       src={selectedFavoriteOption?.logoUrl}
                       alt={favoriteTeam}
@@ -274,25 +274,19 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     />
                   </span>
                 ) : (
-                  <Star
-                    className="w-4 h-4 md:w-[18px] md:h-[18px] fill-amber-400 text-amber-500 drop-shadow-[0_1px_4px_rgba(242,183,5,0.35)] shrink-0"
-                    strokeWidth={1.8}
-                  />
+                  <Star className="w-4 h-4 text-amber-500 shrink-0" />
                 )}
                 <span className="hidden sm:inline md:hidden lg:inline max-w-[110px] lg:max-w-[160px] xl:max-w-[190px] truncate">
                   {favoriteTeam || (lang === 'en' ? 'Pick Team' : 'Takım Seç')}
                 </span>
-                <ChevronDown
-                  className="hidden sm:block w-3.5 h-3.5 text-slate-400 dark:text-zinc-400 group-hover:text-amber-500 dark:group-hover:text-amber-300 transition-colors shrink-0"
-                  strokeWidth={2.2}
-                />
+                <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
               </button>
             )}
 
             <div
               role="group"
               aria-label={t('settingsLanguageTitle')}
-              className="inline-flex items-center p-0.5 sm:p-1 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-100/90 dark:bg-[#171A24] h-8 sm:h-9 md:h-11 shrink-0"
+              className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-8 sm:h-9 md:h-10 shrink-0"
             >
               <button
                 type="button"
@@ -300,10 +294,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="Türkçe"
                 title="Türkçe"
                 aria-pressed={lang === 'tr'}
-                className={`px-1.5 sm:px-2 md:px-2.5 h-full rounded-[9px] text-[10.5px] sm:text-[11px] md:text-xs font-extrabold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'tr'
-                    ? 'bg-white dark:bg-[#252938] text-slate-950 dark:text-amber-300 shadow-xs border border-amber-200/80 dark:border-amber-400/35'
-                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
                 TR
@@ -314,10 +308,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="English"
                 title="English"
                 aria-pressed={lang === 'en'}
-                className={`px-1.5 sm:px-2 md:px-2.5 h-full rounded-[9px] text-[10.5px] sm:text-[11px] md:text-xs font-extrabold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'en'
-                    ? 'bg-white dark:bg-[#252938] text-slate-950 dark:text-amber-300 shadow-xs border border-amber-200/80 dark:border-amber-400/35'
-                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
                 EN
@@ -326,7 +320,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             <div
               role="group"
               aria-label={lang === 'en' ? 'Theme mode' : 'Tema modu'}
-              className="inline-flex items-center p-0.5 sm:p-1 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-100/90 dark:bg-[#171A24] h-8 sm:h-9 md:h-11 shrink-0"
+              className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-8 sm:h-9 md:h-10 shrink-0"
             >
               <button
                 type="button"
@@ -334,13 +328,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label={t('settingsLightMode')}
                 title={t('settingsLightMode')}
                 aria-pressed={!isDark}
-                className={`w-6 sm:w-8 md:w-9 h-full rounded-[9px] flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
                   !isDark
-                    ? 'bg-white text-amber-500 shadow-xs border border-amber-200/80'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
-                <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-[18px] md:h-[18px]" />
+                <Sun className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -348,13 +342,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label={t('settingsDarkMode')}
                 title={t('settingsDarkMode')}
                 aria-pressed={isDark}
-                className={`w-6 sm:w-8 md:w-9 h-full rounded-[9px] flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
                   isDark
-                    ? 'bg-[#252938] text-amber-300 shadow-xs border border-amber-400/35'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
-                <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-[18px] md:h-[18px]" />
+                <Moon className="w-4 h-4" />
               </button>
             </div>
 
@@ -362,9 +356,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => handleLink('storefront', 'top')}
-                className="hidden md:inline-flex items-center gap-2 h-11 px-3.5 lg:px-4 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-50/90 dark:bg-[#1A1D28] text-sm font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap shrink-0 transition-colors hover:border-accent hover:text-accent cursor-pointer"
+                className="hidden md:inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] whitespace-nowrap shrink-0 transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] cursor-pointer"
               >
-                <Home className="w-4 h-4 text-accent shrink-0" />
+                <Home className="w-4 h-4 shrink-0" />
                 <span>{t('navHome')}</span>
               </button>
             )}
@@ -374,17 +368,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               onClick={() => setSettingsModalOpen(true)}
               aria-label={t('navSettings')}
               title={t('navSettings')}
-              className="hidden sm:flex w-9 h-9 md:w-11 md:h-11 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-[#1A1D28] items-center justify-center text-slate-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent active:scale-90 transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer"
+              className="hidden sm:flex w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)] transition-colors touch-manipulation select-none shrink-0 cursor-pointer"
             >
-              <Settings className="w-4 h-4 md:w-5 md:h-5 shrink-0" />
+              <Settings className="w-4 h-4 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={onOpenCart}
-              className="inline-flex items-center gap-1 sm:gap-1.5 md:gap-2 h-8 sm:h-9 md:h-11 px-2 sm:px-4 md:px-5 rounded-xl bg-accent text-accent-fg text-[11px] sm:text-xs md:text-sm font-bold tracking-tight hover:bg-accent-hover shadow-xs active:scale-95 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex items-center gap-1.5 md:gap-2 h-8 sm:h-9 md:h-10 px-2.5 sm:px-4 md:px-4 rounded-xl bg-[var(--accent)] text-[#141820] text-[11px] sm:text-xs md:text-[13px] font-bold tracking-tight hover:opacity-90 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <ShoppingBag className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" strokeWidth={2.2} />
+              <ShoppingBag className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
               <span className="tabular-nums">
                 <span className="hidden sm:inline">{t('navMyCart')} </span>({cartCount})
               </span>
@@ -394,50 +388,50 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               type="button"
               aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="md:hidden w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-50 dark:bg-[#1A1D28] text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-zinc-600 shrink-0 cursor-pointer"
+              className="md:hidden w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shrink-0 cursor-pointer"
             >
-              {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
+              {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
 
-        {/* Floating mobile drawer matching N5 island */}
+        {/* Clean full-width mobile drawer */}
         {mobileOpen && (
-          <div className="md:hidden max-w-7xl mx-auto mt-2 pointer-events-auto rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-white/96 dark:bg-[#141720]/96 backdrop-blur-xl shadow-xl px-5 py-4 flex flex-col gap-2">
+          <div className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex flex-col gap-1.5">
             <button
               type="button"
               onClick={() => handleLink('storefront', 'top')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
             >
-              <Home className="w-4 h-4 text-accent" />
+              <Home className="w-4 h-4 text-[var(--accent)]" />
               <span>{t('navHome')}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLink('albums')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
             >
-              <Images className="w-4 h-4 text-accent" />
+              <Images className="w-4 h-4 text-[var(--accent)]" />
               <span>{t('navAlbumsPage')}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLink('news')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
             >
-              <Newspaper className="w-4 h-4 text-accent" />
+              <Newspaper className="w-4 h-4 text-[var(--accent)]" />
               <span>{t('navNews')}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLink('ktff')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
             >
-              <Trophy className="w-4 h-4 text-accent" />
+              <Trophy className="w-4 h-4 text-red-500" />
               <span>{t('navLeaguesStandingsFull')}</span>
             </button>
 
-            <div className="my-1 border-t border-zinc-200 dark:border-zinc-800 pt-2 space-y-1">
+            <div className="my-1 border-t border-[var(--border-subtle)] pt-2 space-y-1">
               {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
                 <button
                   type="button"
@@ -445,14 +439,14 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     setMobileOpen(false);
                     setFavoritePickerOpen(true);
                   }}
-                  className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
+                  className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2.5 min-w-0">
                     {favoriteTeam ? (
                       <TeamLogo
                         src={selectedFavoriteOption?.logoUrl}
                         alt={favoriteTeam}
-                        imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-amber-400 p-0.5 shrink-0"
+                        imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-amber-400/50 p-0.5 shrink-0"
                         shieldClassName="w-4 h-4 text-amber-500 shrink-0"
                       />
                     ) : (
@@ -460,7 +454,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     )}
                     <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
                   </span>
-                  <span className="text-[11px] font-semibold text-amber-500 shrink-0">
+                  <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
                     {favoriteTeam ? t('changeFavoriteTeam') : t('selectFavoriteTeam')}
                   </span>
                 </button>
@@ -479,7 +473,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   <span>{t('navSettings')}</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 font-mono text-[10px] font-bold uppercase">
+                  <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-[10px] font-bold uppercase">
                     {lang}
                   </span>
                   <span

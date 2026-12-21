@@ -1335,7 +1335,7 @@ export default function App() {
 
           const htLabel = matchedItem?.halfTimeScore ? `İY: ${matchedItem.halfTimeScore}` : 'Maç Sonucu';
           return {
-            title: `Maç Sonucu (${league})`,
+            title: `⏱️ Maç Sonucu (${league})`,
             body: `${rem.homeTeam} ${score} ${rem.awayTeam}\n${htLabel}`,
           };
         };
@@ -1405,7 +1405,7 @@ export default function App() {
           const isThirtyMinAlert = nextRem.notifyBeforeMinutes >= 25;
           const alertTitle = isThirtyMinAlert
             ? `⏰ ${rem.homeTeam} - ${rem.awayTeam}`
-            : 'Maç Başlamak Üzere!';
+            : '⏰ Maç Başlamak Üzere!';
           const alertBody = isThirtyMinAlert
             ? minsLeft >= 25
               ? `Maç 30 dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'KTFF'}`
@@ -1438,7 +1438,7 @@ export default function App() {
             {
               matchId: rem.matchId,
               type: 'kickoff',
-              title: `Maç Başladı (${rem.leagueName || 'KTFF'})`,
+              title: `🔴 Maç Başladı (${rem.leagueName || 'KTFF'})`,
               body: `${rem.homeTeam} - ${rem.awayTeam}\nKarşılaşma başladı`,
               homeTeam: rem.homeTeam,
               awayTeam: rem.awayTeam,
@@ -1549,7 +1549,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'goal',
-                title: `GOL! (${rem.leagueName || 'KTFF'})`,
+                title: `⚽ GOL! (${rem.leagueName || 'KTFF'})`,
                 body: `${rem.homeTeam} ${normalizedCurrentScore} ${rem.awayTeam}\n${scorerLine}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1573,7 +1573,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'halftime',
-                title: `İlk Yarı Sona Erdi (${rem.leagueName || 'KTFF'})`,
+                title: `⏱️ İlk Yarı Sona Erdi (${rem.leagueName || 'KTFF'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nDevre Arası`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1600,7 +1600,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'secondhalf',
-                title: `2. Yarı Başladı (${rem.leagueName || 'KTFF'})`,
+                title: `🔴 2. Yarı Başladı (${rem.leagueName || 'KTFF'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nİkinci yarı başladı`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -2775,7 +2775,7 @@ export default function App() {
       : allLoadedPhotos;
 
   return (
-    <div className="relative min-h-screen w-full max-w-full flex flex-col bg-transparent dark:bg-[#050505] text-[#09090B] dark:text-[#F4F4F5] overflow-x-clip select-none">
+    <div className="relative min-h-screen w-full max-w-full flex flex-col bg-[var(--bg-page)] text-[var(--text-main)] overflow-x-clip select-none">
       <LiveScoreBar
         liveData={ktffLive}
         loading={ktffLiveLoading}
@@ -2894,18 +2894,16 @@ export default function App() {
 
             return (
               <>
-                {/* Sayfa Başı Üst Reklam Alanı (Menü Altı / Hızlı Geçiş Üstü) */}
+                {/* Sayfa Başı Üst Reklam Alanı (Menü Altı / Hero Üstü) */}
                 {heroTopAd && (
-                  <div>
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5">
-                      <AdBanner
-                        slot={heroTopAd}
-                        contactSettings={state.contactSettings}
-                        desktopWide
-                        confirmBeforeRedirect
-                        priority
-                      />
-                    </div>
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-1 sm:pb-2">
+                    <AdBanner
+                      slot={heroTopAd}
+                      contactSettings={state.contactSettings}
+                      desktopWide
+                      confirmBeforeRedirect
+                      priority
+                    />
                   </div>
                 )}
 
@@ -2931,8 +2929,8 @@ export default function App() {
 
                 {/* Albümler ile Haberler Arası Reklam Alanı (EMEL Shipping & Radyo Futbol) */}
                 {(heroBottomAd || radyoFutbolAd) && (
-                  <div className="l4-surface-primary dark:bg-[#050505]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-3 sm:space-y-4">
+                  <div className="py-2 sm:py-3">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 sm:py-3 space-y-3">
                       {heroBottomAd && (
                         <AdBanner
                           slot={heroBottomAd}
@@ -2955,7 +2953,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* A3 Bölüm Geçişi: Haber Vitrini */}
+                {/* Bölüm Geçişi: Haber Vitrini */}
                 {(publishedNews.length > 0 || cmsLoading) && (
                   <SectionTransitionBand direction="to-slate" />
                 )}
@@ -2968,7 +2966,7 @@ export default function App() {
                   onOpenAllNews={handleOpenNewsView}
                 />
 
-                {/* A3 Bölüm Geçişi: Canlı Skor Merkezi */}
+                {/* Bölüm Geçişi: Canlı Skor Merkezi */}
                 <SectionTransitionBand
                   direction="to-dark"
                   topSurface={publishedNews.length > 0 || cmsLoading ? 'slate' : 'dark'}
@@ -2991,13 +2989,13 @@ export default function App() {
                   onOpenKtffPage={handleOpenKtffPage}
                 />
 
-                {/* A3 Bölüm Geçişi: Fotoğraf Albümleri */}
+                {/* Bölüm Geçişi: Fotoğraf Albümleri */}
                 <SectionTransitionBand direction="to-slate" />
 
-                <div className="l4-surface-secondary dark:bg-[#0B0E16]">
+                <div>
                   {/* Reklam Alanı 1: Standart 728 × 90 Üst Leaderboard */}
                   {topLeaderboardAd && (
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
                       <AdBanner
                         slot={topLeaderboardAd}
                         contactSettings={state.contactSettings}
@@ -3018,7 +3016,7 @@ export default function App() {
                   />
                 </div>
 
-                {/* A3 Bölüm Geçişi: Spor Haberleri */}
+                {/* Bölüm Geçişi: Spor Haberleri */}
                 <SectionTransitionBand direction="to-dark" />
 
                 {/* Ana Sayfa Paylaşılabilir Spor Haberleri */}
@@ -3030,17 +3028,17 @@ export default function App() {
                   onOpenAllNews={handleOpenNewsView}
                 />
 
-                {/* A3 Bölüm Geçişi: Sponsor Alanı */}
+                {/* Bölüm Geçişi: Sponsor Alanı */}
                 <SectionTransitionBand direction="to-slate" />
 
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
                 <section
                   id="reklamlar"
-                  className="l4-surface-secondary dark:bg-[#0B0E16] perf-offscreen-section"
+                  className="perf-offscreen-section"
                 >
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8 sm:space-y-10">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 sm:space-y-8">
                     {(midRect1Ad || midRect2Ad) && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-2xl mx-auto justify-items-center">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-2xl mx-auto justify-items-center">
                         {midRect1Ad && (
                           <AdBanner slot={midRect1Ad} contactSettings={state.contactSettings} />
                         )}
@@ -3058,7 +3056,7 @@ export default function App() {
 
                 {/* Reklam Alanı 5: Standart 728 × 90 Alt Leaderboard */}
                 {bottomLeaderboardAd && (
-                  <div className="l4-surface-secondary dark:bg-[#0B0E16] perf-offscreen-section">
+                  <div className="perf-offscreen-section">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
                       <AdBanner slot={bottomLeaderboardAd} contactSettings={state.contactSettings} />
                     </div>
@@ -3070,12 +3068,12 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Editorial Footer (G3 Obsidian & Gold Legal Closing Band) */}
-      <footer className="relative z-10 border-t border-amber-900/10 dark:border-zinc-700/80 bg-[#F5EFE4]/95 dark:bg-[#101218]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-600 dark:text-zinc-300">
+      {/* Clean Minimal Footer */}
+      <footer className="relative z-10 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
           <div
             onClick={handleSecretAdminClick}
-            className="inline-flex items-center rounded-xl bg-transparent p-0 select-none"
+            className="inline-flex items-center bg-transparent p-0 select-none"
           >
             <img
               src="/assets/cegaajans-logo-2026.webp"
@@ -3084,10 +3082,10 @@ export default function App() {
               height={172}
               loading="lazy"
               decoding="async"
-              className="h-11 sm:h-13 w-auto object-contain"
+              className="h-11 sm:h-12 w-auto object-contain"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+          <div className="flex flex-wrap items-center gap-5 sm:gap-7 text-sm font-semibold text-[var(--text-main)]">
             <a
               href={`https://wa.me/${(state.contactSettings.whatsappPhone || '905338889018').replace(
                 /[^0-9]/g,
@@ -3095,9 +3093,9 @@ export default function App() {
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#25D366] transition-colors"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent)] transition-colors"
             >
-              <WhatsAppLogo className="w-4 h-4 text-[#25D366]" />
+              <WhatsAppLogo className="w-4 h-4 text-[var(--accent)]" />
               <span>WhatsApp</span>
             </a>
             <a
@@ -3109,30 +3107,29 @@ export default function App() {
               )}/`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#E4405F] transition-colors"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent)] transition-colors"
             >
-              <InstagramLogo className="w-4 h-4 text-[#E4405F]" />
+              <InstagramLogo className="w-4 h-4 text-[var(--accent)]" />
               <span>Instagram</span>
             </a>
             <a
               href="https://www.facebook.com/cegaajans/?locale=tr_TR"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[#1877F2] transition-colors"
+              className="inline-flex items-center gap-2 whitespace-nowrap hover:text-[var(--accent)] transition-colors"
             >
-              <FacebookLogo className="w-4 h-4 text-[#1877F2]" />
+              <FacebookLogo className="w-4 h-4 text-[var(--accent)]" />
               <span>Facebook</span>
             </a>
           </div>
         </div>
 
-        {/* G3 Obsidian Contrast Legal Closing Band with Gold Accent Line */}
-        <div className="border-t-2 border-amber-500/85 dark:border-amber-400/80 bg-[#12141B] dark:bg-[#08090D] text-zinc-200">
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-category-bar)] text-[var(--text-main)]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-[11px]">
             <div className="flex items-center justify-between gap-3 lg:contents">
               <p
                 onClick={handleSecretAdminClick}
-                className="text-zinc-100 font-medium select-none leading-snug lg:shrink-0 lg:order-1"
+                className="text-[var(--text-main)] font-medium select-none leading-snug lg:shrink-0 lg:order-1"
               >
                 © {new Date().getFullYear()} Cemil Garip &amp; Tandoğan Garip — Tüm Hakları Saklıdır.
               </p>
@@ -3140,14 +3137,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenKunyePage}
-                className="inline-flex items-center justify-center px-3.5 sm:px-4 py-1.5 rounded-lg border border-amber-400/75 bg-amber-400/10 text-xs font-semibold text-amber-300 hover:bg-amber-400 hover:text-[#050505] transition-colors whitespace-nowrap shrink-0 cursor-pointer lg:order-3"
+                className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer lg:order-3"
               >
                 Künye
               </button>
             </div>
 
-            <div className="pt-3 border-t border-white/10 lg:pt-0 lg:border-t-0 pr-12 lg:pr-0 flex items-start sm:items-center gap-2 text-zinc-300/90 leading-relaxed max-w-2xl lg:order-2">
-              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+            <div className="pt-3 border-t border-[var(--border-subtle)] lg:pt-0 lg:border-t-0 pr-12 lg:pr-0 flex items-start sm:items-center gap-2 text-[var(--text-muted)] leading-relaxed max-w-2xl lg:order-2">
+              <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5 sm:mt-0" />
               <p>
                 Sitedeki tüm fotoğraf ve içerikler telif hakkı koruması altındadır; yapay zeka ile
                 işlenemez, filigranları kaldırılamaz ve izinsiz kullanılamaz.

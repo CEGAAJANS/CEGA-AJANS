@@ -696,14 +696,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('searchTeamPlaceholder')}
                 aria-label={t('searchTeamPlaceholder')}
-                className="w-full min-h-[44px] pl-8.5 pr-8 py-2 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-red-500 transition-colors"
+                className="w-full min-h-[44px] pl-8.5 pr-8 py-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label={t('clearFilters')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -713,7 +713,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             <button
               type="button"
               onClick={onRefreshLive}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#141720] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>{t('updateData')}</span>
@@ -722,11 +722,11 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         </div>
       </div>
 
-      {/* B4 UNDERLINE HUB TABS: Genel Bakış · Puan Durumu · Fikstür & Sonuçlar · Gol Kralları */}
+      {/* B4 HUB TABS: Genel Bakış · Puan Durumu · Fikstür & Sonuçlar · Gol Kralları */}
       <div
         role="tablist"
         aria-label={selectedLeague?.name || t('leagues')}
-        className="flex items-center gap-2 sm:gap-6 border-b border-zinc-200 dark:border-white/[0.08] overflow-x-auto no-scrollbar"
+        className="flex items-center gap-[10px] rounded-[12px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] px-3.5 py-2.5 overflow-x-auto no-scrollbar"
       >
         {(
           [
@@ -744,10 +744,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setHubTab(tab.id)}
-              className={`relative inline-flex items-center gap-1.5 py-3 px-1 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
-                  ? 'border-red-600 text-zinc-950 dark:text-white'
-                  : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
               }`}
             >
               <span>{tab.label}</span>
@@ -811,8 +811,8 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
       )}
 
       {error && supabaseMatches.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#13161F] p-10 text-center">
-          <p className="text-sm font-medium text-zinc-950 dark:text-white">{error}</p>
+        <div className="mt-6 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center">
+          <p className="text-sm font-medium text-[var(--text-main)]">{error}</p>
           <button
             type="button"
             onClick={onRefreshLive}
@@ -827,8 +827,8 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
          * ==========================================================================*/
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Compact Standings Table with Zone Legend */}
-          <div className="lg:col-span-6 rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs dark:shadow-[0_18px_42px_-20px_rgba(0,0,0,0.8)]">
-            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2.5">
+          <div className="lg:col-span-6 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
+            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <LeagueLogoBadge
                   slug={selectedLeague?.slug}
@@ -836,11 +836,11 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   sizeClassName="w-7 h-7"
                 />
                 <div className="min-w-0">
-                  <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
+                  <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-main)] truncate">
                     {selectedLeague?.name} · {t('standings')}
                   </h2>
                   {!isAllLeagues && standings.length > 0 && (
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <p className="text-[11px] text-[var(--text-muted)]">
                       {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
                       {' · '}
                       {standings.length} {t('teams')}
@@ -918,9 +918,9 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
 
           {/* Right: B4 Matchday Week Stepper + Clean 2-Column Matchday Cards */}
           <div className="lg:col-span-6 space-y-3.5">
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] px-3.5 sm:px-4 py-3 shadow-xs">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 sm:px-4 py-3 shadow-xs">
               <div className="flex items-center justify-between gap-2 mb-2.5">
-                <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2 min-w-0">
+                <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-main)] flex items-center gap-2 min-w-0">
                   <Calendar className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                   <span className="truncate">
                     {activeWeekForView !== null
@@ -945,12 +945,12 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="h-28 rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#13161F] animate-pulse"
+                    className="h-28 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] animate-pulse"
                   />
                 ))}
               </div>
             ) : activeFixtures.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
                 Seçili hafta veya filtre için karşılaşma bulunmuyor.
               </div>
             ) : (
@@ -974,28 +974,28 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <div className="mt-6 space-y-5">
           {isAllLeagues ? (
             standingsByLeague.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#13161F] p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
                 {t('noMatchesListed')}
               </div>
             ) : (
               standingsByLeague.map(({ league, rows, isOfficial }) => (
                 <div
                   key={league.slug}
-                  className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs"
+                  className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs"
                 >
-                  <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+                  <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <LeagueLogoBadge slug={league.slug} name={league.name} sizeClassName="w-7 h-7" />
                       <div className="min-w-0">
-                        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-[var(--text-main)] truncate">
                           {league.name} · {t('standings')}
                         </h2>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <p className="text-[11px] text-[var(--text-muted)]">
                           {isOfficial ? t('officialStandings') : t('computedStandings')}
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                    <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
                       {rows.length} {t('teams')}
                     </span>
                   </div>
@@ -1004,8 +1004,8 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               ))
             )
           ) : (
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs">
-              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <LeagueLogoBadge
                     slug={selectedLeague?.slug}
@@ -1013,17 +1013,17 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                     sizeClassName="w-7 h-7"
                   />
                   <div className="min-w-0">
-                    <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+                    <h2 className="font-display text-base sm:text-lg font-bold text-[var(--text-main)] truncate">
                       {selectedLeague?.name} · {t('standings')}
                     </h2>
                     {standings.length > 0 && (
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <p className="text-[11px] text-[var(--text-muted)]">
                         {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
                       </p>
                     )}
                   </div>
                 </div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
                   {standings.length} {t('teams')}
                 </span>
               </div>
@@ -1068,15 +1068,15 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         /* ============================================================================
          * B4 TAB 3: FULL FIXTURES & RESULTS
          * ==========================================================================*/
-        <div className="mt-6 rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs">
-          <div className="px-3.5 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mt-6 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
+          <div className="px-3.5 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <LeagueLogoBadge
                 slug={selectedLeague?.slug}
                 name={selectedLeague?.name}
                 sizeClassName="w-7 h-7"
               />
-              <h2 className="font-display text-sm sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+              <h2 className="font-display text-sm sm:text-lg font-bold text-[var(--text-main)] truncate">
                 {selectedLeague?.name} ·{' '}
                 {activeWeekForView !== null
                   ? `${activeWeekForView}. Hafta`
@@ -1302,12 +1302,12 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <div className="mt-6 space-y-5">
           {isAllLeagues ? (
             scorersByLeague.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#13161F] p-8 text-center">
-                <Award className="w-7 h-7 text-zinc-400 mx-auto mb-2.5" />
-                <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+              <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center">
+                <Award className="w-7 h-7 text-[var(--text-muted)] mx-auto mb-2.5" />
+                <p className="text-sm font-semibold text-[var(--text-main)]">
                   {t('noTopScorersYet')}
                 </p>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {t('noTopScorersHint')}
                 </p>
               </div>
@@ -1315,16 +1315,16 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               scorersByLeague.map(({ league, rows }) => (
                 <div
                   key={`scorers-${league.slug}`}
-                  className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs"
+                  className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs"
                 >
-                  <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
-                    <h2 className="font-display text-sm sm:text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2.5 min-w-0">
+                  <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex items-center justify-between gap-2">
+                    <h2 className="font-display text-sm sm:text-lg font-bold text-[var(--text-main)] flex items-center gap-2.5 min-w-0">
                       <LeagueLogoBadge slug={league.slug} name={league.name} sizeClassName="w-6 h-6" />
                       <span className="truncate">
                         {league.name} · {t('topScorers')}
                       </span>
                     </h2>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                    <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
                       {rows.length} {t('scorerCountLabel')}
                     </span>
                   </div>
@@ -1333,9 +1333,9 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               ))
             )
           ) : (
-            <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] overflow-hidden shadow-xs">
-              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm sm:text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2.5 min-w-0">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex items-center justify-between gap-2">
+                <h2 className="font-display text-sm sm:text-lg font-bold text-[var(--text-main)] flex items-center gap-2.5 min-w-0">
                   <LeagueLogoBadge
                     slug={selectedLeague?.slug}
                     name={selectedLeague?.name}
@@ -1345,7 +1345,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                     {selectedLeague?.name} · {t('topScorers')}
                   </span>
                 </h2>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
                   {selectedLeagueScorers.length} {t('scorerCountLabel')}
                 </span>
               </div>
@@ -1400,7 +1400,7 @@ const OverviewMatchdayCard: React.FC<{
     <button
       type="button"
       onClick={() => onSelectMatch(match)}
-      className="w-full text-left rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#13161F] hover:border-red-500/45 p-3.5 transition-all cursor-pointer group flex flex-col justify-between gap-2.5 shadow-xs"
+      className="w-full text-left rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] p-3.5 transition-all cursor-pointer group flex flex-col justify-between gap-2.5 shadow-xs"
     >
       <div className="flex items-center justify-between gap-2 text-[10.5px] font-medium text-zinc-400 dark:text-zinc-500">
         <span className="truncate">

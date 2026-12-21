@@ -186,12 +186,10 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
 }
 
 function formatB2Headline(alert: MatchAlertNotification): string {
-  const title = (alert.title || '').trim();
-  const hasLeadingEmoji = /^[🔴⚽⏱️⏰🔔🥅]/u.test(title);
-  if (hasLeadingEmoji) return title;
+  const title = (alert.title || '').replace(/^[🔴⚽⏱️⏰🔔🥅]\s*/u, '').trim();
   switch (alert.type) {
     case 'reminder':
-      return `⏰ ${title}`;
+      return `⏰ ${title || 'Hatırlatıcı'}`;
     case 'kickoff':
       return title.toLowerCase().includes('canlı') ? `🔴 ${title}` : `🔴 CANLI · ${title}`;
     case 'secondhalf':
@@ -211,16 +209,12 @@ function formatB2Headline(alert: MatchAlertNotification): string {
     case 'penalties':
       return title.includes('PEN') ? `🥅 ${title}` : `🥅 PEN · ${title}`;
     case 'fulltime':
-      return title.includes('PEN')
-        ? `🥅 ${title}`
-        : title.includes('UZT')
-          ? `⏱️ ${title}`
-          : title.includes('MS')
-            ? `⏱️ ${title}`
-            : `⏱️ MS · ${title}`;
+      return title.includes('PEN') || title.includes('UZT') || title.includes('MS')
+        ? `⏱️ ${title}`
+        : `⏱️ MS · ${title}`;
     case 'test':
     default:
-      return `⚽ ${title}`;
+      return `🔴 ${title}`;
   }
 }
 
@@ -322,8 +316,8 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
                   }
                 : undefined
             }
-            className={`pointer-events-auto relative overflow-hidden rounded-[22px] border bg-white/95 dark:bg-[#191B24]/95 backdrop-blur-md ${meta.borderClass} ${
-              canInspect ? 'cursor-pointer active:scale-[0.99] transition-transform' : ''
+            className={`pointer-events-auto relative overflow-hidden rounded-[22px] border bg-white/95 dark:bg-[#191B24]/95 backdrop-blur-xl ${meta.borderClass} ${
+              canInspect ? 'cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-transform' : ''
             }`}
           >
             {/* Subtle top status accent bar */}
@@ -331,7 +325,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
 
             <div className="px-3.5 py-3 flex items-center gap-3">
               {/* Left: Fixed Official CegaAjans App Logo */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-zinc-200/80 dark:border-white/15 bg-[#E5E7EB] shadow-xs">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-zinc-200 dark:border-white/15 bg-[#E5E7EB] shadow-sm">
                 <img
                   src="/assets/aistudio/web-cega-logo-v3.jpg"
                   alt="CegaAjans"
@@ -359,7 +353,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
               {/* Right: Time/Dismiss + B2 White Dual-Club Crest Box */}
               <div className="shrink-0 flex flex-col items-end justify-between gap-1.5 self-stretch">
                 <div className="flex items-center gap-1">
-                  <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-300">
                     şimdi
                   </span>
                   <button
@@ -368,7 +362,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
                       e.stopPropagation();
                       onDismiss(alert.id);
                     }}
-                    className="inline-flex items-center justify-center w-6 h-6 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer touch-manipulation"
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-full text-zinc-500 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer touch-manipulation"
                     aria-label="Bildirimi kapat"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -377,7 +371,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
 
                 {/* B2 Crisp White Rounded Square with Both Real Team Logos */}
                 <div
-                  className="rounded-xl bg-white border border-zinc-200/95 shadow-xs px-1.5 py-1.5 flex items-center justify-center gap-1"
+                  className="rounded-xl bg-white border border-zinc-200 px-1.5 py-1.5 shadow-xs flex items-center justify-center gap-1"
                   aria-label={`${alert.homeTeam} - ${alert.awayTeam}`}
                 >
                   <TeamLogo

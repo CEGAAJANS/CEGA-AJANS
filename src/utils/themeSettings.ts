@@ -1,5 +1,5 @@
 export const THEME_ACCENT_STORAGE_KEY = 'cegaajans_accent_color';
-export const DEFAULT_ACCENT_COLOR = '#F2B705';
+export const DEFAULT_ACCENT_COLOR = '#F5B82E';
 
 export const THEME_MODE_STORAGE_KEY = 'cegaajans_theme_mode';
 export type ThemeMode = 'dark' | 'light';
@@ -16,10 +16,10 @@ export interface AccentPreset {
 export const ACCENT_PRESETS: AccentPreset[] = [
   {
     id: 'gold',
-    name: 'Cega Altın (Varsayılan)',
-    hex: '#F2B705',
-    hoverHex: '#FFD02F',
-    fgHex: '#050505',
+    name: 'Cega Altını (Varsayılan)',
+    hex: '#F5B82E',
+    hoverHex: '#FAD05A',
+    fgHex: '#141820',
   },
   {
     id: 'red',
@@ -92,13 +92,14 @@ export function applyAndSaveThemeMode(mode: ThemeMode): ThemeMode {
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     root.classList.toggle('dark', normalized === 'dark');
+    root.setAttribute('data-theme', normalized);
     root.style.colorScheme = normalized;
 
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
       metaThemeColor.setAttribute(
         'content',
-        normalized === 'dark' ? '#050505' : '#FDFBF7'
+        normalized === 'dark' ? '#141820' : '#EEF0F4'
       );
     }
   }
@@ -163,7 +164,10 @@ export function loadSavedAccentColor(): string {
   if (typeof window === 'undefined') return DEFAULT_ACCENT_COLOR;
   try {
     const saved = localStorage.getItem(THEME_ACCENT_STORAGE_KEY);
-    return saved ? normalizeHexColor(saved) : DEFAULT_ACCENT_COLOR;
+    if (!saved || saved.trim().toUpperCase() === '#FACC15') {
+      return DEFAULT_ACCENT_COLOR;
+    }
+    return normalizeHexColor(saved);
   } catch {
     return DEFAULT_ACCENT_COLOR;
   }
@@ -171,14 +175,24 @@ export function loadSavedAccentColor(): string {
 
 export function applyAndSaveAccentColor(hex: string): string {
   const normalized = normalizeHexColor(hex);
+  const isDefaultGold =
+    normalized === DEFAULT_ACCENT_COLOR || normalized === '#FACC15' || normalized === '#C98A00';
   const hoverHex = computeHoverHex(normalized);
   const fgHex = computeForegroundHex(normalized);
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
-    root.style.setProperty('--color-accent', normalized);
-    root.style.setProperty('--color-accent-hover', hoverHex);
-    root.style.setProperty('--color-accent-fg', fgHex);
+    if (isDefaultGold) {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--color-accent');
+      root.style.removeProperty('--color-accent-hover');
+      root.style.removeProperty('--color-accent-fg');
+    } else {
+      root.style.setProperty('--accent', normalized);
+      root.style.setProperty('--color-accent', normalized);
+      root.style.setProperty('--color-accent-hover', hoverHex);
+      root.style.setProperty('--color-accent-fg', fgHex);
+    }
   }
 
   if (typeof window !== 'undefined') {

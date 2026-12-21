@@ -156,22 +156,22 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
                       hasCreative && slot.backgroundColor ? slot.backgroundColor : undefined,
                   }
         }
-        className={`relative overflow-hidden transition-colors ${
+        className={`relative overflow-hidden transition-all ${
           useNaturalFullWidth
             ? isRadyoFutbolMobileFit
-              ? 'rounded-xl block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
-              : 'rounded-xl block w-full'
+              ? 'rounded-xl sm:rounded-2xl block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
+              : 'rounded-xl sm:rounded-2xl block w-full'
             : useDesktopWide
-              ? `rounded-xl flex items-center justify-center w-full max-w-[728px] h-[78px] sm:h-[90px] md:max-w-none md:h-[156px] lg:h-[190px]${
-                  slot.objectFit === 'contain' ? ' py-1 md:py-2' : ''
+              ? `rounded-xl sm:rounded-2xl flex items-center justify-center w-full max-w-[728px] h-[72px] sm:h-[90px] md:max-w-none md:h-[120px] lg:h-[138px]${
+                  slot.objectFit === 'contain' ? ' py-1.5 md:py-2' : ''
                 }`
               : isAdaMobileFit
-                ? 'rounded-lg sm:rounded-xl flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
-                : 'rounded-xl flex items-center justify-center'
+                ? 'rounded-xl sm:rounded-2xl flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
+                : 'rounded-2xl flex items-center justify-center'
         } ${
           hasCreative
-            ? 'border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#12141B]'
-            : 'border border-dashed border-accent/60 dark:border-accent/55 bg-white dark:bg-[#181A22] hover:border-accent'
+            ? 'border border-zinc-200/90 dark:border-zinc-700/80 bg-white dark:bg-[#181A22] shadow-md dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]'
+            : 'border border-dashed border-accent/45 bg-accent/[0.06] hover:border-accent/75'
         }`}
       >
         {hasCreative ? (

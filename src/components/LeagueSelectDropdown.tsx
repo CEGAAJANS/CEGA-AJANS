@@ -29,7 +29,7 @@ export const LeagueLogoBadge: React.FC<{
 
   return (
     <span
-      className={`${sizeClassName} rounded-lg bg-white border border-stone-200/90 dark:border-white/15 p-0.5 inline-flex items-center justify-center shrink-0 overflow-hidden shadow-2xs`}
+      className={`${sizeClassName} rounded-lg bg-white border border-zinc-200 dark:border-zinc-700 p-0.5 inline-flex items-center justify-center shrink-0 overflow-hidden shadow-xs`}
     >
       {activeSrc ? (
         <img
@@ -41,7 +41,7 @@ export const LeagueLogoBadge: React.FC<{
           className="w-full h-full object-contain"
         />
       ) : (
-        <Trophy className="w-3.5 h-3.5 text-amber-500" />
+        <Trophy className="w-3.5 h-3.5 text-zinc-500" />
       )}
     </span>
   );
@@ -114,21 +114,18 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
   const ringBorderCls =
     accent === 'red'
       ? open
-        ? 'border-red-500 ring-2 ring-red-500/20'
-        : 'border-stone-200 dark:border-white/[0.11] hover:border-red-500/60'
+        ? 'border-red-500/70 ring-2 ring-red-500/15'
+        : 'border-[var(--border-subtle)] hover:border-red-500/50'
       : open
-        ? 'border-amber-400 ring-2 ring-amber-400/20'
-        : 'border-stone-200 dark:border-white/[0.11] hover:border-amber-400/65';
+        ? 'border-[var(--accent)]/70 ring-2 ring-[var(--accent)]/15'
+        : 'border-[var(--border-subtle)] hover:border-[var(--accent)]/55';
 
   const selectedRowCls =
     accent === 'red'
-      ? 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/35 font-semibold'
-      : 'bg-amber-400/16 text-amber-800 dark:text-amber-300 border-amber-400/40 font-semibold';
+      ? 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/40 font-bold'
+      : 'bg-[var(--accent-soft)] text-[var(--accent)] border-transparent font-bold';
 
-  const checkCls =
-    accent === 'red'
-      ? 'text-red-600 dark:text-red-400'
-      : 'text-amber-600 dark:text-amber-400';
+  const checkCls = accent === 'red' ? 'text-red-600 dark:text-red-300' : 'text-[var(--accent)]';
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
@@ -139,7 +136,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border bg-stone-50/90 dark:bg-[#131722] flex items-center justify-between gap-2.5 text-left transition-all cursor-pointer focus:outline-none ${ringBorderCls}`}
+        className={`w-full min-h-[44px] px-[14px] py-[8px] rounded-xl border bg-[var(--bg-surface)] flex items-center justify-between gap-2.5 text-left transition-all cursor-pointer focus:outline-none ${ringBorderCls}`}
       >
         <span className="flex items-center gap-2.5 min-w-0 flex-1">
           <LeagueLogoBadge
@@ -147,19 +144,19 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
             name={activeItem?.name}
             sizeClassName="w-7 h-7"
           />
-          <span className="font-display text-[13px] sm:text-sm font-semibold text-zinc-950 dark:text-white truncate">
+          <span className="font-display text-[13px] sm:text-sm font-bold text-[var(--text-main)] truncate">
             {activeItem?.name || allOptionLabel}
           </span>
         </span>
         <span className="flex items-center gap-2 shrink-0">
           {typeof activeItem?.count === 'number' && activeItem.count > 0 && (
-            <span className="font-mono text-[11px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+            <span className="px-1.5 py-0.5 rounded-md bg-[var(--bg-category-bar)] font-mono text-[11px] font-bold tabular-nums text-[var(--text-main)]">
               {activeItem.count}
             </span>
           )}
           <ChevronDown
-            className={`w-4 h-4 text-zinc-400 transition-transform duration-150 ${
-              open ? 'rotate-180 text-zinc-700 dark:text-zinc-200' : ''
+            className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-150 ${
+              open ? 'rotate-180 text-[var(--text-main)]' : ''
             }`}
           />
         </span>
@@ -170,7 +167,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 right-0 sm:min-w-[295px] mt-1.5 z-50 rounded-2xl border border-stone-200 dark:border-white/[0.12] bg-white dark:bg-[#111521] shadow-[0_18px_46px_-12px_rgba(0,0,0,0.22)] dark:shadow-[0_24px_56px_-10px_rgba(0,0,0,0.92)] p-1.5 max-h-[min(360px,62vh)] overflow-y-auto overscroll-contain space-y-0.5"
+          className="absolute left-0 right-0 sm:min-w-[295px] mt-1.5 z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-2 max-h-[min(360px,62vh)] overflow-y-auto overscroll-contain flex flex-col gap-[10px]"
         >
           {allItems.map((item) => {
             const isSelected = item.slug === activeItem?.slug;
@@ -184,10 +181,10 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
                   onChange(item.slug);
                   setOpen(false);
                 }}
-                className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                className={`w-full min-h-[42px] px-[14px] py-[8px] rounded-lg border flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
                   isSelected
                     ? selectedRowCls
-                    : 'border-transparent text-zinc-800 dark:text-zinc-200 hover:bg-stone-100/90 dark:hover:bg-white/[0.06] font-medium'
+                    : 'bg-transparent border-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)] font-medium'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -200,7 +197,13 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
                   {typeof item.count === 'number' && (
-                    <span className="font-mono text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        isSelected
+                          ? 'opacity-90'
+                          : 'text-zinc-400 dark:text-zinc-400'
+                      }`}
+                    >
                       {item.count}
                     </span>
                   )}
@@ -262,16 +265,16 @@ export const CompactSelectDropdown: React.FC<{
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-all focus:outline-none ${
+        className={`min-h-[40px] px-[14px] py-[8px] rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-all focus:outline-none ${
           open
-            ? 'border-red-500 ring-2 ring-red-500/20 bg-white dark:bg-[#191C26] text-zinc-950 dark:text-white'
-            : 'border-zinc-200 dark:border-white/[0.11] bg-stone-50 dark:bg-[#191C26] text-zinc-950 dark:text-white hover:border-red-500/60'
+            ? 'border-[var(--accent)]/70 ring-2 ring-[var(--accent)]/15 bg-[var(--bg-surface)] text-[var(--text-main)]'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/55'
         }`}
       >
         <span>{active?.label}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
+          className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-150 ${
+            open ? 'rotate-180 text-[var(--accent)]' : ''
           }`}
         />
       </button>
@@ -281,7 +284,7 @@ export const CompactSelectDropdown: React.FC<{
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-1/2 -translate-x-1/2 mt-1.5 min-w-[148px] z-50 rounded-xl border border-stone-200 dark:border-white/[0.12] bg-white dark:bg-[#131722] shadow-xl p-1 max-h-[260px] overflow-y-auto overscroll-contain space-y-0.5"
+          className="absolute left-1/2 -translate-x-1/2 mt-1.5 min-w-[148px] z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-1.5 max-h-[260px] overflow-y-auto overscroll-contain flex flex-col gap-[10px]"
         >
           {options.map((opt) => {
             const isSelected = opt.value === active?.value;
@@ -295,14 +298,14 @@ export const CompactSelectDropdown: React.FC<{
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                className={`w-full min-h-[36px] px-[14px] py-[8px] rounded-lg text-xs flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-red-500/12 text-red-700 dark:text-red-300 font-bold'
-                    : 'text-zinc-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-white/[0.06] font-medium'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                    : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)] font-medium'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {isSelected && <Check className="w-3 h-3 text-red-600 dark:text-red-400 shrink-0" />}
+                {isSelected && <Check className="w-3 h-3 shrink-0" />}
               </button>
             );
           })}

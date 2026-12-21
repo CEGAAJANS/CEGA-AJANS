@@ -218,25 +218,25 @@ export const NewsPage: React.FC<NewsPageProps> = ({
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-zinc-200 dark:border-zinc-800">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-[var(--border-subtle)]">
         <div>
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-accent transition-colors mb-3 cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors mb-3 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('navBackHome')}</span>
           </button>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-accent">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
             <Newspaper className="w-4 h-4" />
             <span>{t('newsBrandLabel')}</span>
           </div>
-          <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
+          <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--text-main)] tracking-tight text-balance">
             {t('navNews')}
           </h1>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl">
+          <p className="mt-2 text-sm text-[var(--text-muted)] max-w-2xl">
             {lang === 'en'
               ? 'On-pitch coverage, match reports and announcements through the lens of Cemil Garip & Tandoğan Garip.'
               : 'Cemil Garip ve Tandoğan Garip objektifinden saha içi gelişmeler, karşılaşma raporları ve duyurular. Her haberi doğrudan bağlantısıyla sosyal medyada paylaşabilirsiniz.'}
@@ -245,29 +245,29 @@ export const NewsPage: React.FC<NewsPageProps> = ({
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={lang === 'en' ? 'Search news...' : 'Haberlerde ara...'}
-              className="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#181A22] border border-zinc-300 dark:border-zinc-700/85 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent"
+              className="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
             />
           </div>
         </div>
       </div>
 
       {/* Category Filter */}
-      <div className="mt-6 flex flex-wrap items-center gap-1.5">
+      <div className="mt-6 rounded-[12px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] px-3.5 py-2.5 flex flex-wrap items-center gap-[10px]">
         {categories.map((cat) => (
           <button
             key={cat}
             type="button"
             onClick={() => setCategoryFilter(cat)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-[14px] py-[8px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               categoryFilter === cat
-                ? 'bg-accent text-accent-fg'
-                : 'bg-white dark:bg-[#181A22] border border-zinc-200 dark:border-zinc-700/85 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
             }`}
           >
             {cat === 'ALL' ? t('all') : cat}
@@ -302,9 +302,9 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           ))}
         </div>
       ) : filteredNews.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-12 text-center shadow-xs dark:shadow-none">
-          <p className="text-base font-semibold text-zinc-950 dark:text-white">{t('noMatchingNews')}</p>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+        <div className="mt-10 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-12 text-center shadow-xs dark:shadow-none">
+          <p className="text-base font-semibold text-[var(--text-main)]">{t('noMatchingNews')}</p>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
             {t('noMatchingNewsHint')}
           </p>
         </div>
@@ -313,13 +313,13 @@ export const NewsPage: React.FC<NewsPageProps> = ({
           {filteredNews.map((article) => (
             <article
               key={article.id}
-              className="rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col justify-between group shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_32px_rgba(0,0,0,0.4)] hover:border-accent/55 transition-colors"
+              className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col justify-between group hover:border-[var(--accent)]/55 transition-colors"
             >
               <div>
                 <button
                   type="button"
                   onClick={() => onSelectArticle(article)}
-                  className="w-full block aspect-[16/10] overflow-hidden bg-zinc-200 dark:bg-zinc-900 cursor-pointer"
+                  className="w-full block aspect-[16/10] overflow-hidden bg-[var(--bg-page)] cursor-pointer"
                 >
                   <NewsCoverPhoto
                     src={article.coverUrl}
@@ -334,31 +334,31 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                 </button>
 
                 <div className="p-5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-300">
-                    <span className="text-accent font-semibold">{article.category}</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">{article.category}</span>
                     <span aria-hidden="true">·</span>
                     <span>{formatNewsDate(article.publishedAt, lang)}</span>
                   </div>
-                  <h2 className="mt-2 font-display text-lg font-bold text-zinc-950 dark:text-white leading-snug">
+                  <h2 className="mt-2 font-display text-lg font-bold text-[var(--text-main)] leading-snug">
                     <button
                       type="button"
                       onClick={() => onSelectArticle(article)}
-                      className="text-left hover:text-accent transition-colors cursor-pointer"
+                      className="text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
                     >
                       {article.title}
                     </button>
                   </h2>
-                  <p className="mt-2 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed line-clamp-3">
+                  <p className="mt-2 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed line-clamp-3">
                     {article.summary}
                   </p>
                 </div>
               </div>
 
-              <div className="px-5 pb-5 pt-3 border-t border-zinc-200 dark:border-zinc-700/70 flex items-center justify-between gap-3">
+              <div className="px-5 pb-5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => onShareArticle(article)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-transparent dark:bg-[#222530] text-xs font-medium text-zinc-700 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   <span>{t('share')}</span>
@@ -366,7 +366,7 @@ export const NewsPage: React.FC<NewsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectArticle(article)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:text-accent-hover transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent)] hover:opacity-80 transition-colors cursor-pointer"
                 >
                   <span>{t('readNews')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />

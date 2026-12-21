@@ -1,24 +1,46 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  /* Aydınlık tema: parlak beyaz ve krem şeritler yerine yumuşak kırık gri-bej katmanlar */
+  --bg-page: #EEF0F4;
+  --bg-surface: #F9FAFC;
+  --bg-category-bar: #E3E7EE;
+  --border-subtle: #CFD5E0;
+  --text-main: #1C2129;
+  --text-muted: #555E6D;
+  --accent: #C98A00;
+  --accent-soft: #F9EBC2;
+}
+
+[data-theme="dark"],
+html.dark {
+  /* Koyu tema: saf siyah yerine ayrışan yumuşak antrasit-lacivert katmanlar */
+  --bg-page: #141820;
+  --bg-surface: #1E2430;
+  --bg-category-bar: #262E3D;
+  --border-subtle: #353F52;
+  --text-main: #E7EAF0;
+  --text-muted: #9BA5B7;
+  --accent: #F5B82E;
+  --accent-soft: #362D18;
+}
+
 @theme {
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-accent: #F2B705;
-  --color-accent-hover: #FFD02F;
-  --color-accent-fg: #050505;
+  --color-accent: var(--accent);
+  --color-accent-hover: #F5B82E;
+  --color-accent-fg: #141820;
 }
 
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    background-color: #fdfbf7;
-    background-image:
-      radial-gradient(ellipse 85% 42% at 50% 0%, rgba(255, 255, 255, 0.96), transparent 72%),
-      radial-gradient(circle at 85% 18%, rgba(242, 183, 5, 0.06), transparent 42%);
-    background-size: 100% 100%, 100% 100%;
-    color: #09090b;
+    background-color: var(--bg-page);
+    background-image: none;
+    color: var(--text-main);
     overflow-anchor: none;
     overflow-x: clip;
     overscroll-behavior-x: none;
@@ -35,29 +57,14 @@
     overscroll-behavior-x: contain;
   }
 
-  html.dark,
-  html.dark body {
-    background-color: #050505;
+  .l4-surface-primary {
+    background-color: var(--bg-page);
     background-image: none;
-    color: #f4f4f5;
   }
 
-  html:not(.dark) .l4-surface-primary {
-    background-color: #fdfbf7;
-    background-image: radial-gradient(
-      ellipse 70% 58% at 50% 50%,
-      rgba(255, 255, 255, 0.85),
-      transparent 76%
-    );
-  }
-
-  html:not(.dark) .l4-surface-secondary {
-    background-color: #f5efe4;
-    background-image: radial-gradient(
-      ellipse 68% 58% at 50% 50%,
-      rgba(255, 252, 245, 0.7),
-      transparent 76%
-    );
+  .l4-surface-secondary {
+    background-color: var(--bg-surface);
+    background-image: none;
   }
 
   input, textarea, select {
@@ -177,22 +184,14 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #f4f4f5;
+  background: var(--bg-page);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d4d4d8;
+  background: var(--border-subtle);
   border-radius: 4px;
 }
 
-html.dark ::-webkit-scrollbar-track {
-  background: #0d0e12;
-}
-
-html.dark ::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-}
-
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-accent);
+  background: var(--accent);
 }

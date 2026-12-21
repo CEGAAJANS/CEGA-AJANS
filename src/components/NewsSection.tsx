@@ -55,19 +55,19 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
   return (
     <section
       id="haberler"
-      className="l4-surface-primary dark:bg-[#050505] py-12 sm:py-16 lg:py-20 perf-offscreen-section"
+      className="py-10 sm:py-14 perf-offscreen-section"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-accent">
-              <Newspaper className="w-4 h-4" />
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+              <Newspaper className="w-3.5 h-3.5" />
               <span>{t('newsBrandLabel')}</span>
             </div>
-            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
+            <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-main)] tracking-tight text-balance">
               {t('navNews')}
             </h2>
-            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               {t('lastMonthNewsNote')}
               {recentNews.length > 0 ? ` · ${recentNews.length}` : ''}
             </p>
@@ -80,7 +80,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                   type="button"
                   onClick={() => scrollCarousel(-1)}
                   aria-label="Önceki haberler"
-                  className="w-9 h-9 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -88,7 +88,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                   type="button"
                   onClick={() => scrollCarousel(1)}
                   aria-label="Sonraki haberler"
-                  className="w-9 h-9 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -98,7 +98,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenAllNews}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700/90 bg-white dark:bg-[#181A22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t('allNews')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -109,32 +109,32 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
         {loading && recentNews.length === 0 ? (
           <div
             aria-label="Haberler yükleniyor"
-            className="mt-8 flex items-stretch gap-4 sm:gap-5 overflow-x-auto pb-3 no-scrollbar"
+            className="mt-7 flex items-stretch gap-4 sm:gap-5 overflow-x-auto pb-3 no-scrollbar"
           >
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden animate-pulse"
+                className="w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden animate-pulse"
               >
-                <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-800" />
+                <div className="aspect-[16/10] bg-[var(--bg-category-bar)]" />
                 <div className="p-5 space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="h-3 w-20 rounded bg-zinc-200 dark:bg-zinc-700" />
-                    <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-700" />
+                    <div className="h-5 w-20 rounded-full bg-[var(--bg-category-bar)]" />
+                    <div className="h-3 w-24 rounded bg-[var(--bg-category-bar)]" />
                   </div>
-                  <div className="h-5 w-11/12 rounded bg-zinc-200 dark:bg-zinc-700" />
-                  <div className="h-5 w-3/4 rounded bg-zinc-200 dark:bg-zinc-700" />
+                  <div className="h-5 w-11/12 rounded bg-[var(--bg-category-bar)]" />
+                  <div className="h-5 w-3/4 rounded bg-[var(--bg-category-bar)]" />
                   <div className="space-y-1.5 pt-1">
-                    <div className="h-3 w-full rounded bg-zinc-200 dark:bg-zinc-700" />
-                    <div className="h-3 w-5/6 rounded bg-zinc-200 dark:bg-zinc-700" />
+                    <div className="h-3 w-full rounded bg-[var(--bg-category-bar)]" />
+                    <div className="h-3 w-5/6 rounded bg-[var(--bg-category-bar)]" />
                   </div>
                 </div>
               </div>
             ))}
           </div>
         ) : recentNews.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-10 text-center">
-            <p className="text-sm font-medium text-zinc-900 dark:text-white">
+          <div className="mt-7 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center">
+            <p className="text-sm font-medium text-[var(--text-main)]">
               {news.length > 0 ? t('noRecentNewsHint') : t('noNewsYet')}
             </p>
             {news.length > 0 && (
@@ -181,18 +181,18 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                 dragStateRef.current.dragged = false;
               }
             }}
-            className="mt-8 flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar select-none"
+            className="mt-7 flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar select-none"
           >
             {recentNews.map((article) => (
               <article
                 key={article.id}
-                className="w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0 snap-start rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden flex flex-col justify-between group shadow-xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_28px_rgba(0,0,0,0.45)]"
+                className="w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0 snap-start rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm hover:shadow-xl hover:border-[var(--accent)] transition-all duration-300 overflow-hidden flex flex-col justify-between group"
               >
                 <div>
                   <button
                     type="button"
                     onClick={() => onReadArticle(article)}
-                    className="w-full block aspect-[16/10] overflow-hidden bg-zinc-200 dark:bg-[#111319] cursor-pointer"
+                    className="w-full block aspect-[16/10] overflow-hidden bg-[var(--bg-page)] cursor-pointer"
                   >
                     <NewsCoverPhoto
                       src={article.coverUrl}
@@ -202,38 +202,40 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                       loading="lazy"
                       variant="card"
                       className="w-full h-full"
-                      imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                      imgClassName="transition-transform duration-500 group-hover:scale-105"
                     />
                   </button>
 
                   <div className="p-5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-300">
-                      <span className="text-accent font-semibold">{article.category}</span>
-                      <span aria-hidden="true">·</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] font-bold text-[var(--accent)]">
+                        {article.category}
+                      </span>
+                      <span>·</span>
                       <span>{formatTrDate(article.publishedAt)}</span>
                     </div>
 
-                    <h3 className="mt-2 font-display text-lg font-bold text-zinc-950 dark:text-white leading-snug line-clamp-2">
+                    <h3 className="mt-3 font-display text-lg font-bold text-[var(--text-main)] leading-snug line-clamp-2">
                       <button
                         type="button"
                         onClick={() => onReadArticle(article)}
-                        className="text-left hover:text-accent transition-colors cursor-pointer"
+                        className="text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
                       >
                         {article.title}
                       </button>
                     </h3>
 
-                    <p className="mt-2 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed line-clamp-3">
+                    <p className="mt-2 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed line-clamp-3">
                       {article.summary}
                     </p>
                   </div>
                 </div>
 
-                <div className="px-5 pb-5 pt-3 border-t border-zinc-200 dark:border-zinc-700/75 flex items-center justify-between gap-3">
+                <div className="px-5 pb-4 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => onShareArticle(article)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-transparent dark:bg-[#21242E] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     <span>{t('share')}</span>
@@ -242,7 +244,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onReadArticle(article)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:text-accent-hover transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent)] hover:opacity-85 transition-colors cursor-pointer"
                   >
                     <span>{t('readNews')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />

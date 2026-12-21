@@ -498,14 +498,14 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         isMobile
           ? 'fixed left-3 right-3 top-14 z-50'
           : 'absolute right-0 top-full mt-2 z-50 w-90'
-      } rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] shadow-2xl overflow-hidden`}
+      } rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden`}
     >
-      <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2 bg-zinc-50 dark:bg-[#14161D]">
+      <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 bg-[var(--bg-category-bar)]">
         <div>
-          <p className="text-xs font-bold text-zinc-950 dark:text-white">
+          <p className="text-xs font-bold text-[var(--text-main)]">
             {t('liveNotifModalTitle')}
           </p>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-300">
+          <p className="text-[11px] text-[var(--text-muted)]">
             {t('liveNotifModalSubtitle')}
           </p>
         </div>
@@ -513,7 +513,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
           type="button"
           onClick={() => setReminderMenuOpen(false)}
           aria-label={t('close')}
-          className="p-1 text-zinc-500 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+          className="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -716,7 +716,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
   return (
     <>
       {/* PHONE-ONLY COMPACT LIVE SCORE STRIP (< 640px) */}
-      <div className="sm:hidden bg-[#F5EFE4] dark:bg-[#12141B] border-b border-stone-200/90 dark:border-zinc-700/80 pt-[env(safe-area-inset-top)]">
+      <div className="sm:hidden bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] pt-[env(safe-area-inset-top)]">
         {/* Compact Top Mobile Control Row */}
         <div className="px-3 pt-2 pb-1.5 flex items-center justify-between gap-2">
           <button
@@ -724,20 +724,18 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
             onClick={() => onOpenKtffPage()}
             className={`inline-flex items-center gap-1.5 font-display text-xs font-bold active:opacity-80 cursor-pointer ${
               liveMatches.length > 0
-                ? 'text-red-600 dark:text-red-500'
-                : 'text-amber-700 dark:text-amber-400'
+                ? 'text-red-600 dark:text-red-400'
+                : 'text-[var(--text-main)]'
             }`}
           >
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                liveMatches.length > 0 ? 'bg-red-500 animate-pulse' : 'bg-amber-500'
-              }`}
-            />
+            {liveMatches.length > 0 && (
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)] shrink-0" />
+            )}
             <span>
               {liveMatches.length > 0 ? t('liveScoreTracker') : t('weeklyMatchesShort')}
             </span>
             {liveMatches.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[9px] font-extrabold">
+              <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white font-mono text-[9px] font-bold">
                 {liveMatches.length} {t('liveBadge')}
               </span>
             )}
@@ -749,27 +747,19 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                 type="button"
                 onClick={handleToggleReminderMenu}
                 aria-label={t('reminders')}
-                className={`h-7 inline-flex items-center gap-1 px-2 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`h-7 inline-flex items-center gap-1 px-2 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
                   activeReminders.length > 0
-                    ? 'border-red-500/60 bg-red-500/15 text-red-600 dark:text-red-400'
-                    : 'border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] text-zinc-800 dark:text-zinc-100'
+                    ? 'border-red-500/40 bg-red-600/15 text-red-600 dark:text-red-300'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)]'
                 }`}
               >
                 {activeReminders.length > 0 ? (
-                  <BellRing
-                    className={`w-3 h-3 ${
-                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                    }`}
-                  />
+                  <BellRing className="w-3 h-3" />
                 ) : (
-                  <Bell
-                    className={`w-3 h-3 ${
-                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                    }`}
-                  />
+                  <Bell className="w-3 h-3" />
                 )}
                 {unseenReminderCount > 0 && (
-                  <span className="px-1 rounded-full bg-red-600 text-white font-mono text-[9px] font-extrabold">
+                  <span className="px-1 rounded-full bg-red-600 text-white font-mono text-[9px] font-bold tabular-nums">
                     {unseenReminderCount}
                   </span>
                 )}
@@ -781,7 +771,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
               type="button"
               onClick={onRefresh}
               aria-label={t('refresh')}
-              className="w-7 h-7 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] flex items-center justify-center text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              className="w-7 h-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] flex items-center justify-center text-[var(--text-main)] cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -789,10 +779,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
             <button
               type="button"
               onClick={() => onOpenKtffPage()}
-              className="h-7 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#1A1C24] text-[10px] font-bold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-0.5 cursor-pointer"
+              className="h-7 px-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[10px] font-semibold text-[var(--text-main)] inline-flex items-center gap-0.5 cursor-pointer"
             >
               <span>{t('leagues')}</span>
-              <ChevronRight className="w-3 h-3 text-red-600 dark:text-red-500" />
+              <ChevronRight className="w-3 h-3 text-red-500 dark:text-red-400" />
             </button>
           </div>
         </div>
@@ -801,14 +791,14 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         <div className="relative pb-2 min-h-[92px]">
           {loading && baseItems.length === 0 ? (
             <div className="px-3">
-              <div className="h-[84px] rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] animate-pulse" />
+              <div className="h-[84px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] animate-pulse" />
             </div>
           ) : baseItems.length === 0 ? (
             <div className="px-3">
               <button
                 type="button"
                 onClick={() => onOpenKtffPage()}
-                className="w-full py-3 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-[11px] font-medium text-zinc-600 dark:text-zinc-200 text-center"
+                className="w-full py-3 px-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[11px] font-medium text-[var(--text-muted)] text-center"
               >
                 {t('mobileEmptyScoresHint')}
               </button>
@@ -924,34 +914,30 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               onSelectMatch(match);
                             }
                           }}
-                          className={`w-[248px] shrink-0 rounded-xl border px-2.5 py-2 flex flex-col justify-between shadow-xs dark:shadow-[0_6px_16px_rgba(0,0,0,0.35)] cursor-pointer active:scale-[0.99] transition-transform ${
+                          className={`w-[244px] shrink-0 rounded-[12px] border px-2.5 py-2 flex flex-col justify-between cursor-pointer active:scale-[0.985] transition-transform ${
                             match.isLive
-                              ? 'border-red-500/65 bg-red-50 dark:bg-[#261219]'
-                              : 'border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22]'
+                              ? 'border-red-500/50 bg-red-500/[0.08] dark:bg-red-950/35'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-page)]'
                           }`}
                         >
                           {/* Compact Top Row: League · Status (Live/HT/FT only) + Tiny Bell if eligible */}
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-[10px] font-bold text-red-600 dark:text-red-400 truncate">
+                            <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">
                               {match.leagueName || 'AKSA Süper Lig'}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               {showStatusPill && (
                                 <span
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] font-bold ${
                                     match.isHalfTime
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                                       : match.isLive
-                                        ? 'bg-red-500/15 text-red-600 dark:text-red-300'
-                                        : 'bg-zinc-100 dark:bg-[#232630] text-zinc-600 dark:text-zinc-300'
+                                        ? 'bg-red-600 text-white'
+                                        : 'bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300'
                                   }`}
                                 >
-                                  {match.isLive && (
-                                    <span
-                                      className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-                                        match.isHalfTime ? 'bg-amber-500' : 'bg-red-500'
-                                      }`}
-                                    />
+                                  {match.isLive && !match.isHalfTime && (
+                                    <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
                                   )}
                                   <span>{statusText}</span>
                                 </span>
@@ -964,10 +950,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                                     e.stopPropagation();
                                     onToggleReminder(match, 30);
                                   }}
-                                  className={`w-5 h-5 rounded flex items-center justify-center transition-colors cursor-pointer ${
+                                  className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                                     hasReminder
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/35'
+                                      ? 'bg-red-600 text-white'
+                                      : 'bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-500 dark:text-zinc-300'
                                   }`}
                                 >
                                   {hasReminder ? (
@@ -987,10 +973,10 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                                 src={match.homeLogo}
                                 alt={match.homeTeam}
                                 imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                                shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
                                 shieldClassName="w-3 h-3 text-zinc-400"
                               />
-                              <span className="text-[11px] font-bold text-zinc-950 dark:text-white leading-tight truncate text-left">
+                              <span className="text-[11px] font-semibold text-zinc-950 dark:text-white leading-tight truncate text-left">
                                 {match.homeTeam}
                               </span>
                             </div>
@@ -999,19 +985,19 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               <span
                                 className={`px-2 py-0.5 rounded-lg font-mono text-xs font-extrabold tabular-nums whitespace-nowrap border ${
                                   match.isLive
-                                    ? 'bg-red-600 text-white border-red-400'
-                                    : 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border-red-300 dark:border-red-500/40'
+                                    ? 'bg-red-600 text-white border-red-500'
+                                    : 'bg-white dark:bg-[#222530] text-zinc-950 dark:text-white border-zinc-200 dark:border-zinc-700'
                                 }`}
                               >
                                 {`${match.homeScore} - ${match.awayScore}`}
                               </span>
                             ) : (
-                              <div className="px-2 py-0.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100 dark:bg-[#232630] flex flex-col items-center justify-center leading-none">
-                                <span className="font-mono text-[11px] font-extrabold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap">
+                              <div className="px-2 py-0.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#222530] flex flex-col items-center justify-center leading-none">
+                                <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-950 dark:text-white whitespace-nowrap">
                                   {match.time}
                                 </span>
                                 {shortDateLabel && (
-                                  <span className="mt-0.5 text-[8px] font-semibold text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
+                                  <span className="mt-0.5 text-[8px] font-medium text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
                                     {shortDateLabel}
                                   </span>
                                 )}
@@ -1019,14 +1005,14 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                             )}
 
                             <div className="flex items-center justify-end gap-1.5 min-w-0">
-                              <span className="text-[11px] font-bold text-zinc-950 dark:text-white leading-tight truncate text-right">
+                              <span className="text-[11px] font-semibold text-zinc-950 dark:text-white leading-tight truncate text-right">
                                 {match.awayTeam}
                               </span>
                               <TeamLogo
                                 src={match.awayLogo}
                                 alt={match.awayTeam}
                                 imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                                shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0"
+                                shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
                                 shieldClassName="w-3 h-3 text-zinc-400"
                               />
                             </div>
@@ -1042,31 +1028,29 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         </div>
       </div>
 
-      {/* DESKTOP & TABLET LIVE SCORE BAR (>= 640px): ~20% larger on desktop (>= 768px) */}
-      <div className="hidden sm:block bg-[#EEEEF1] dark:bg-[#111319] border-b border-zinc-200 dark:border-zinc-700/80 text-[13px] md:text-[15px]">
-        <div className="max-w-7xl lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-7 h-12 md:h-[58px] lg:h-[60px] flex items-center justify-between gap-4 md:gap-5">
+      {/* DESKTOP & TABLET LIVE SCORE BAR (>= 640px) */}
+      <div className="hidden sm:block bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[13px]">
+        <div className="max-w-7xl lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-11 md:h-12 flex items-center justify-between gap-4 md:gap-5">
           {/* Left Label */}
           <button
             type="button"
             onClick={() => onOpenKtffPage()}
-            className={`inline-flex items-center gap-2 md:gap-2.5 font-display text-xs sm:text-[13px] md:text-[15px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-2 font-display text-xs md:text-[13px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               liveMatches.length > 0
-                ? 'text-red-600 dark:text-red-500 hover:text-red-500 dark:hover:text-red-400'
-                : 'text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300'
+                ? 'text-red-600 dark:text-red-400 hover:text-red-500'
+                : 'text-[var(--text-main)] hover:text-red-600 dark:hover:text-white'
             }`}
           >
-            <span
-              className={`w-2.5 h-2.5 md:w-3 md:h-3 rounded-full shrink-0 ${
-                liveMatches.length > 0 ? 'bg-red-500 animate-pulse' : 'bg-amber-500'
-              }`}
-            />
+            {liveMatches.length > 0 && (
+              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)] shrink-0" />
+            )}
             <span>
               {liveMatches.length > 0
                 ? t('liveScoreTracker')
                 : t('weeklyMatchesAndResults')}
             </span>
             {liveMatches.length > 0 && (
-              <span className="px-2 md:px-2.5 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] md:text-[11px] font-bold">
+              <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white font-mono text-[10px] font-bold tabular-nums">
                 {liveMatches.length} {t('liveBadge')}
               </span>
             )}
@@ -1131,12 +1115,12 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                       </span>
                     </span>
                     <span
-                      className={`font-mono text-xs md:text-sm font-bold tabular-nums px-2 md:px-2.5 py-0.5 md:py-1 rounded-md ${
+                      className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-[3px] ${
                         match.isLive
-                          ? 'bg-red-600 text-white shadow-[0_0_8px_rgba(239,68,68,0.3)]'
+                          ? 'bg-red-600 text-white'
                           : match.isPlayed
-                            ? 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/30'
-                            : 'bg-white dark:bg-[#222530] text-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700/80'
+                            ? 'bg-zinc-200/80 dark:bg-[#1D2029] text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700'
+                            : 'bg-white dark:bg-[#1A1C24] text-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700'
                       }`}
                     >
                       {match.isPlayed || match.isLive
@@ -1144,14 +1128,14 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                         : 'vs'}
                     </span>
                     <span className="inline-flex items-center gap-1.5 md:gap-2">
-                      <span className="font-semibold text-[13px] md:text-[15px] text-zinc-900 dark:text-zinc-100">
+                      <span className="font-semibold text-[13px] md:text-[14px] text-zinc-900 dark:text-zinc-100">
                         {match.awayTeam}
                       </span>
                       <TeamLogo
                         src={match.awayLogo}
                         alt={match.awayTeam}
-                        imgClassName="w-5 h-5 md:w-6 md:h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                        shieldClassName="w-4 h-4 md:w-5 md:h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                        imgClassName="w-5 h-5 md:w-5 md:h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                        shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                       />
                     </span>
                     {idx < baseItems.length - 1 ? null : null}
@@ -1167,7 +1151,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                   <div
                     key={dupIndex}
                     aria-hidden={dupIndex === 1}
-                    className="flex items-center gap-6 md:gap-8 pr-6 md:pr-8 shrink-0"
+                    className="flex items-center gap-6 md:gap-7 pr-6 md:pr-7 shrink-0"
                   >
                     {halfItems.map(({ match, repIdx }) => (
                       <button
@@ -1175,13 +1159,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                         type="button"
                         tabIndex={dupIndex === 1 || repIdx > 0 ? -1 : 0}
                         onClick={() => onSelectMatch(match)}
-                        className="inline-flex items-center gap-2.5 md:gap-3 py-1 text-zinc-800 dark:text-zinc-100 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0 cursor-pointer group"
+                        className="inline-flex items-center gap-2 md:gap-2.5 py-1 text-zinc-800 dark:text-zinc-100 hover:text-red-600 dark:hover:text-white transition-colors shrink-0 cursor-pointer group"
                       >
                         {match.isHalfTime || match.isLive || match.isPlayed ? (
                           <span
-                            className={`text-xs md:text-sm font-mono tabular-nums ${
+                            className={`text-xs font-mono tabular-nums ${
                               match.isHalfTime
-                                ? 'text-amber-600 dark:text-amber-400 font-bold'
+                                ? 'text-amber-600 dark:text-amber-300 font-bold'
                                 : match.isLive
                                   ? 'text-red-600 dark:text-red-400 font-bold'
                                   : 'text-zinc-500 dark:text-zinc-300'
@@ -1190,39 +1174,39 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                             {getBarPhaseLabel(match, t) || t('fullTimeShort')}
                           </span>
                         ) : (
-                          <span className="inline-flex flex-col items-center leading-tight px-1.5 md:px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-[#222530] border border-zinc-300/70 dark:border-zinc-700/80">
-                            <span className="font-mono text-[11px] md:text-[13px] font-bold tabular-nums text-zinc-900 dark:text-white">
+                          <span className="inline-flex items-center gap-1 leading-tight px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#222530] border border-zinc-200 dark:border-zinc-700/80">
+                            <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-900 dark:text-white">
                               {match.time}
                             </span>
                             {match.shortDate && (
-                              <span className="text-[9px] md:text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-300">
-                                {match.shortDate}
+                              <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-300">
+                                · {match.shortDate}
                               </span>
                             )}
                           </span>
                         )}
 
                         {/* Home Team Logo + Name */}
-                        <span className="inline-flex items-center gap-1.5 md:gap-2">
+                        <span className="inline-flex items-center gap-1.5">
                           <TeamLogo
                             src={match.homeLogo}
                             alt={match.homeTeam}
-                            imgClassName="w-5 h-5 md:w-6 md:h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                            shieldClassName="w-4 h-4 md:w-5 md:h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                            imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                            shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                           />
-                          <span className="font-semibold text-[13px] md:text-[15.5px] text-zinc-900 dark:text-zinc-100 group-hover:text-zinc-950 dark:group-hover:text-white">
+                          <span className="font-semibold text-[13px] md:text-[14px] text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white">
                             {match.homeTeam}
                           </span>
                         </span>
 
                         {/* Score / VS Box */}
                         <span
-                          className={`font-mono text-xs md:text-sm font-bold tabular-nums px-2 md:px-2.5 py-0.5 md:py-1 rounded-md ${
+                          className={`font-mono text-xs font-extrabold tabular-nums px-2 py-0.5 rounded-md ${
                             match.isLive
-                              ? 'bg-red-600 text-white shadow-[0_0_8px_rgba(239,68,68,0.3)]'
+                              ? 'bg-red-600 text-white'
                               : match.isPlayed
-                                ? 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-500/30'
-                                : 'bg-white dark:bg-[#222530] text-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700/80'
+                                ? 'bg-zinc-100 dark:bg-[#222530] text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700'
+                                : 'bg-zinc-100 dark:bg-[#222530] text-zinc-800 dark:text-white border border-zinc-200 dark:border-zinc-700'
                           }`}
                         >
                           {match.isPlayed || match.isLive
@@ -1231,15 +1215,15 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                         </span>
 
                         {/* Away Team Name + Logo */}
-                        <span className="inline-flex items-center gap-1.5 md:gap-2">
-                          <span className="font-semibold text-[13px] md:text-[15.5px] text-zinc-900 dark:text-zinc-100 group-hover:text-zinc-950 dark:group-hover:text-white">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="font-semibold text-[13px] md:text-[14px] text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white">
                             {match.awayTeam}
                           </span>
                           <TeamLogo
                             src={match.awayLogo}
                             alt={match.awayTeam}
-                            imgClassName="w-5 h-5 md:w-6 md:h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                            shieldClassName="w-4 h-4 md:w-5 md:h-5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                            imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
+                            shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                           />
                         </span>
 
@@ -1255,35 +1239,27 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2.5 md:gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <div ref={desktopMenuRef} className="relative">
               <button
                 type="button"
                 onClick={handleToggleReminderMenu}
                 aria-label="Maç hatırlatıcıları"
                 title="Maç başlangıcı ve gol bildirimleri"
-                className={`inline-flex items-center gap-1.5 md:gap-2 px-3 md:px-3.5 py-1.5 md:py-2 rounded-lg border text-xs md:text-[13.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeReminders.length > 0
-                    ? 'border-red-500/60 bg-red-500/15 text-red-600 dark:text-red-400'
-                    : 'border-zinc-300 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] text-zinc-800 dark:text-zinc-100 hover:border-red-500/50 hover:text-red-600 dark:hover:text-red-400'
+                    ? 'border-red-500/40 bg-red-600/15 text-red-600 dark:text-red-300'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] hover:border-red-500/40 hover:text-red-600 dark:hover:text-white'
                 }`}
               >
                 {activeReminders.length > 0 ? (
-                  <BellRing
-                    className={`w-3.5 h-3.5 md:w-4 md:h-4 ${
-                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                    }`}
-                  />
+                  <BellRing className="w-3.5 h-3.5" />
                 ) : (
-                  <Bell
-                    className={`w-3.5 h-3.5 md:w-4 md:h-4 ${
-                      hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                    }`}
-                  />
+                  <Bell className="w-3.5 h-3.5" />
                 )}
                 <span className="hidden md:inline">{t('addReminder')}</span>
                 {unseenReminderCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white font-mono text-[10px] font-bold">
+                  <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white font-mono text-[10px] font-bold tabular-nums">
                     {unseenReminderCount}
                   </span>
                 )}
@@ -1297,17 +1273,17 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
               onClick={onRefresh}
               aria-label={t('refresh')}
               title={t('refresh')}
-              className="p-1.5 md:p-2 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
             >
-              <RefreshCw className={`w-4 h-4 md:w-[18px] md:h-[18px] ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
             <button
               type="button"
               onClick={() => onOpenKtffPage()}
-              className="inline-flex items-center gap-1 text-xs md:text-sm font-semibold text-zinc-800 dark:text-zinc-200 hover:text-red-600 dark:hover:text-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:text-red-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t('standings')}</span>
-              <ChevronRight className="w-4 h-4 md:w-[18px] md:h-[18px]" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>

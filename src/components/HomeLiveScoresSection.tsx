@@ -507,22 +507,22 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
   return (
     <section
       id="canli-skorlar"
-      className="l4-surface-primary dark:bg-[#050505] py-7 sm:py-12"
+      className="py-4 sm:py-6"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* D2 SINGLE UNIFIED BROADCAST PANEL */}
-        <div className="rounded-3xl border border-stone-200/95 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 sm:p-6 lg:p-7 shadow-[0_14px_38px_-14px_rgba(68,52,24,0.09)] dark:shadow-[0_24px_60px_-24px_rgba(0,0,0,0.88)]">
-          {/* Primary D2 Header Bar */}
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 pb-4 border-b border-slate-200/80 dark:border-white/[0.07]">
+        {/* SINGLE UNIFIED PANEL */}
+        <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 lg:p-7 shadow-xs">
+          {/* Primary Header / Category Bar */}
+          <div className="-mx-4 sm:-mx-6 lg:-mx-7 -mt-4 sm:-mt-6 lg:-mt-7 px-4 sm:px-6 lg:px-7 py-4 mb-4 rounded-t-[11px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
             {/* Title + Live Indicator */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tracking-tight truncate">
+                <Trophy className="w-5 h-5 text-red-500 shrink-0" />
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--text-main)] tracking-tight truncate">
                   {t('liveScoreCenter')}
                 </h2>
                 {visibleLiveCount > 0 && activeTab === 'leagues' && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-600/15 border border-red-500/35 text-[11px] font-bold text-red-600 dark:text-red-400 shrink-0">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[11px] font-mono font-bold text-red-600 dark:text-red-400 shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                     <span>
                       {visibleLiveCount} {t('liveBadge')}
@@ -537,19 +537,19 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 onClick={onRefresh}
                 aria-label={t('refresh')}
                 title={t('refresh')}
-                className="sm:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0"
+                className="sm:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
             </div>
 
             {/* Right Controls: Time Segmented Control + Single League Select + Standings Toggle */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 w-full xl:w-auto">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-[10px] w-full xl:w-auto">
               {activeTab === 'leagues' && (
                 <div
                   role="tablist"
                   aria-label="Maç zaman filtresi"
-                  className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex items-center p-1 rounded-xl border border-slate-200 dark:border-white/[0.09] bg-slate-100/90 dark:bg-[#141824] shrink-0"
+                  className="grid grid-cols-3 sm:inline-flex items-center gap-[10px] w-full sm:w-auto shrink-0"
                 >
                   {(
                     [
@@ -566,10 +566,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                         role="tab"
                         aria-selected={active}
                         onClick={() => setUserTimeFilter(tab.id)}
-                        className={`min-h-[38px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap text-center cursor-pointer ${
+                        className={`px-[14px] py-[8px] rounded-lg text-xs font-bold transition-all whitespace-nowrap text-center cursor-pointer ${
                           active
-                            ? 'bg-white dark:bg-[#24293A] text-zinc-950 dark:text-white shadow-xs border border-slate-200/80 dark:border-white/[0.12]'
-                            : 'text-slate-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-200'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                         }`}
                       >
                         {tab.label}
@@ -597,7 +597,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 className="w-full sm:w-[250px] xl:w-[268px]"
               />
 
-              <div className="grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2">
+              <div className="grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-[10px]">
                 {/* Switch Inline Between Match Cards & Standings Table */}
                 <button
                   type="button"
@@ -614,10 +614,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                       setActiveTab('leagues');
                     }
                   }}
-                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'standings'
-                      ? 'border-amber-400 bg-amber-400 text-zinc-950'
-                      : 'border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#171C2A] text-zinc-800 dark:text-zinc-100 hover:border-amber-400/60'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
                   }`}
                 >
                   {activeTab === 'standings' ? (
@@ -645,7 +645,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                           : leagueFilter
                     )
                   }
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{t('fixturesAndResults')}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -655,42 +655,42 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
           </div>
 
           {/* Slim Utility Bar: Search + Favorite Team + Reminders + Refresh */}
-          <div className="mt-3.5 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="mb-5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
             {activeTab === 'leagues' ? (
               <div className="relative w-full md:max-w-xs">
-                <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('searchMatchPlaceholder')}
                   aria-label={t('searchMatchPlaceholder')}
-                  className="w-full min-h-[40px] pl-8.5 pr-8 py-1.5 rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#131722] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/70 transition-colors"
+                  className="w-full min-h-[40px] pl-8.5 pr-8 py-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label={t('clearFilters')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] min-w-0">
                 <LeagueLogoBadge
                   slug={activeStandingsLeague?.slug}
                   name={activeStandingsLeague?.name}
                   sizeClassName="w-5 h-5"
                 />
-                <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                <span className="font-semibold text-[var(--text-main)] truncate">
                   {activeStandingsLeague?.name || t('leagues')}
                 </span>
                 {activeStandingsResult.rows.length > 0 && (
                   <span className="shrink-0">
-                    <span aria-hidden="true">· </span>
+                    ·{' '}
                     {activeStandingsResult.isOfficial
                       ? t('officialStandings')
                       : t('computedStandings')}
@@ -699,31 +699,30 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               </div>
             )}
 
-            <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-[10px]">
               {activeTab === 'leagues' && (
                 <button
                   type="button"
                   aria-pressed={onlyReminders}
                   onClick={() => setOnlyReminders((prev) => !prev)}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     onlyReminders
-                      ? 'border-red-500 bg-red-600 text-white'
-                      : 'border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-300 hover:border-red-500/50'
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] hover:border-red-500/45'
                   }`}
                 >
                   {onlyReminders || totalReminderCount > 0 ? (
-                    <BellRing
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        hasStartingSoonReminder ? 'animate-reminder-pulse' : ''
-                      }`}
-                    />
+                    <BellRing className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   ) : (
-                    <Bell className="w-3.5 h-3.5 shrink-0" />
+                    <Bell className="w-3.5 h-3.5 text-red-500 shrink-0" />
                   )}
                   <span className="tabular-nums">
                     {t('reminders')}
-                    {totalReminderCount > 0 ? ` · ${totalReminderCount}` : ''}
+                    {totalReminderCount > 0 ? ` (${totalReminderCount})` : ''}
                   </span>
+                  {hasStartingSoonReminder && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+                  )}
                 </button>
               )}
 
@@ -731,23 +730,27 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <button
                   type="button"
                   onClick={() => setFavoritePickerOpen(true)}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer sm:max-w-[195px] ${
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer sm:max-w-[195px] ${
                     activeTab === 'standings' ? 'col-span-2 sm:col-span-1' : ''
                   } ${
                     favoriteTeam
-                      ? 'border-amber-400/65 bg-amber-500/12 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
-                      : 'border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-zinc-700 dark:text-zinc-300 hover:border-amber-400/60'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] hover:border-[var(--accent)]'
                   }`}
                 >
                   {favoriteTeam && selectedFavoriteOption?.logoUrl ? (
                     <TeamLogo
                       src={selectedFavoriteOption.logoUrl}
                       alt={favoriteTeam}
-                      imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
-                      shieldClassName="w-3.5 h-3.5 text-amber-500 shrink-0"
+                      imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-[var(--border-subtle)] p-0.5 shrink-0"
+                      shieldClassName="w-3.5 h-3.5 text-[var(--accent)] shrink-0"
                     />
                   ) : (
-                    <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <Star
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        favoriteTeam ? 'text-[var(--accent)] fill-current' : 'text-[var(--accent)]'
+                      }`}
+                    />
                   )}
                   <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
                 </button>
@@ -756,7 +759,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               <button
                 type="button"
                 onClick={onRefresh}
-                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-amber-400/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-medium text-[var(--text-main)] hover:border-red-500/45 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>{t('refresh')}</span>
@@ -764,9 +767,9 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
             </div>
           </div>
 
-          {/* FAVORİ TAKIMIM COMPACT SPOTLIGHT STRIP (only when a favorite team is active) */}
+          {/* FAVORİ TAKIMIM COMPACT SPOTLIGHT STRIP */}
           {favoriteTeam && onSelectFavoriteTeam && (
-            <div className="mb-5 rounded-2xl border border-amber-400/45 bg-gradient-to-r from-amber-500/10 via-slate-50 to-slate-50 dark:from-amber-500/12 dark:via-[#141824] dark:to-[#141824] px-3.5 sm:px-4 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div className="mb-5 rounded-xl border border-amber-500/35 bg-gradient-to-r from-amber-500/10 via-amber-500/[0.04] to-transparent dark:from-amber-500/12 dark:via-amber-500/[0.04] px-3.5 sm:px-4 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <TeamLogo
                   src={selectedFavoriteOption?.logoUrl}
@@ -779,7 +782,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     {favoriteTeam}
                   </p>
                   {selectedFavoriteOption?.leagueName && (
-                    <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400 truncate">
+                    <p className="text-[10.5px] text-zinc-500 dark:text-zinc-300 truncate">
                       {t('favoriteTeam')} · {selectedFavoriteOption.leagueName}
                     </p>
                   )}
@@ -790,14 +793,14 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <button
                   type="button"
                   onClick={() => onSelectMatch(favoriteHighlightMatch.match)}
-                  className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] hover:border-amber-400/60 transition-colors cursor-pointer text-left min-w-0"
+                  className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#191B22] hover:border-amber-500/50 transition-all cursor-pointer text-left min-w-0"
                 >
                   <div className="flex items-center gap-2 min-w-0 text-xs">
                     <span
                       className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold shrink-0 ${
                         favoriteHighlightMatch.kind === 'live'
                           ? 'bg-red-600 text-white'
-                          : 'bg-slate-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200'
+                          : 'bg-zinc-100 dark:bg-[#222530] text-zinc-700 dark:text-zinc-200'
                       }`}
                     >
                       {favoriteHighlightMatch.kind === 'live'
@@ -819,7 +822,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     </span>
                     <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                       {favoriteHighlightMatch.match.homeTeam}{' '}
-                      <span className="font-mono font-extrabold text-amber-600 dark:text-amber-300">
+                      <span className="font-mono font-extrabold text-amber-700 dark:text-amber-300">
                         {favoriteHighlightMatch.match.isLive ||
                         favoriteHighlightMatch.match.isPlayed
                           ? `${favoriteHighlightMatch.match.homeScore}-${favoriteHighlightMatch.match.awayScore}`
@@ -838,15 +841,15 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     type="button"
                     aria-pressed={onlyFavoriteTeam}
                     onClick={() => setOnlyFavoriteTeam((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
                       onlyFavoriteTeam
-                        ? 'border-amber-400 bg-amber-400 text-zinc-950'
-                        : 'border-slate-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-200 hover:border-amber-400/60'
+                        ? 'border-amber-500 bg-amber-500 text-zinc-950'
+                        : 'border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#191B22] text-zinc-700 dark:text-zinc-200 hover:border-amber-500/50'
                     }`}
                   >
                     <Star
                       className={`w-3 h-3 ${
-                        onlyFavoriteTeam ? 'fill-zinc-950 text-zinc-950' : 'text-amber-500'
+                        onlyFavoriteTeam ? 'fill-zinc-950' : 'text-amber-500'
                       }`}
                     />
                     <span>{t('onlyFavoriteTeamMatches')}</span>
@@ -855,7 +858,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <button
                   type="button"
                   onClick={() => setFavoritePickerOpen(true)}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.04] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:border-amber-400/60 cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#191B22] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:border-amber-500/50 cursor-pointer"
                 >
                   {t('changeFavoriteTeam')}
                 </button>
@@ -864,7 +867,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   onClick={() => onSelectFavoriteTeam(null)}
                   aria-label={t('clearFavoriteTeam')}
                   title={t('clearFavoriteTeam')}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.04] text-zinc-500 hover:text-red-500 hover:border-red-500/50 cursor-pointer"
+                  className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#191B22] text-zinc-500 hover:text-red-500 hover:border-red-500/40 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -874,13 +877,13 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
 
           {/* MAIN CONTENT AREA INSIDE THE SINGLE PANEL */}
           {activeTab === 'standings' ? (
-            <div className="rounded-2xl border border-slate-200/90 dark:border-white/[0.07] bg-slate-50/50 dark:bg-[#111521] overflow-hidden">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] overflow-hidden">
               {loading && activeStandingsResult.rows.length === 0 ? (
                 <div className="p-5 space-y-2.5">
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <div
                       key={n}
-                      className="h-9 rounded-lg bg-slate-200/70 dark:bg-white/[0.05] animate-pulse"
+                      className="h-9 rounded-lg bg-zinc-200 dark:bg-zinc-800 animate-pulse"
                     />
                   ))}
                 </div>
@@ -892,7 +895,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <div className="overflow-x-hidden sm:overflow-x-auto">
                   <table className="w-full table-fixed sm:table-auto text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200/80 dark:border-white/[0.06] text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <tr className="border-b border-zinc-200 dark:border-zinc-700/80 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-300">
                         <th className="py-2.5 sm:py-3 pl-2.5 pr-0.5 sm:px-5 font-semibold w-[28px] sm:w-10">
                           #
                         </th>
@@ -920,12 +923,12 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                         <th className="py-2.5 sm:py-3 px-0.5 sm:px-2 text-center font-semibold w-[26px] sm:w-auto">
                           {t('colGD')}
                         </th>
-                        <th className="py-2.5 sm:py-3 pl-0.5 pr-2.5 sm:px-5 text-right font-semibold w-[30px] sm:w-auto text-zinc-900 dark:text-amber-400">
+                        <th className="py-2.5 sm:py-3 pl-0.5 pr-2.5 sm:px-5 text-right font-semibold w-[30px] sm:w-auto text-zinc-950 dark:text-white">
                           {t('colPts')}
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.05] text-[11px] sm:text-sm">
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700/60 text-[11px] sm:text-sm">
                       {activeStandingsResult.rows.map((row) => {
                         const isFavRow = isFavoriteTeamMatchName(row.team, favoriteTeam);
                         return (
@@ -933,8 +936,8 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                             key={row.team}
                             className={`transition-colors ${
                               isFavRow
-                                ? 'bg-amber-500/12 dark:bg-amber-400/12 hover:bg-amber-500/18'
-                                : 'hover:bg-white/80 dark:hover:bg-white/[0.03]'
+                                ? 'bg-amber-500/10 dark:bg-amber-500/12'
+                                : 'hover:bg-zinc-100/80 dark:hover:bg-white/[0.03]'
                             }`}
                           >
                             <td className="py-2 sm:py-2.5 pl-2.5 pr-0.5 sm:px-5 font-mono font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
@@ -943,7 +946,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                                 style={
                                   row.zoneColor
                                     ? {
-                                        backgroundColor: `${row.zoneColor}26`,
+                                        backgroundColor: `${row.zoneColor}22`,
                                         color: row.zoneColor,
                                         border: `1px solid ${row.zoneColor}55`,
                                       }
@@ -965,7 +968,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                                   className={`truncate sm:max-w-none ${
                                     isFavRow
                                       ? 'font-bold text-amber-800 dark:text-amber-300'
-                                      : 'font-medium text-zinc-950 dark:text-white'
+                                      : 'font-semibold text-zinc-950 dark:text-white'
                                   }`}
                                 >
                                   {row.team}
@@ -987,16 +990,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                             <td className="py-2 sm:py-2.5 px-0.5 sm:px-2 text-center font-mono text-zinc-700 dark:text-zinc-200 tabular-nums hidden min-[350px]:table-cell sm:table-cell">
                               {row.lost}
                             </td>
-                            <td className="py-2.5 px-2 text-center font-mono text-zinc-500 dark:text-zinc-400 tabular-nums hidden sm:table-cell">
+                            <td className="py-2.5 px-2 text-center font-mono text-zinc-500 dark:text-zinc-300 tabular-nums hidden sm:table-cell">
                               {row.gf}
                             </td>
-                            <td className="py-2.5 px-2 text-center font-mono text-zinc-500 dark:text-zinc-400 tabular-nums hidden sm:table-cell">
+                            <td className="py-2.5 px-2 text-center font-mono text-zinc-500 dark:text-zinc-300 tabular-nums hidden sm:table-cell">
                               {row.ga}
                             </td>
                             <td className="py-2 sm:py-2.5 px-0.5 sm:px-2 text-center font-mono text-zinc-700 dark:text-zinc-200 tabular-nums">
                               {row.gd}
                             </td>
-                            <td className="py-2 sm:py-2.5 pl-0.5 pr-2.5 sm:px-5 text-right font-mono font-bold text-zinc-950 dark:text-amber-400 tabular-nums">
+                            <td className="py-2 sm:py-2.5 pl-0.5 pr-2.5 sm:px-5 text-right font-mono font-extrabold text-amber-700 dark:text-accent tabular-nums">
                               {row.points}
                             </td>
                           </tr>
@@ -1008,12 +1011,12 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               )}
             </div>
           ) : error && !liveData ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#141824] p-8 text-center text-sm text-zinc-600 dark:text-zinc-300">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] p-8 text-center text-sm text-[var(--text-muted)]">
               <p>{error}</p>
               <button
                 type="button"
                 onClick={onRefresh}
-                className="mt-3 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-500 cursor-pointer"
+                className="mt-3 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover cursor-pointer"
               >
                 {t('retry')}
               </button>
@@ -1026,21 +1029,21 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
                   key={n}
-                  className="h-36 rounded-2xl border border-slate-200 dark:border-white/[0.07] bg-slate-100/80 dark:bg-[#141824] p-4 animate-pulse"
+                  className="h-36 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 animate-pulse"
                 />
               ))}
             </div>
           ) : onlyReminders && displayMatches.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#141824] px-6 py-10 text-center max-w-xl mx-auto">
-              <div className="w-11 h-11 rounded-2xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-600 dark:text-red-400 mx-auto">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] px-6 py-10 text-center max-w-xl mx-auto">
+              <div className="w-11 h-11 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-500 mx-auto">
                 <Bell className="w-5 h-5" />
               </div>
-              <h3 className="mt-4 font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+              <h3 className="mt-4 font-display text-base sm:text-lg font-bold text-[var(--text-main)]">
                 {totalReminderCount === 0
                   ? 'Henüz aktif maç hatırlatıcınız bulunmuyor'
                   : 'Seçili filtrede hatırlatıcısı aktif maç bulunamadı'}
               </h3>
-              <p className="mt-1.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              <p className="mt-1.5 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
                 {totalReminderCount === 0
                   ? 'Maç kartlarındaki zil simgesine dokunarak maç başlamadan 30 dk önce ve gol olduğunda bildirim alabilirsiniz.'
                   : 'Diğer liglerdeki hatırlatıcılarınızı görmek için filtreleri temizleyebilirsiniz.'}
@@ -1048,18 +1051,18 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-500 transition-colors cursor-pointer"
+                className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
               >
                 <span>{t('clearFilters')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           ) : displayMatches.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#141824] px-6 py-10 text-center max-w-xl mx-auto">
-              <p className="text-sm font-semibold text-zinc-950 dark:text-white">
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] px-6 py-10 text-center max-w-xl mx-auto">
+              <p className="text-sm font-semibold text-[var(--text-main)]">
                 {normalizedSearch ? t('noSearchResults') : t('noMatchesListed')}
               </p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-300">
                 Farklı bir zaman sekmesi veya lig seçebilir ya da aramayı temizleyebilirsiniz.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -1067,7 +1070,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   <button
                     type="button"
                     onClick={() => setUserTimeFilter('upcoming')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold hover:bg-amber-300 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-500 cursor-pointer"
                   >
                     <span>{t('upcomingTab')}</span>
                   </button>
@@ -1076,7 +1079,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   <button
                     type="button"
                     onClick={() => setUserTimeFilter('finished')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.04] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-amber-400/60 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#191B22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 cursor-pointer"
                   >
                     <span>{t('finishedTab')}</span>
                   </button>
@@ -1085,7 +1088,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   <button
                     type="button"
                     onClick={resetAllFilters}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.04] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-red-500/60 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#191B22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 cursor-pointer"
                   >
                     <span>{t('clearFilters')}</span>
                   </button>
@@ -1093,7 +1096,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               </div>
             </div>
           ) : (
-            /* D2 — 3-COLUMN BROADCAST MATCHDAY CARD GRID */
+            /* 3-COLUMN BROADCAST MATCHDAY GRID */
             <div className="space-y-4">
               {(() => {
                 const showAllNow = Boolean(normalizedSearch) || displayMatches.length <= visibleLimit;
@@ -1126,7 +1129,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                         <button
                           type="button"
                           onClick={() => setVisibleLimit((prev) => prev + 24)}
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141824] text-xs font-bold text-zinc-900 dark:text-zinc-100 hover:border-amber-400/70 hover:text-amber-600 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-zinc-50 dark:bg-[#14161D] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent transition-all cursor-pointer"
                         >
                           <span>
                             {lang === 'en'
@@ -1154,7 +1157,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                       onClick={() =>
                         onOpenKtffPage(leagueFilter === 'all' ? 'aksa-super-lig-163' : leagueFilter)
                       }
-                      className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-accent hover:underline cursor-pointer"
                     >
                       <span>
                         {lang === 'en'
@@ -1261,12 +1264,12 @@ const BroadcastMatchCard = React.memo<{
           onSelectMatch(match);
         }
       }}
-      className={`rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer group flex flex-col gap-3 ${
+      className={`rounded-[12px] border border-[var(--border-subtle)] p-4 sm:p-5 transition-all cursor-pointer group flex flex-col gap-3 ${
         isFavoriteMatch
-          ? 'border-amber-400/85 bg-amber-50/45 dark:bg-[#161924] shadow-[0_0_22px_-6px_rgba(242,183,5,0.28)] hover:border-amber-400'
+          ? 'bg-[var(--accent-soft)]/35 hover:border-[var(--accent)]'
           : isLive || isHalfTime
-            ? 'border-red-500/55 bg-red-50/35 dark:bg-[#171520] hover:border-red-500'
-            : 'border-slate-200/90 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#141824] hover:border-amber-400/65 dark:hover:border-white/25'
+            ? 'bg-red-500/[0.05] dark:bg-red-950/20 hover:border-red-500'
+            : 'bg-[var(--bg-page)] hover:border-[var(--accent)]'
       }`}
     >
       {/* Card Top Metadata Strip */}
@@ -1278,22 +1281,20 @@ const BroadcastMatchCard = React.memo<{
                 isHalfTime ? 'bg-amber-500' : 'bg-red-500 animate-pulse'
               }`}
             />
-            <span className={isHalfTime ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}>
+            <span className={isHalfTime ? 'text-amber-600 dark:text-amber-400' : 'text-red-500'}>
               {isHalfTime
                 ? /uzatma|uzt/i.test(`${match.status || ''} ${match.minute || ''}`)
                   ? t('extraTimeBreakShort')
                   : t('halfTimeShort')
                 : `${t('liveBadge')} ${match.minute || ''}`.trim()}
             </span>
-            <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">
-              ·
-            </span>
-            <span className="text-zinc-500 dark:text-zinc-400 font-medium truncate max-w-[140px]">
+            <span className="text-zinc-400 dark:text-zinc-500">·</span>
+            <span className="text-zinc-500 dark:text-zinc-300 font-medium truncate max-w-[140px]">
               {leagueShortName}
             </span>
           </div>
         ) : (
-          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums truncate px-7">
+          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 truncate px-7">
             {leagueShortName}
             {isFinished
               ? ` · ${
@@ -1332,38 +1333,36 @@ const BroadcastMatchCard = React.memo<{
               e.stopPropagation();
               onToggleReminder(match, 30);
             }}
-            className={`absolute right-0 top-1/2 -translate-y-1/2 p-1.5 rounded-lg border transition-all cursor-pointer ${
+            className={`absolute right-0 top-1/2 -translate-y-1/2 p-1.5 rounded-lg border transition-colors cursor-pointer ${
               hasReminder
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.03] text-zinc-400 dark:text-zinc-400 hover:text-amber-500 hover:border-amber-400/50'
+                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                : 'border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#191B22] text-zinc-400 dark:text-zinc-300 hover:text-amber-500 hover:border-amber-500/50'
             }`}
           >
             {hasReminder ? (
-              <BellRing
-                className={`w-3.5 h-3.5 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`}
-              />
+              <BellRing className="w-3.5 h-3.5" />
             ) : (
-              <Bell className={`w-3.5 h-3.5 ${isStartingSoon ? 'animate-reminder-pulse' : ''}`} />
+              <Bell className="w-3.5 h-3.5" />
             )}
           </button>
         ) : match.halfTimeScore ? (
-          <span className="absolute right-0 top-1/2 -translate-y-1/2 font-mono text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums">
+          <span className="absolute right-0 top-1/2 -translate-y-1/2 font-mono text-[10px] font-semibold text-zinc-400 dark:text-zinc-400 tabular-nums">
             İY {match.halfTimeScore}
           </span>
         ) : null}
       </div>
 
-      {/* Center Broadcast Matchup: Crest | Tasarım 5 Score Block | Crest */}
+      {/* Center Broadcast Matchup: Crest | Score Block | Crest */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-3">
         <div className="flex flex-col items-center text-center min-w-0">
           <div className="relative inline-flex">
             <TeamLogo
               src={match.homeLogo}
               alt={match.homeTeam}
-              imgClassName={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white p-1 shadow-xs shrink-0 ${
+              imgClassName={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white p-1 shrink-0 ${
                 cupMeta.winnerSide === 'home'
-                  ? 'border-2 border-amber-400 ring-2 ring-amber-400/25'
-                  : 'border border-slate-200/80 dark:border-white/15'
+                  ? 'border-2 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                  : 'border border-zinc-200 dark:border-zinc-700'
               }`}
               shieldClassName="w-8 h-8 text-zinc-400 dark:text-zinc-500 shrink-0"
             />
@@ -1371,7 +1370,7 @@ const BroadcastMatchCard = React.memo<{
               <span
                 title={t('winnerBadgeLabel')}
                 aria-label={t('winnerBadgeLabel')}
-                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#141824] shadow-xs flex items-center justify-center"
+                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#13151C] flex items-center justify-center shadow"
               >
                 <Check className="w-3 h-3 stroke-[3]" />
               </span>
@@ -1381,7 +1380,7 @@ const BroadcastMatchCard = React.memo<{
             className={`mt-2 text-xs sm:text-[13px] font-bold leading-tight line-clamp-2 break-words ${
               isHomeFavorite || cupMeta.winnerSide === 'home'
                 ? 'text-amber-700 dark:text-amber-300'
-                : 'text-zinc-900 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors'
+                : 'text-zinc-950 dark:text-white group-hover:text-amber-700 dark:group-hover:text-accent transition-colors'
             }`}
           >
             {match.homeTeam}
@@ -1390,17 +1389,17 @@ const BroadcastMatchCard = React.memo<{
 
         <div className="flex flex-col items-center justify-center shrink-0">
           {showCupPenaltyBlock ? (
-            <div className="inline-flex flex-col items-stretch overflow-hidden rounded-xl border border-amber-400/70 dark:border-amber-400/65 shadow-xs">
+            <div className="inline-flex flex-col items-stretch overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700/80 shadow-xs">
               <div
                 className={`px-3.5 py-1.5 font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap text-center ${
                   isLive
-                    ? 'bg-red-600/15 text-red-600 dark:text-white'
-                    : 'bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-white dark:bg-[#1E212B] text-zinc-950 dark:text-white'
                 }`}
               >
                 {centerText}
               </div>
-              <div className="px-2.5 py-0.5 bg-amber-400 text-zinc-950 font-mono text-[10.5px] sm:text-[11px] font-extrabold tracking-tight tabular-nums whitespace-nowrap text-center">
+              <div className="px-2.5 py-0.5 bg-red-600 text-white font-mono text-[10.5px] sm:text-[11px] font-extrabold tracking-tight tabular-nums whitespace-nowrap text-center">
                 {formattedPenaltyScore
                   ? `PEN. ${formattedPenaltyScore}`
                   : lang === 'en'
@@ -1413,23 +1412,21 @@ const BroadcastMatchCard = React.memo<{
               <div
                 className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap inline-flex items-center gap-1.5 ${
                   isLive && !isHalfTime
-                    ? 'border-red-500/50 bg-red-600/12 text-red-600 dark:text-white'
+                    ? 'border-red-500/50 bg-red-600/15 text-red-600 dark:text-white'
                     : isHalfTime
-                      ? 'border-amber-500/50 bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                      : showCupExtraTimeBlock
-                        ? 'border-amber-400/65 bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
-                        : 'border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0B0E16] text-zinc-950 dark:text-white'
+                      ? 'border-amber-500/45 bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)]'
                 }`}
               >
                 <span>{centerText}</span>
                 {showCupExtraTimeBlock && (
-                  <span className="text-[10.5px] sm:text-[11px] font-extrabold text-amber-600 dark:text-amber-400 tracking-wide">
+                  <span className="text-[10.5px] sm:text-[11px] font-extrabold text-[var(--accent)] tracking-wide">
                     [{t('extraTimeBadge')}]
                   </span>
                 )}
               </div>
               {showCupExtraTimeBlock && formattedRegularScore && (
-                <div className="mt-1 px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-white/[0.12] bg-white/90 dark:bg-[#0B0E16] text-[10.5px] font-mono font-bold text-zinc-700 dark:text-zinc-200 tabular-nums whitespace-nowrap">
+                <div className="mt-1 px-2.5 py-0.5 rounded-full border border-amber-500/35 bg-amber-500/10 text-[10.5px] font-mono font-bold text-amber-800 dark:text-amber-300 tabular-nums whitespace-nowrap">
                   {t('regularTimeCompact')} {formattedRegularScore}
                 </div>
               )}
@@ -1442,10 +1439,10 @@ const BroadcastMatchCard = React.memo<{
             <TeamLogo
               src={match.awayLogo}
               alt={match.awayTeam}
-              imgClassName={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white p-1 shadow-xs shrink-0 ${
+              imgClassName={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-contain bg-white p-1 shrink-0 ${
                 cupMeta.winnerSide === 'away'
-                  ? 'border-2 border-amber-400 ring-2 ring-amber-400/25'
-                  : 'border border-slate-200/80 dark:border-white/15'
+                  ? 'border-2 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                  : 'border border-zinc-200 dark:border-zinc-700'
               }`}
               shieldClassName="w-8 h-8 text-zinc-400 dark:text-zinc-500 shrink-0"
             />
@@ -1453,7 +1450,7 @@ const BroadcastMatchCard = React.memo<{
               <span
                 title={t('winnerBadgeLabel')}
                 aria-label={t('winnerBadgeLabel')}
-                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#141824] shadow-xs flex items-center justify-center"
+                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#13151C] flex items-center justify-center shadow"
               >
                 <Check className="w-3 h-3 stroke-[3]" />
               </span>
@@ -1463,7 +1460,7 @@ const BroadcastMatchCard = React.memo<{
             className={`mt-2 text-xs sm:text-[13px] font-bold leading-tight line-clamp-2 break-words ${
               isAwayFavorite || cupMeta.winnerSide === 'away'
                 ? 'text-amber-700 dark:text-amber-300'
-                : 'text-zinc-900 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors'
+                : 'text-zinc-950 dark:text-white group-hover:text-amber-700 dark:group-hover:text-accent transition-colors'
             }`}
           >
             {match.awayTeam}
@@ -1473,8 +1470,8 @@ const BroadcastMatchCard = React.memo<{
 
       {/* Cup Round Strip: Penalty Shootout Kicks / Extra Time Divider */}
       {showMiddleCupStrip && (
-        <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] space-y-2">
-          <div className="text-center text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-300 tracking-tight">
+        <div className="pt-2.5 border-t border-zinc-200/80 dark:border-zinc-700/60 space-y-2">
+          <div className="text-center text-[10.5px] font-bold text-amber-700 dark:text-amber-300 tracking-tight">
             {cupMeta.isPenalty
               ? t('cupRoundPenaltiesTitle')
               : `${t('cupRoundExtraTimeTitle')}${
@@ -1489,25 +1486,21 @@ const BroadcastMatchCard = React.memo<{
                   <span
                     key={`hs-${idx}`}
                     title={`${kick.label} · ${kick.player || ''} (${kick.scored ? t('scoredPenaltyLabel') : t('missedPenaltyLabel')})`}
-                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black shadow-2xs ${
-                      kick.scored
-                        ? 'bg-emerald-500 text-white'
-                        : 'bg-rose-500 text-white'
+                    className={`w-4.5 h-4.5 rounded-full inline-flex items-center justify-center text-[9px] font-black text-white ${
+                      kick.scored ? 'bg-emerald-500' : 'bg-rose-500'
                     }`}
                   >
                     {kick.scored ? '✓' : '✕'}
                   </span>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-1.5 border-l border-slate-200/70 dark:border-white/[0.07] pl-2">
+              <div className="flex flex-wrap items-center justify-center gap-1.5 border-l border-zinc-200 dark:border-zinc-700/60 pl-2">
                 {cupMeta.awayShootoutKicks.map((kick, idx) => (
                   <span
                     key={`as-${idx}`}
                     title={`${kick.label} · ${kick.player || ''} (${kick.scored ? t('scoredPenaltyLabel') : t('missedPenaltyLabel')})`}
-                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-black shadow-2xs ${
-                      kick.scored
-                        ? 'bg-emerald-500 text-white'
-                        : 'bg-rose-500 text-white'
+                    className={`w-4.5 h-4.5 rounded-full inline-flex items-center justify-center text-[9px] font-black text-white ${
+                      kick.scored ? 'bg-emerald-500' : 'bg-rose-500'
                     }`}
                   >
                     {kick.scored ? '✓' : '✕'}
@@ -1519,7 +1512,7 @@ const BroadcastMatchCard = React.memo<{
         </div>
       )}
 
-      {/* B1 Event Summary Footer / K1 Minimalist Empty-State Footer */}
+      {/* Event Summary Footer / Minimalist Empty-State Footer */}
       {homeGoals.length > 0 || awayGoals.length > 0 || reds.length > 0 ? (
         (() => {
           const homeReds = reds.filter((r) => r.side === 'home');
@@ -1558,25 +1551,25 @@ const BroadcastMatchCard = React.memo<{
                       key={`b1g-${alignRight ? 'a' : 'h'}-${idx}-${g.minute}`}
                       className={`inline-flex items-center gap-1 max-w-full ${
                         alignRight ? 'flex-row-reverse' : ''
-                      } ${isEt ? 'text-amber-700 dark:text-amber-300 font-semibold' : ''}`}
+                      } ${isEt ? 'text-amber-700 dark:text-amber-200 font-semibold' : ''}`}
                     >
                       <SoccerBallIcon
                         className={`w-2.5 h-2.5 shrink-0 ${
                           isOg
                             ? 'text-rose-500 dark:text-rose-400'
                             : isEt
-                              ? 'text-amber-600 dark:text-amber-400'
+                              ? 'text-amber-500 dark:text-amber-400'
                               : 'text-emerald-600 dark:text-emerald-400'
                         }`}
                       />
                       {g.minute && (
                         <span
-                          className={`font-mono font-bold tabular-nums shrink-0 ${
+                          className={`font-mono font-bold shrink-0 ${
                             isOg
                               ? 'text-rose-500 dark:text-rose-400'
                               : isEt
-                                ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-emerald-700 dark:text-emerald-400'
+                                ? 'text-amber-600 dark:text-amber-300'
+                                : 'text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
                           {g.minute}
@@ -1587,7 +1580,7 @@ const BroadcastMatchCard = React.memo<{
                         {getGoalTag(g.detail)}
                       </span>
                       {isEt && (
-                        <span className="font-mono text-[9.5px] font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                        <span className="font-mono text-[9.5px] font-extrabold text-amber-600 dark:text-amber-300 shrink-0">
                           [{t('extraTimeBadge')}]
                         </span>
                       )}
@@ -1602,11 +1595,11 @@ const BroadcastMatchCard = React.memo<{
                 {sideReds.map((r, idx) => (
                   <span
                     key={`b1r-${alignRight ? 'a' : 'h'}-${idx}-${r.minute}`}
-                    className={`inline-flex items-center gap-1 text-red-600 dark:text-red-300 font-semibold max-w-full ${
+                    className={`inline-flex items-center gap-1 text-red-500 dark:text-red-400 font-semibold max-w-full ${
                       alignRight ? 'flex-row-reverse' : ''
                     }`}
                   >
-                    <span className="w-1.5 h-2.5 rounded-[1px] bg-red-500 inline-block shrink-0" />
+                    <span className="w-1.5 h-2.5 rounded-[1px] bg-red-600 inline-block shrink-0" />
                     <span className="truncate">
                       {r.minute ? `${r.minute} ` : ''}
                       {formatCompactPlayerName(r.player || 'Kırmızı', true)}
@@ -1618,8 +1611,8 @@ const BroadcastMatchCard = React.memo<{
           };
 
           return (
-            <div className="mt-auto pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] grid grid-cols-2 gap-3 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-              <div className="min-w-0 pr-2 border-r border-slate-200/70 dark:border-white/[0.07]">
+            <div className="mt-auto pt-2.5 border-t border-[var(--border-subtle)] grid grid-cols-2 gap-3 text-[10.5px] text-[var(--text-muted)]">
+              <div className="min-w-0 pr-2 border-r border-[var(--border-subtle)]">
                 {renderEventList(homeGoals, homeReds, false)}
               </div>
               <div className="min-w-0 pl-0.5">
@@ -1629,9 +1622,9 @@ const BroadcastMatchCard = React.memo<{
           );
         })()
       ) : hasScoreline && !cupMeta.hasShootoutKicks ? (
-        <div className="mt-auto pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <div className="mt-auto pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-muted)]">
           {hasGoalsInScore && (
-            <Clock className="w-3 h-3 text-zinc-400 dark:text-zinc-500 shrink-0" />
+            <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
           )}
           <span className="truncate">
             {hasGoalsInScore
@@ -1646,10 +1639,8 @@ const BroadcastMatchCard = React.memo<{
                   ? 'Goalless draw'
                   : 'Golsüz beraberlik'}
           </span>
-          <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600 shrink-0">
-            ·
-          </span>
-          <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-700 dark:text-zinc-200 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors shrink-0">
+          <span className="text-zinc-400 dark:text-zinc-500 shrink-0">·</span>
+          <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-700 dark:text-zinc-200 group-hover:text-amber-700 dark:group-hover:text-accent transition-colors shrink-0">
             <span>
               {hasGoalsInScore
                 ? lang === 'en'
