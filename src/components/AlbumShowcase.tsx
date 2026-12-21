@@ -261,7 +261,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
   }, [scopedAlbums, selectedCategory, searchQuery, matchedPhotoAlbumIds]);
 
   return (
-    <section id="albumler" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
+    <section
+      id="albumler"
+      className={
+        isDedicatedPage
+          ? 'site-container py-6 sm:py-8'
+          : 'site-container perf-offscreen-section'
+      }
+    >
       {isDedicatedPage && onGoHome && (
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-zinc-200 dark:border-zinc-700/80">
           <nav
@@ -283,7 +290,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
           <button
             type="button"
             onClick={onGoHome}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:border-accent/60 hover:text-accent transition-colors duration-150 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('navBackHome')}</span>
@@ -293,10 +300,10 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
 
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div>
-          <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[var(--text-main)] tracking-tight text-balance">
+          <h2 className="font-display text-[1.15rem] font-bold text-[var(--text-main)] tracking-tight text-balance">
             {isDedicatedPage ? t('allPhotoAlbums') : t('matchAlbums')}
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-[var(--text-muted)]">
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
             {t('albumSearchSubtitlePrefix')}
             <span className="font-mono text-[var(--accent)] font-semibold">#0425</span>
             {t('albumSearchSubtitleSuffix')}
@@ -336,7 +343,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenAlbumsPage}
-              className="inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t('allAlbums')}</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -354,7 +361,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
               aria-haspopup="listbox"
               aria-expanded={leagueMenuOpen}
               onClick={() => setLeagueMenuOpen((prev) => !prev)}
-              className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-[12px] bg-[var(--bg-surface)] border text-left transition-all cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-[12px] bg-[var(--bg-surface)] border text-left transition-colors duration-150 cursor-pointer ${
                 leagueMenuOpen
                   ? 'border-[var(--accent)] ring-2 ring-accent/15'
                   : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'
@@ -392,7 +399,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
               <div
                 role="listbox"
                 aria-label="Lig seçimi"
-                className="absolute left-0 top-full mt-2 w-full sm:w-[360px] max-h-80 overflow-y-auto z-30 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-2 flex flex-col gap-[10px]"
+                className="absolute left-0 top-full mt-2 w-full sm:w-[360px] max-h-80 overflow-y-auto z-30 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 flex flex-col gap-[10px]"
               >
                 {categories.map((category) => {
                   const active = selectedCategory === category;
@@ -447,7 +454,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                 setSelectedCategory('Tümü');
                 setLeagueMenuOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-transparent text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-transparent text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Tüm Ligleri Göster</span>
@@ -508,11 +515,11 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                 return (
                   <article
                     key={`match-${photo.id}`}
-                    className="group rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col hover:border-[var(--accent)] hover:shadow-xl transition-all duration-300"
+                    className="group rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col hover:border-[var(--accent)]"
                   >
                     <div
                       onClick={() => onInspectPhoto(photo)}
-                      className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-[#14161D]"
+                      className="relative aspect-[4/3] w-full overflow-hidden cursor-pointer bg-[var(--bg-category-bar)]"
                     >
                       <ProtectedPhoto
                         src={photo.thumbnailUrl || photo.previewUrl}
@@ -525,16 +532,15 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                         decoding="async"
                         numeratorLabel={numLabel}
                         className="w-full h-full"
-                        imgClassName="transition-transform duration-500 group-hover:scale-105"
                       />
                       <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/80 border border-white/25 font-mono text-xs font-extrabold tracking-tight text-white pointer-events-none">
                         {numLabel}
                       </div>
                     </div>
 
-                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-amber-700 dark:text-accent truncate">
+                        <p className="text-[12.5px] font-medium text-amber-700 dark:text-accent truncate">
                           {album.category}
                           {album.shootDate ? ` · ${formatAlbumDateTr(album.shootDate)}` : ''}
                         </p>
@@ -594,12 +600,12 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                 isDedicatedPage
                   ? ''
                   : 'w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0'
-              } rounded-2xl border border-zinc-200/85 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden animate-pulse`}
+              } rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden`}
             >
-              <div className="aspect-[16/10] bg-zinc-200 dark:bg-zinc-800" />
-              <div className="p-5 space-y-3">
-                <div className="h-12 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
-                <div className="h-4 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
+              <div className="aspect-[16/10] bg-[var(--bg-category-bar)]" />
+              <div className="p-4 sm:p-5 space-y-3">
+                <div className="h-12 rounded-xl bg-[var(--bg-category-bar)]" />
+                <div className="h-4 w-2/3 rounded bg-[var(--bg-category-bar)]" />
               </div>
             </div>
           ))}
@@ -637,7 +643,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setSelectedCategory('Tümü')}
-                className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-zinc-100 dark:bg-[#222530] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/55 hover:text-accent transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-zinc-100 dark:bg-[#222530] text-xs font-bold text-zinc-800 dark:text-zinc-100 hover:border-accent/55 hover:text-accent transition-colors duration-150 cursor-pointer"
               >
                 Tüm Ligleri Göster
               </button>
@@ -664,7 +670,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
 
           {!isDedicatedPage && (
             <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2 text-[12.5px] sm:text-[13px] text-[var(--text-muted)]">
                 <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-accent shrink-0" />
                 <span>
                   {isSearching
@@ -679,7 +685,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                     type="button"
                     onClick={() => scrollCarousel(-1)}
                     aria-label="Önceki albümler"
-                    className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-all cursor-pointer"
+                    className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors duration-150 cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -687,7 +693,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                     type="button"
                     onClick={() => scrollCarousel(1)}
                     aria-label="Sonraki albümler"
-                    className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-all cursor-pointer"
+                    className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors duration-150 cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -720,7 +726,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
               return (
                 <article
                   key={album.id}
-                  className={`group rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm hover:shadow-xl hover:border-[var(--accent)] transition-all duration-300 overflow-hidden flex flex-col ${
+                  className={`group rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] overflow-hidden flex flex-col ${
                     isDedicatedPage
                       ? ''
                       : 'w-[82vw] max-w-[330px] sm:w-[340px] lg:w-[376px] shrink-0 snap-start'
@@ -729,7 +735,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                   {/* Top: Cover photo with top-right photo count pill */}
                   <div
                     onClick={() => onSelectAlbum(album)}
-                    className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer bg-zinc-200 dark:bg-[#14161D]"
+                    className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer bg-[var(--bg-category-bar)]"
                   >
                     {coverSrc ? (
                       <ProtectedPhoto
@@ -742,10 +748,9 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                         loading="lazy"
                         decoding="async"
                         className="w-full h-full"
-                        imgClassName="transition-transform duration-500 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-900 text-zinc-400">
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-category-bar)] text-[var(--text-muted)]">
                         <Camera className="w-8 h-8 text-accent/70 mb-1.5" />
                         <span className="text-xs font-medium">{album.title}</span>
                       </div>
@@ -760,13 +765,13 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                     <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 pointer-events-none z-20">
                       <div>
                         {album.visibility === 'pin' && (
-                          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-[10px] font-medium text-white">
+                          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/85 border border-white/15 text-[10px] font-medium text-white">
                             <Lock className="w-3 h-3 text-accent" />
                             <span>Şifreli</span>
                           </div>
                         )}
                       </div>
-                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-white">
+                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/85 border border-white/15 text-[10px] font-semibold text-white">
                         <Camera className="w-3 h-3 text-accent" />
                         <span>{count} Fotoğraf</span>
                       </div>
@@ -774,7 +779,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                   </div>
 
                   {/* Details & Matchup */}
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
                     <div
                       onClick={() => onSelectAlbum(album)}
                       className="cursor-pointer space-y-3.5"
@@ -797,7 +802,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                             </div>
 
                             {/* Center score box */}
-                            <div className="px-3 py-1.5 rounded-lg bg-[var(--bg-category-bar)] border border-[var(--border-subtle)] shadow-sm">
+                            <div className="px-3 py-1.5 rounded-lg bg-[var(--bg-category-bar)] border border-[var(--border-subtle)]">
                               <span className="font-mono text-base font-extrabold text-[var(--text-main)] tabular-nums whitespace-nowrap tracking-tight">
                                 {scoreLabel}
                               </span>
@@ -825,7 +830,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                       )}
 
                       {/* League pill & match date */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
                         <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] font-semibold text-[var(--accent)] truncate">
                           {album.category || 'AKSA Süper Lig'}
                         </span>
@@ -843,7 +848,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                         type="button"
                         onClick={() => onShareAlbum(album)}
                         aria-label={`${album.title} albümünü paylaş`}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
                       >
                         <Share2 className="w-3.5 h-3.5" />
                         <span>Paylaş</span>

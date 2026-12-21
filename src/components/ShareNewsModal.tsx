@@ -79,12 +79,12 @@ export const ShareNewsModal: React.FC<ShareNewsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`${article.title} haberini paylaş`}
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/80 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[90dvh] my-auto overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] p-6 space-y-5 shadow-2xl dark:shadow-none"
+        className="w-full max-w-md max-h-[90dvh] my-auto overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] p-6 space-y-5"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

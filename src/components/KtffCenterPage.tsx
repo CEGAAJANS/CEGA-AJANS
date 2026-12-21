@@ -642,7 +642,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-11">
+    <section className="site-container py-7 sm:py-11">
       {/* B4 COMPACT HEADER + SINGLE LEAGUE DROPDOWN + TEAM SEARCH */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5">
         <div>
@@ -1400,7 +1400,7 @@ const OverviewMatchdayCard: React.FC<{
     <button
       type="button"
       onClick={() => onSelectMatch(match)}
-      className="w-full text-left rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] p-3.5 transition-all cursor-pointer group flex flex-col justify-between gap-2.5 shadow-xs"
+      className="w-full text-left rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] p-4 transition-colors duration-150 cursor-pointer group flex flex-col justify-between gap-2.5"
     >
       <div className="flex items-center justify-between gap-2 text-[10.5px] font-medium text-zinc-400 dark:text-zinc-500">
         <span className="truncate">

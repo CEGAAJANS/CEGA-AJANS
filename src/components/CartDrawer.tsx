@@ -130,12 +130,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Sepetim"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end"
+      className="fixed inset-0 z-50 bg-black/80 flex justify-end"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md h-full bg-white dark:bg-[#181A22] border-l border-zinc-200 dark:border-zinc-700/85 flex flex-col shadow-2xl dark:shadow-none"
+        className="w-full max-w-md h-full bg-white dark:bg-[#181A22] border-l border-zinc-200 dark:border-zinc-700/85 flex flex-col"
       >
         {/* Header */}
         <div className="px-6 py-5 border-b border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#1E212B] flex items-center justify-between">

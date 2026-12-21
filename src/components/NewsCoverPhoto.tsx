@@ -38,10 +38,10 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = React.memo(({
   if (hasError || !src) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-zinc-100 via-zinc-200 to-zinc-300 dark:from-zinc-900 dark:via-[#121214] dark:to-black text-zinc-600 dark:text-zinc-400 p-6 select-none ${className}`}
+        className={`flex flex-col items-center justify-center bg-[var(--bg-category-bar)] text-[var(--text-muted)] p-6 select-none ${className}`}
       >
         <Newspaper className="w-7 h-7 text-accent mb-2" strokeWidth={1.6} />
-        <span className="text-xs text-center text-zinc-600 dark:text-zinc-400 line-clamp-2">
+        <span className="text-xs text-center text-[var(--text-muted)] line-clamp-2">
           {alt}
         </span>
       </div>
@@ -58,7 +58,7 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = React.memo(({
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`relative overflow-hidden bg-zinc-200 dark:bg-zinc-950 select-none ${className}`}
+      className={`relative overflow-hidden bg-[var(--bg-category-bar)] select-none ${className}`}
     >
       <img
         src={resolvedSrc}
@@ -67,34 +67,36 @@ export const NewsCoverPhoto: React.FC<NewsCoverPhotoProps> = React.memo(({
         alt={alt}
         loading={effectiveLoading}
         decoding="async"
-        fetchPriority={priority ? 'high' : 'auto'}
+        fetchPriority={priority ? 'high' : 'low'}
         draggable={false}
         onError={() => setHasError(true)}
         className={`w-full h-full object-cover pointer-events-none select-none ${imgClassName}`}
       />
 
-      {/* Compact corner-docked translucent frosted white editorial signature tab */}
+      {/* Compact corner-docked editorial signature tab */}
       {showSignature && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute bottom-0 right-0 z-20 flex items-center bg-gradient-to-br from-white/85 via-white/75 to-white/65 border-t border-l border-white/60 shadow-[-2px_-2px_10px_rgba(0,0,0,0.14)] ${
+          className={`pointer-events-none select-none absolute bottom-0 right-0 z-20 flex items-center bg-white/85 border-t border-l border-white/60 ${
             variant === 'hero'
               ? 'gap-2 pl-2.5 pr-3 py-1.5 sm:pl-3 sm:pr-3.5 sm:py-1.5 rounded-tl-xl'
               : 'gap-1.5 pl-2 pr-2.5 py-1 rounded-tl-lg'
           }`}
         >
           <span
-            className={`shrink-0 rounded-full bg-accent shadow-[0_0_6px_rgba(242,183,5,0.65)] ${
+            className={`shrink-0 rounded-full bg-accent ${
               variant === 'hero' ? 'w-[2.5px] h-4 sm:h-5' : 'w-[2px] h-3.5'
             }`}
           />
           <img
             src={NEWS_SIGNATURE_LOGO_URL}
             alt=""
-            loading={variant === 'hero' ? 'eager' : 'lazy'}
+            width={120}
+            height={32}
+            loading="lazy"
             decoding="async"
             draggable={false}
-            className={`w-auto object-contain block contrast-110 saturate-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.42)] ${
+            className={`w-auto object-contain block ${
               variant === 'hero' ? 'h-5 sm:h-6' : 'h-4 sm:h-[18px]'
             }`}
           />

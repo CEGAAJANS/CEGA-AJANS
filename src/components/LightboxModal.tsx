@@ -162,19 +162,19 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Fotoğraf ${numLabel}`}
-      className="fixed inset-0 z-50 overflow-hidden overscroll-none bg-black/92 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 lg:p-8"
+      className="fixed inset-0 z-50 overflow-hidden overscroll-none bg-black/92 flex items-center justify-center p-2.5 sm:p-4 lg:p-8"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-6xl max-h-[92dvh] my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden shadow-2xl dark:shadow-none"
+        className="relative w-full max-w-6xl max-h-[92dvh] my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] overflow-hidden"
       >
         {/* Top-right close button (pinned at top-right corner across mobile & desktop) */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Önizlemeyi kapat"
-          className="absolute top-3 right-3 sm:top-4 sm:right-4 lg:top-5 lg:right-5 z-40 w-10 h-10 rounded-xl bg-black/75 hover:bg-black/90 border border-white/25 text-white backdrop-blur-md shadow-lg lg:shadow-none lg:bg-zinc-50 lg:dark:bg-[#222530] lg:border-zinc-200 lg:dark:border-zinc-700/80 lg:text-zinc-600 lg:dark:text-zinc-300 lg:hover:bg-zinc-100 lg:dark:hover:bg-[#2A2E3B] lg:hover:text-zinc-950 lg:dark:hover:text-white lg:hover:border-zinc-400 lg:dark:hover:border-zinc-500 transition-colors flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+          className="absolute top-3 right-3 sm:top-4 sm:right-4 lg:top-5 lg:right-5 z-40 w-10 h-10 rounded-xl bg-black/85 hover:bg-black border border-white/25 text-white lg:bg-zinc-50 lg:dark:bg-[#222530] lg:border-zinc-200 lg:dark:border-zinc-700/80 lg:text-zinc-600 lg:dark:text-zinc-300 lg:hover:bg-zinc-100 lg:dark:hover:bg-[#2A2E3B] lg:hover:text-zinc-950 lg:dark:hover:text-white lg:hover:border-zinc-400 lg:dark:hover:border-zinc-500 transition-colors flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
         >
           <X className="w-4 h-4" />
         </button>
@@ -221,7 +221,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 type="button"
                 aria-label="Önceki fotoğraf"
                 onClick={goPrev}
-                className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-xl bg-black/75 backdrop-blur-md border border-white/20 text-white hover:bg-accent hover:text-accent-fg hover:border-accent shadow-lg transition-all active:scale-95 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-xl bg-black/85 border border-white/20 text-white hover:bg-accent hover:text-accent-fg hover:border-accent transition-colors duration-150 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -229,7 +229,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 type="button"
                 aria-label="Sonraki fotoğraf"
                 onClick={goNext}
-                className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-xl bg-black/75 backdrop-blur-md border border-white/20 text-white hover:bg-accent hover:text-accent-fg hover:border-accent shadow-lg transition-all active:scale-95 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-xl bg-black/85 border border-white/20 text-white hover:bg-accent hover:text-accent-fg hover:border-accent transition-colors duration-150 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -316,7 +316,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                           type="button"
                           onClick={() => onNavigate(item)}
                           aria-label={`Fotoğraf ${itemNum}`}
-                          className={`relative aspect-[4/3] rounded-lg overflow-hidden cursor-pointer transition-all ${
+                          className={`relative aspect-[4/3] rounded-lg overflow-hidden cursor-pointer transition-colors duration-150 ${
                             active
                               ? 'ring-2 ring-accent opacity-100'
                               : 'opacity-55 hover:opacity-95'
@@ -372,7 +372,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 onAddToCart(photo, 'web');
                 onClose();
               }}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-all active:scale-[0.99] shadow-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <ShoppingBag className="w-4 h-4" strokeWidth={2.2} />
               <span>

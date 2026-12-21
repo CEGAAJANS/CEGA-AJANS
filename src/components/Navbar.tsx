@@ -223,7 +223,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   return (
     <>
       <header className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] transition-colors">
-        <div className="max-w-7xl lg:max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-[54px] sm:h-[62px] md:h-[72px] flex items-center justify-between gap-2 sm:gap-5">
+        <div className="site-container h-[54px] sm:h-[62px] md:h-[72px] flex items-center justify-between gap-2 sm:gap-5">
           {/* Zone 1: Official brand logo anchored strictly on the left */}
           <a
             href="#top"
@@ -258,7 +258,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 title={
                   favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
                 }
-                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-10 sm:px-2.5 md:px-3 rounded-xl border text-xs md:text-[13px] font-semibold transition-all duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
+                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-10 sm:px-2.5 md:px-3 rounded-xl border text-xs md:text-[13px] font-semibold transition-colors duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
                   favoriteTeam
                     ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/60'
@@ -294,7 +294,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="Türkçe"
                 title="Türkçe"
                 aria-pressed={lang === 'tr'}
-                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'tr'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -308,7 +308,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="English"
                 title="English"
                 aria-pressed={lang === 'en'}
-                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'en'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -328,7 +328,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label={t('settingsLightMode')}
                 title={t('settingsLightMode')}
                 aria-pressed={!isDark}
-                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   !isDark
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -342,7 +342,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label={t('settingsDarkMode')}
                 title={t('settingsDarkMode')}
                 aria-pressed={isDark}
-                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-all duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   isDark
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -376,7 +376,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenCart}
-              className="inline-flex items-center gap-1.5 md:gap-2 h-8 sm:h-9 md:h-10 px-2.5 sm:px-4 md:px-4 rounded-xl bg-[var(--accent)] text-[#141820] text-[11px] sm:text-xs md:text-[13px] font-bold tracking-tight hover:opacity-90 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex items-center gap-1.5 md:gap-2 h-8 sm:h-9 md:h-10 px-2.5 sm:px-4 md:px-4 rounded-xl bg-[var(--accent)] text-[#141820] text-[11px] sm:text-xs md:text-[13px] font-bold tracking-tight hover:opacity-90 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <ShoppingBag className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
               <span className="tabular-nums">
@@ -517,11 +517,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
       {showInstallGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 dark:bg-black/80 backdrop-blur-xs p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto"
           onClick={() => setShowInstallGuide(false)}
         >
           <div
-            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] p-5 sm:p-6 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto my-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] p-5 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">

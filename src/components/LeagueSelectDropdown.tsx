@@ -29,12 +29,14 @@ export const LeagueLogoBadge: React.FC<{
 
   return (
     <span
-      className={`${sizeClassName} rounded-lg bg-white border border-zinc-200 dark:border-zinc-700 p-0.5 inline-flex items-center justify-center shrink-0 overflow-hidden shadow-xs`}
+      className={`${sizeClassName} rounded-lg bg-white border border-[var(--border-subtle)] p-0.5 inline-flex items-center justify-center shrink-0 overflow-hidden`}
     >
       {activeSrc ? (
         <img
           src={activeSrc}
           alt={name || 'KTFF'}
+          width={28}
+          height={28}
           loading="lazy"
           decoding="async"
           onError={() => setFallbackStep((prev) => prev + 1)}
@@ -136,7 +138,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`w-full min-h-[44px] px-[14px] py-[8px] rounded-xl border bg-[var(--bg-surface)] flex items-center justify-between gap-2.5 text-left transition-all cursor-pointer focus:outline-none ${ringBorderCls}`}
+        className={`w-full min-h-[44px] px-[14px] py-[8px] rounded-xl border bg-[var(--bg-surface)] flex items-center justify-between gap-2.5 text-left transition-colors duration-150 cursor-pointer focus:outline-none ${ringBorderCls}`}
       >
         <span className="flex items-center gap-2.5 min-w-0 flex-1">
           <LeagueLogoBadge
@@ -155,7 +157,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
             </span>
           )}
           <ChevronDown
-            className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-150 ${
+            className={`w-4 h-4 text-[var(--text-muted)] ${
               open ? 'rotate-180 text-[var(--text-main)]' : ''
             }`}
           />
@@ -167,7 +169,7 @@ export const LeagueSelectDropdown: React.FC<LeagueSelectDropdownProps> = ({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 right-0 sm:min-w-[295px] mt-1.5 z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-2 max-h-[min(360px,62vh)] overflow-y-auto overscroll-contain flex flex-col gap-[10px]"
+          className="absolute left-0 right-0 sm:min-w-[295px] mt-1.5 z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 max-h-[min(360px,62vh)] overflow-y-auto overscroll-contain flex flex-col gap-[10px]"
         >
           {allItems.map((item) => {
             const isSelected = item.slug === activeItem?.slug;
@@ -265,7 +267,7 @@ export const CompactSelectDropdown: React.FC<{
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`min-h-[40px] px-[14px] py-[8px] rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-all focus:outline-none ${
+        className={`min-h-[40px] px-[14px] py-[8px] rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors duration-150 focus:outline-none ${
           open
             ? 'border-[var(--accent)]/70 ring-2 ring-[var(--accent)]/15 bg-[var(--bg-surface)] text-[var(--text-main)]'
             : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/55'
@@ -273,7 +275,7 @@ export const CompactSelectDropdown: React.FC<{
       >
         <span>{active?.label}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-[var(--text-muted)] ${
             open ? 'rotate-180 text-[var(--accent)]' : ''
           }`}
         />
@@ -284,7 +286,7 @@ export const CompactSelectDropdown: React.FC<{
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-1/2 -translate-x-1/2 mt-1.5 min-w-[148px] z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-1.5 max-h-[260px] overflow-y-auto overscroll-contain flex flex-col gap-[10px]"
+          className="absolute left-1/2 -translate-x-1/2 mt-1.5 min-w-[148px] z-50 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 max-h-[260px] overflow-y-auto overscroll-contain flex flex-col gap-[10px]"
         >
           {options.map((opt) => {
             const isSelected = opt.value === active?.value;

@@ -168,7 +168,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
           <span>Albümler Sayfasına Dön</span>
         </button>
 
-        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-8 shadow-sm dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+        <div className="mt-6 rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] p-8">
           <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/30 flex items-center justify-center text-accent">
             <Lock className="w-5 h-5" />
           </div>
@@ -219,7 +219,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
   const totalPhotoCount = photos.length > 0 ? photos.length : album.photoCount || 0;
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+    <section className="site-container py-6 sm:py-10">
       {/* Breadcrumb Navigation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800/80">
         <nav
@@ -549,10 +549,9 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({
                       loading="lazy"
                       numeratorLabel={numLabel}
                       className="w-full h-full"
-                      imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
                     />
 
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/88 border border-white/15 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20 shadow-sm">
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/88 border border-white/15 font-mono text-xs sm:text-sm font-extrabold tracking-tight text-accent tabular-nums pointer-events-none z-20">
                       {numLabel}
                     </div>
 

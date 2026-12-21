@@ -115,11 +115,11 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={t('settingsTitle')}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[90dvh] my-auto flex flex-col rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[90dvh] my-auto flex flex-col rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -206,9 +206,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 type="button"
                 aria-pressed={isDark}
                 onClick={() => onChangeThemeMode('dark')}
-                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -220,9 +220,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 type="button"
                 aria-pressed={!isDark}
                 onClick={() => onChangeThemeMode('light')}
-                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   !isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -265,10 +265,10 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                       aria-label={preset.name}
                       aria-pressed={isSelected}
                       onClick={() => onSelectColor(preset.hex)}
-                      className={`h-9 rounded-xl flex items-center justify-center border active:scale-95 transition-all duration-100 touch-manipulation cursor-pointer ${
+                      className={`h-9 rounded-xl flex items-center justify-center border transition-colors duration-150 touch-manipulation cursor-pointer ${
                         isSelected
-                          ? 'ring-2 ring-offset-2 ring-accent ring-offset-white dark:ring-offset-[#191B22] border-black/20 dark:border-white/30 scale-[1.03]'
-                          : 'border-black/15 dark:border-white/20 hover:scale-105'
+                          ? 'ring-2 ring-offset-2 ring-accent ring-offset-white dark:ring-offset-[#191B22] border-black/20 dark:border-white/30'
+                          : 'border-black/15 dark:border-white/20'
                       }`}
                       style={{ backgroundColor: preset.hex }}
                     >
@@ -309,9 +309,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 type="button"
                 aria-pressed={lang === 'tr'}
                 onClick={() => setLang('tr')}
-                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'tr'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -323,9 +323,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 type="button"
                 aria-pressed={lang === 'en'}
                 onClick={() => setLang('en')}
-                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'en'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -359,7 +359,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setFavoritePickerOpen(true)}
-                className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
                   favoriteTeam
                     ? 'border-amber-500/60 bg-amber-500/10 dark:bg-amber-500/15'
                     : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] hover:border-amber-500/50'
@@ -430,7 +430,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 role="switch"
                 aria-checked={allMatchNotificationsEnabled}
                 onClick={onToggleAllMatchNotifications}
-                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   allMatchNotificationsEnabled
                     ? 'border-emerald-500/60 bg-emerald-500/10 dark:bg-emerald-500/15'
                     : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] hover:border-red-500/50'
@@ -466,7 +466,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                   }`}
                 >
                   <span
-                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                    className={`inline-block h-4.5 w-4.5 rounded-full bg-white ${
                       allMatchNotificationsEnabled ? 'translate-x-5.5' : 'translate-x-1'
                     }`}
                   />
@@ -503,7 +503,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => handleSelectSoundPack(opt.id)}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
                       active
                         ? 'border-accent bg-accent/10 dark:bg-accent/18'
                         : 'border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] hover:border-zinc-300 dark:hover:border-zinc-600'
@@ -565,7 +565,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                       key={btn.kind}
                       type="button"
                       onClick={() => handlePreviewSound(btn.kind)}
-                      className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#191C24] hover:border-accent/60 hover:text-accent text-[11px] font-bold text-zinc-800 dark:text-zinc-100 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#191C24] hover:border-accent/60 hover:text-accent text-[11px] font-bold text-zinc-800 dark:text-zinc-100 transition-colors duration-150 cursor-pointer whitespace-nowrap"
                     >
                       {btn.kind === 'goal' && <SoccerBallIcon className="w-3.5 h-3.5" />}
                       {(btn.kind === 'halftime' || btn.kind === 'fulltime') && (

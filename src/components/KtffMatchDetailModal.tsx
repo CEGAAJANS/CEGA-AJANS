@@ -394,14 +394,14 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-hidden overscroll-none flex items-end sm:items-center justify-center sm:p-5 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 overflow-hidden overscroll-none flex items-end sm:items-center justify-center sm:p-5 bg-black/80"
       role="dialog"
       aria-modal="true"
       aria-label={`${homeTeam} - ${awayTeam} Maç Detayı`}
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0E1015] text-zinc-950 dark:text-zinc-100 border-t sm:border border-zinc-200/90 dark:border-white/[0.08] shadow-2xl overflow-hidden overscroll-contain"
+        className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0E1015] text-zinc-950 dark:text-zinc-100 border-t sm:border border-zinc-200/90 dark:border-white/[0.08] overflow-hidden overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Sheet Handle + Quiet Utility Bar */}
@@ -522,7 +522,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               <div className="mt-1.5 flex items-center justify-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                 {isLive && (
                   <span
-                    className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                    className={`w-1.5 h-1.5 rounded-full ${
                       isHalfTime ? 'bg-amber-500' : 'bg-rose-500'
                     }`}
                   />
@@ -587,9 +587,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('events')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'events'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
               }`}
             >
@@ -599,9 +599,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('lineups')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'lineups'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
               }`}
             >
@@ -611,9 +611,9 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('info')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'info'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
               }`}
             >
@@ -630,7 +630,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               {[1, 2, 3, 4, 5].map((n) => (
                 <div
                   key={n}
-                  className="h-10 rounded-xl bg-zinc-100 dark:bg-white/[0.05] animate-pulse"
+                  className="h-10 rounded-xl bg-zinc-100 dark:bg-white/[0.05]"
                 />
               ))}
             </div>
@@ -733,7 +733,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                       e.stopPropagation();
                       onToggleReminder(match, minutesBefore);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold active:scale-95 transition-all touch-manipulation select-none cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-colors duration-150 touch-manipulation select-none cursor-pointer whitespace-nowrap shrink-0 ${
                       hasReminder
                         ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                         : 'bg-rose-600 text-white hover:bg-rose-500'

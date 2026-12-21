@@ -73,21 +73,13 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
 
   const imageClassName = useNaturalFullWidth
     ? isRadyoFutbolMobileFit
-      ? `w-full h-full object-cover object-center block scale-[1.18] md:scale-100${
-          cleanLinkUrl
-            ? ' transition-transform duration-300 group-hover:scale-[1.2] md:group-hover:scale-[1.01]'
-            : ''
-        }`
-      : `w-full h-auto block${
-          cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''
-        }`
+      ? 'w-full h-full object-cover object-center block scale-[1.18] md:scale-100'
+      : 'w-full h-full object-cover block'
     : isAdaMobileFit
-      ? `w-full h-full object-fill sm:object-cover object-center block${
-          cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''
-        }`
+      ? 'w-full h-full object-fill sm:object-cover object-center block'
       : `w-full h-full ${
           slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
-        }${cleanLinkUrl ? ' transition-transform duration-300 group-hover:scale-[1.01]' : ''}`;
+        }`;
 
   useEffect(() => {
     setMeasuredRatio(null);
@@ -106,15 +98,12 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
     <img
       src={slot.imageUrl}
       alt={slot.sponsorTitle || slot.name}
-      loading={priority ? 'eager' : 'lazy'}
-      fetchPriority={priority ? 'high' : 'low'}
+      width={slot.width}
+      height={slot.height}
+      loading="lazy"
+      fetchPriority="low"
       decoding="async"
       referrerPolicy="no-referrer"
-      style={
-        useNaturalFullWidth && !isRadyoFutbolMobileFit
-          ? { aspectRatio: reservedNaturalRatio }
-          : undefined
-      }
       onLoad={(e) => {
         if (!useNaturalFullWidth) return;
         const img = e.currentTarget;
@@ -137,41 +126,46 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
             ? isRadyoFutbolMobileFit
               ? ({
                   ['--ad-ratio' as string]: reservedNaturalRatio,
-                  backgroundColor: slot.backgroundColor || undefined,
+                  backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
                 } as React.CSSProperties)
-              : undefined
+              : {
+                  aspectRatio: reservedNaturalRatio,
+                  backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
+                }
             : useDesktopWide
               ? {
-                  backgroundColor: slot.backgroundColor || undefined,
+                  backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
                 }
               : isAdaMobileFit
                 ? {
-                    backgroundColor: slot.backgroundColor || undefined,
+                    backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
                   }
                 : {
                     width: `min(100%, ${slot.width}px)`,
                     aspectRatio: `${slot.width} / ${slot.height}`,
                     minHeight: hasCreative ? undefined : `${Math.min(slot.height, 84)}px`,
                     backgroundColor:
-                      hasCreative && slot.backgroundColor ? slot.backgroundColor : undefined,
+                      hasCreative && slot.backgroundColor
+                        ? slot.backgroundColor
+                        : 'var(--bg-category-bar)',
                   }
         }
-        className={`relative overflow-hidden transition-all ${
+        className={`relative overflow-hidden ${
           useNaturalFullWidth
             ? isRadyoFutbolMobileFit
-              ? 'rounded-xl sm:rounded-2xl block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
-              : 'rounded-xl sm:rounded-2xl block w-full'
+              ? 'rounded-[12px] block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
+              : 'rounded-[12px] block w-full'
             : useDesktopWide
-              ? `rounded-xl sm:rounded-2xl flex items-center justify-center w-full max-w-[728px] h-[72px] sm:h-[90px] md:max-w-none md:h-[120px] lg:h-[138px]${
+              ? `rounded-[12px] flex items-center justify-center w-full max-w-[728px] h-[72px] sm:h-[90px] md:max-w-none md:h-[120px] lg:h-[138px]${
                   slot.objectFit === 'contain' ? ' py-1.5 md:py-2' : ''
                 }`
               : isAdaMobileFit
-                ? 'rounded-xl sm:rounded-2xl flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
-                : 'rounded-2xl flex items-center justify-center'
+                ? 'rounded-[12px] flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
+                : 'rounded-[12px] flex items-center justify-center'
         } ${
           hasCreative
-            ? 'border border-zinc-200/90 dark:border-zinc-700/80 bg-white dark:bg-[#181A22] shadow-md dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]'
-            : 'border border-dashed border-accent/45 bg-accent/[0.06] hover:border-accent/75'
+            ? 'border border-[var(--border-subtle)] bg-[var(--bg-category-bar)]'
+            : 'border border-dashed border-accent/45 bg-[var(--bg-category-bar)] hover:border-accent/75'
         }`}
       >
         {hasCreative ? (
@@ -249,11 +243,11 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
           role="dialog"
           aria-modal="true"
           aria-labelledby={`ad-confirm-title-${slot.id}`}
-          className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+          className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-black/75"
           onClick={() => setConfirmOpen(false)}
         >
           <div
-            className="w-full max-w-sm max-h-[90dvh] my-auto overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] my-auto overflow-y-auto rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">

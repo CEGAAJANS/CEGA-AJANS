@@ -160,10 +160,10 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
   if (hasError) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-zinc-100 via-zinc-200 to-zinc-300 dark:from-zinc-900 dark:via-[#121214] dark:to-black text-zinc-600 dark:text-zinc-400 p-6 select-none ${className}`}
+        className={`flex flex-col items-center justify-center bg-[var(--bg-category-bar)] text-[var(--text-muted)] p-6 select-none ${className}`}
       >
         <Camera className="w-7 h-7 text-accent mb-2" strokeWidth={1.6} />
-        <span className="text-xs text-center text-zinc-600 dark:text-zinc-400 line-clamp-2">
+        <span className="text-xs text-center text-[var(--text-muted)] line-clamp-2">
           {alt}
         </span>
       </div>
@@ -185,7 +185,7 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`protected-photo-surface relative overflow-hidden bg-zinc-200 dark:bg-zinc-950 select-none ${className}`}
+      className={`protected-photo-surface relative overflow-hidden bg-[var(--bg-category-bar)] select-none ${className}`}
     >
       {resolved ? (
         <>
@@ -198,13 +198,13 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
             aria-hidden="true"
             loading={effectiveLoading}
             decoding={decoding}
-            fetchPriority={priority ? 'high' : 'auto'}
+            fetchPriority={priority ? 'high' : 'low'}
             draggable={false}
             onLoad={() => setIsLoaded(true)}
             onError={() => setHasError(true)}
-            className={`w-full h-full pointer-events-none select-none transition-opacity duration-300 ${
+            className={`w-full h-full pointer-events-none select-none ${
               isContain ? 'object-contain' : 'object-cover'
-            } ${isLoaded || imgRef.current?.complete ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
+            } ${isLoaded || imgRef.current?.complete || effectiveLoading === 'eager' ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
           />
           {/* Transparent anti-download / anti-touch-callout shield */}
           <div
@@ -233,7 +233,7 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
           )}
         </>
       ) : (
-        <div className="w-full h-full bg-zinc-200 dark:bg-zinc-900 animate-pulse" />
+        <div className="w-full h-full bg-[var(--bg-category-bar)]" />
       )}
     </div>
   );

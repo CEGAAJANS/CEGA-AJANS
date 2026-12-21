@@ -2055,7 +2055,12 @@ export default function App() {
   }, [syncServerNotificationLogs]);
 
   useEffect(() => {
-    void fetchKtffLive();
+    let initialFetchTimer: number | null = null;
+    const rafId = window.requestAnimationFrame(() => {
+      initialFetchTimer = window.setTimeout(() => {
+        void fetchKtffLive();
+      }, 0);
+    });
 
     let realtimeQueue: Parameters<typeof applyRealtimeMatchBatch>[1] = [];
     let realtimeFlushTimer: number | null = null;
@@ -2162,6 +2167,10 @@ export default function App() {
     }
 
     return () => {
+      window.cancelAnimationFrame(rafId);
+      if (initialFetchTimer !== null) {
+        window.clearTimeout(initialFetchTimer);
+      }
       if (realtimeFlushTimer !== null) {
         window.clearTimeout(realtimeFlushTimer);
       }
@@ -2893,16 +2902,15 @@ export default function App() {
             const bottomLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-bottom-leaderboard');
 
             return (
-              <>
+              <div className="flex flex-col gap-5 sm:gap-6 py-5 sm:py-6">
                 {/* Sayfa Başı Üst Reklam Alanı (Menü Altı / Hero Üstü) */}
                 {heroTopAd && (
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-1 sm:pb-2">
+                  <div className="site-container">
                     <AdBanner
                       slot={heroTopAd}
                       contactSettings={state.contactSettings}
                       desktopWide
                       confirmBeforeRedirect
-                      priority
                     />
                   </div>
                 )}
@@ -2929,33 +2937,24 @@ export default function App() {
 
                 {/* Albümler ile Haberler Arası Reklam Alanı (EMEL Shipping & Radyo Futbol) */}
                 {(heroBottomAd || radyoFutbolAd) && (
-                  <div className="py-2 sm:py-3">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 sm:py-3 space-y-3">
-                      {heroBottomAd && (
-                        <AdBanner
-                          slot={heroBottomAd}
-                          contactSettings={state.contactSettings}
-                          naturalFullWidth
-                          confirmBeforeRedirect
-                          priority
-                        />
-                      )}
-                      {radyoFutbolAd && (
-                        <AdBanner
-                          slot={radyoFutbolAd}
-                          contactSettings={state.contactSettings}
-                          naturalFullWidth
-                          confirmBeforeRedirect
-                          priority
-                        />
-                      )}
-                    </div>
+                  <div className="site-container flex flex-col gap-5 sm:gap-6">
+                    {heroBottomAd && (
+                      <AdBanner
+                        slot={heroBottomAd}
+                        contactSettings={state.contactSettings}
+                        naturalFullWidth
+                        confirmBeforeRedirect
+                      />
+                    )}
+                    {radyoFutbolAd && (
+                      <AdBanner
+                        slot={radyoFutbolAd}
+                        contactSettings={state.contactSettings}
+                        naturalFullWidth
+                        confirmBeforeRedirect
+                      />
+                    )}
                   </div>
-                )}
-
-                {/* Bölüm Geçişi: Haber Vitrini */}
-                {(publishedNews.length > 0 || cmsLoading) && (
-                  <SectionTransitionBand direction="to-slate" />
                 )}
 
                 {/* Büyük Ekran Görselli Haber Vitrini */}
@@ -2964,12 +2963,6 @@ export default function App() {
                   loading={cmsLoading}
                   onReadArticle={handleOpenNewsArticle}
                   onOpenAllNews={handleOpenNewsView}
-                />
-
-                {/* Bölüm Geçişi: Canlı Skor Merkezi */}
-                <SectionTransitionBand
-                  direction="to-dark"
-                  topSurface={publishedNews.length > 0 || cmsLoading ? 'slate' : 'dark'}
                 />
 
                 {/* Ana Sayfa Canlı Skorlar ve Maç Sonuçları */}
@@ -2989,35 +2982,27 @@ export default function App() {
                   onOpenKtffPage={handleOpenKtffPage}
                 />
 
-                {/* Bölüm Geçişi: Fotoğraf Albümleri */}
-                <SectionTransitionBand direction="to-slate" />
+                {/* Reklam Alanı 1: Standart 728 × 90 Üst Leaderboard */}
+                {topLeaderboardAd && (
+                  <div className="site-container">
+                    <AdBanner
+                      slot={topLeaderboardAd}
+                      contactSettings={state.contactSettings}
+                      confirmBeforeRedirect
+                    />
+                  </div>
+                )}
 
-                <div>
-                  {/* Reklam Alanı 1: Standart 728 × 90 Üst Leaderboard */}
-                  {topLeaderboardAd && (
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
-                      <AdBanner
-                        slot={topLeaderboardAd}
-                        contactSettings={state.contactSettings}
-                        confirmBeforeRedirect
-                      />
-                    </div>
-                  )}
-
-                  <AlbumShowcase
-                    albums={publishedAlbums}
-                    photos={allLoadedPhotos}
-                    loading={cmsLoading}
-                    onOpenAlbumsPage={handleOpenAlbumsView}
-                    onSelectAlbum={handleSelectAlbum}
-                    onShareAlbum={handleOpenShareAlbum}
-                    onInspectPhoto={handleInspectPhoto}
-                    onAddPhotoToCart={handleAddPhotoToCart}
-                  />
-                </div>
-
-                {/* Bölüm Geçişi: Spor Haberleri */}
-                <SectionTransitionBand direction="to-dark" />
+                <AlbumShowcase
+                  albums={publishedAlbums}
+                  photos={allLoadedPhotos}
+                  loading={cmsLoading}
+                  onOpenAlbumsPage={handleOpenAlbumsView}
+                  onSelectAlbum={handleSelectAlbum}
+                  onShareAlbum={handleOpenShareAlbum}
+                  onInspectPhoto={handleInspectPhoto}
+                  onAddPhotoToCart={handleAddPhotoToCart}
+                />
 
                 {/* Ana Sayfa Paylaşılabilir Spor Haberleri */}
                 <NewsSection
@@ -3028,15 +3013,12 @@ export default function App() {
                   onOpenAllNews={handleOpenNewsView}
                 />
 
-                {/* Bölüm Geçişi: Sponsor Alanı */}
-                <SectionTransitionBand direction="to-slate" />
-
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
                 <section
                   id="reklamlar"
                   className="perf-offscreen-section"
                 >
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 sm:space-y-8">
+                  <div className="site-container space-y-5 sm:space-y-6">
                     {(midRect1Ad || midRect2Ad) && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-2xl mx-auto justify-items-center">
                         {midRect1Ad && (
@@ -3057,12 +3039,12 @@ export default function App() {
                 {/* Reklam Alanı 5: Standart 728 × 90 Alt Leaderboard */}
                 {bottomLeaderboardAd && (
                   <div className="perf-offscreen-section">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
+                    <div className="site-container">
                       <AdBanner slot={bottomLeaderboardAd} contactSettings={state.contactSettings} />
                     </div>
                   </div>
                 )}
-              </>
+              </div>
             );
           })()
         )}
@@ -3070,7 +3052,7 @@ export default function App() {
 
       {/* Clean Minimal Footer */}
       <footer className="relative z-10 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
+        <div className="site-container py-7 sm:py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
           <div
             onClick={handleSecretAdminClick}
             className="inline-flex items-center bg-transparent p-0 select-none"
@@ -3125,7 +3107,7 @@ export default function App() {
         </div>
 
         <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-category-bar)] text-[var(--text-main)]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-[11px]">
+          <div className="site-container py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-[11px]">
             <div className="flex items-center justify-between gap-3 lg:contents">
               <p
                 onClick={handleSecretAdminClick}
@@ -3222,7 +3204,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 sm:bottom-auto sm:top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border border-zinc-300/80 dark:border-zinc-600/85 bg-zinc-950/95 dark:bg-[#1C1F2A]/95 backdrop-blur-md text-xs sm:text-sm font-semibold text-white shadow-2xl pointer-events-none flex items-center gap-2"
+          className="fixed bottom-5 sm:bottom-auto sm:top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border border-zinc-300/80 dark:border-zinc-600/85 bg-zinc-950 dark:bg-[#1C1F2A] text-xs sm:text-sm font-semibold text-white pointer-events-none flex items-center gap-2"
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -3252,7 +3234,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
             }}
             aria-label="Yukarı çık"
-            className="md:hidden fixed bottom-5 right-4 z-40 w-10 h-10 rounded-full bg-white/95 dark:bg-[#1C1F2A]/95 border border-zinc-300 dark:border-zinc-600/85 text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+            className="md:hidden fixed bottom-5 right-4 z-40 w-10 h-10 rounded-full bg-white dark:bg-[#1C1F2A] border border-zinc-300 dark:border-zinc-600/85 text-zinc-900 dark:text-zinc-100 hover:border-accent hover:text-accent flex items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
           >
             <ArrowUp className="w-4 h-4" strokeWidth={2.3} />
           </button>

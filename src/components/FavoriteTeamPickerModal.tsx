@@ -54,11 +54,11 @@ export const FavoriteTeamPickerModal: React.FC<FavoriteTeamPickerModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label={t('favoriteTeamPickerTitle')}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[88dvh] my-auto flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[88dvh] my-auto flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -133,7 +133,7 @@ export const FavoriteTeamPickerModal: React.FC<FavoriteTeamPickerModalProps> = (
                     onSelectTeam(team.name);
                     onClose();
                   }}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
                     selected
                       ? 'border-amber-500/70 bg-amber-500/12 dark:bg-amber-500/15'
                       : 'border-zinc-200/80 dark:border-zinc-700/70 bg-zinc-50/70 dark:bg-[#222530] hover:border-amber-500/50 hover:bg-amber-500/[0.05]'

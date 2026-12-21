@@ -498,7 +498,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         isMobile
           ? 'fixed left-3 right-3 top-14 z-50'
           : 'absolute right-0 top-full mt-2 z-50 w-90'
-      } rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden`}
+      } rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden`}
     >
       <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 bg-[var(--bg-category-bar)]">
         <div>
@@ -548,7 +548,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
               e.stopPropagation();
               onToggleAllMatchNotifications();
             }}
-            className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left active:scale-[0.98] transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+            className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
               allMatchNotificationsEnabled
                 ? 'border-emerald-500/60 bg-emerald-500/12 dark:bg-emerald-500/15'
                 : 'border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#222530] hover:border-red-500/50'
@@ -595,7 +595,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                className={`inline-block h-4 w-4 rounded-full bg-white ${
                   allMatchNotificationsEnabled ? 'translate-x-5' : 'translate-x-0.5'
                 }`}
               />
@@ -696,7 +696,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                       e.stopPropagation();
                       onToggleReminder(m, 30);
                     }}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-100 touch-manipulation select-none cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                       active
                         ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                         : 'bg-red-600 text-white hover:bg-red-500'
@@ -729,7 +729,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
             }`}
           >
             {liveMatches.length > 0 && (
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)] shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
             )}
             <span>
               {liveMatches.length > 0 ? t('liveScoreTracker') : t('weeklyMatchesShort')}
@@ -791,7 +791,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         <div className="relative pb-2 min-h-[92px]">
           {loading && baseItems.length === 0 ? (
             <div className="px-3">
-              <div className="h-[84px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] animate-pulse" />
+              <div className="h-[84px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-category-bar)]" />
             </div>
           ) : baseItems.length === 0 ? (
             <div className="px-3">
@@ -914,7 +914,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               onSelectMatch(match);
                             }
                           }}
-                          className={`w-[244px] shrink-0 rounded-[12px] border px-2.5 py-2 flex flex-col justify-between cursor-pointer active:scale-[0.985] transition-transform ${
+                          className={`w-[244px] shrink-0 rounded-[12px] border px-2.5 py-2 flex flex-col justify-between cursor-pointer ${
                             match.isLive
                               ? 'border-red-500/50 bg-red-500/[0.08] dark:bg-red-950/35'
                               : 'border-[var(--border-subtle)] bg-[var(--bg-page)]'
@@ -937,7 +937,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                                   }`}
                                 >
                                   {match.isLive && !match.isHalfTime && (
-                                    <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
+                                    <span className="w-1 h-1 rounded-full bg-white" />
                                   )}
                                   <span>{statusText}</span>
                                 </span>
@@ -1030,7 +1030,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
 
       {/* DESKTOP & TABLET LIVE SCORE BAR (>= 640px) */}
       <div className="hidden sm:block bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[13px]">
-        <div className="max-w-7xl lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-11 md:h-12 flex items-center justify-between gap-4 md:gap-5">
+        <div className="site-container h-11 md:h-12 flex items-center justify-between gap-4 md:gap-5">
           {/* Left Label */}
           <button
             type="button"
@@ -1042,7 +1042,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
             }`}
           >
             {liveMatches.length > 0 && (
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)] shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
             )}
             <span>
               {liveMatches.length > 0

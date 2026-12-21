@@ -36,11 +36,10 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'CANLI',
         statusLabel: 'CANLI YAYIN',
         accentBar: 'bg-red-600',
-        borderClass:
-          'border-red-500/60 shadow-[0_18px_44px_rgba(220,38,38,0.22)] dark:shadow-[0_18px_44px_rgba(220,38,38,0.32)]',
+        borderClass: 'border-red-500/60',
         iconBgClass: 'bg-red-600 text-white',
         badgeClass: 'bg-red-600 text-white',
-        scorePillClass: 'bg-red-600 text-white shadow-[0_0_12px_rgba(220,38,38,0.35)]',
+        scorePillClass: 'bg-red-600 text-white',
         leagueTextClass: 'text-red-600 dark:text-red-400',
         Icon: Radio,
         pulseDot: true,
@@ -50,11 +49,10 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'GOL · CANLI',
         statusLabel: 'GOL BİLDİRİMİ',
         accentBar: 'bg-emerald-600',
-        borderClass:
-          'border-emerald-500/65 shadow-[0_18px_44px_rgba(16,185,129,0.22)] dark:shadow-[0_18px_44px_rgba(16,185,129,0.3)]',
+        borderClass: 'border-emerald-500/65',
         iconBgClass: 'bg-emerald-600 text-white',
         badgeClass: 'bg-emerald-600 text-white',
-        scorePillClass: 'bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.35)]',
+        scorePillClass: 'bg-emerald-600 text-white',
         leagueTextClass: 'text-emerald-700 dark:text-emerald-400',
         Icon: Trophy,
         pulseDot: true,
@@ -64,8 +62,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'İY',
         statusLabel: 'DEVRE ARASI',
         accentBar: 'bg-amber-500',
-        borderClass:
-          'border-amber-500/65 shadow-[0_18px_44px_rgba(245,158,11,0.22)] dark:shadow-[0_18px_44px_rgba(245,158,11,0.28)]',
+        borderClass: 'border-amber-500/65',
         iconBgClass: 'bg-amber-500 text-zinc-950',
         badgeClass: 'bg-amber-500 text-zinc-950',
         scorePillClass: 'bg-amber-500 text-zinc-950',
@@ -77,11 +74,10 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: '2. YARI',
         statusLabel: '2. YARI BAŞLADI',
         accentBar: 'bg-red-600',
-        borderClass:
-          'border-red-500/60 shadow-[0_18px_44px_rgba(220,38,38,0.22)] dark:shadow-[0_18px_44px_rgba(220,38,38,0.32)]',
+        borderClass: 'border-red-500/60',
         iconBgClass: 'bg-red-600 text-white',
         badgeClass: 'bg-red-600 text-white',
-        scorePillClass: 'bg-red-600 text-white shadow-[0_0_12px_rgba(220,38,38,0.35)]',
+        scorePillClass: 'bg-red-600 text-white',
         leagueTextClass: 'text-red-600 dark:text-red-400',
         Icon: Radio,
         pulseDot: true,
@@ -91,8 +87,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'UZT',
         statusLabel: 'UZATMALAR',
         accentBar: 'bg-amber-500',
-        borderClass:
-          'border-amber-500/65 shadow-[0_18px_44px_rgba(245,158,11,0.22)] dark:shadow-[0_18px_44px_rgba(245,158,11,0.28)]',
+        borderClass: 'border-amber-500/65',
         iconBgClass: 'bg-amber-500 text-zinc-950',
         badgeClass: 'bg-amber-500 text-zinc-950',
         scorePillClass: 'bg-amber-500 text-zinc-950',
@@ -105,8 +100,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'UZT İY',
         statusLabel: 'UZATMA DEVRE ARASI',
         accentBar: 'bg-amber-500',
-        borderClass:
-          'border-amber-500/65 shadow-[0_18px_44px_rgba(245,158,11,0.22)] dark:shadow-[0_18px_44px_rgba(245,158,11,0.28)]',
+        borderClass: 'border-amber-500/65',
         iconBgClass: 'bg-amber-500 text-zinc-950',
         badgeClass: 'bg-amber-500 text-zinc-950',
         scorePillClass: 'bg-amber-500 text-zinc-950',
@@ -118,11 +112,10 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'UZT 2.D',
         statusLabel: 'UZATMA 2. DEVRE',
         accentBar: 'bg-red-600',
-        borderClass:
-          'border-red-500/60 shadow-[0_18px_44px_rgba(220,38,38,0.22)] dark:shadow-[0_18px_44px_rgba(220,38,38,0.32)]',
+        borderClass: 'border-red-500/60',
         iconBgClass: 'bg-red-600 text-white',
         badgeClass: 'bg-red-600 text-white',
-        scorePillClass: 'bg-red-600 text-white shadow-[0_0_12px_rgba(220,38,38,0.35)]',
+        scorePillClass: 'bg-red-600 text-white',
         leagueTextClass: 'text-red-600 dark:text-red-400',
         Icon: Radio,
         pulseDot: true,
@@ -132,11 +125,10 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'PEN',
         statusLabel: 'SERİ PENALTILAR',
         accentBar: 'bg-rose-600',
-        borderClass:
-          'border-rose-500/65 shadow-[0_18px_44px_rgba(225,29,72,0.22)] dark:shadow-[0_18px_44px_rgba(225,29,72,0.32)]',
+        borderClass: 'border-rose-500/65',
         iconBgClass: 'bg-rose-600 text-white',
         badgeClass: 'bg-rose-600 text-white',
-        scorePillClass: 'bg-rose-600 text-white shadow-[0_0_12px_rgba(225,29,72,0.35)]',
+        scorePillClass: 'bg-rose-600 text-white',
         leagueTextClass: 'text-rose-700 dark:text-rose-400',
         Icon: Trophy,
         pulseDot: true,
@@ -146,8 +138,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'MS',
         statusLabel: 'MAÇ SONUCU',
         accentBar: 'bg-zinc-900 dark:bg-zinc-200',
-        borderClass:
-          'border-zinc-400/70 dark:border-zinc-600/80 shadow-[0_18px_44px_rgba(0,0,0,0.2)] dark:shadow-[0_18px_44px_rgba(0,0,0,0.45)]',
+        borderClass: 'border-zinc-400/70 dark:border-zinc-600/80',
         iconBgClass: 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950',
         badgeClass: 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950',
         scorePillClass: 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950',
@@ -159,8 +150,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'YAKLAŞIYOR',
         statusLabel: 'HATIRLATICI',
         accentBar: 'bg-sky-600',
-        borderClass:
-          'border-sky-500/60 shadow-[0_18px_44px_rgba(2,132,199,0.2)] dark:shadow-[0_18px_44px_rgba(2,132,199,0.28)]',
+        borderClass: 'border-sky-500/60',
         iconBgClass: 'bg-sky-600 text-white',
         badgeClass: 'bg-sky-600 text-white',
         scorePillClass: 'bg-sky-600 text-white',
@@ -173,8 +163,7 @@ function getAlertVisualMeta(type: MatchAlertNotification['type']): AlertVisualMe
         statusCode: 'CANLI',
         statusLabel: 'BİLDİRİM TESTİ',
         accentBar: 'bg-red-600',
-        borderClass:
-          'border-red-500/60 shadow-[0_18px_44px_rgba(220,38,38,0.22)] dark:shadow-[0_18px_44px_rgba(220,38,38,0.3)]',
+        borderClass: 'border-red-500/60',
         iconBgClass: 'bg-red-600 text-white',
         badgeClass: 'bg-red-600 text-white',
         scorePillClass: 'bg-red-600 text-white',
@@ -316,8 +305,8 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
                   }
                 : undefined
             }
-            className={`pointer-events-auto relative overflow-hidden rounded-[22px] border bg-white/95 dark:bg-[#191B24]/95 backdrop-blur-xl ${meta.borderClass} ${
-              canInspect ? 'cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-transform' : ''
+            className={`pointer-events-auto relative overflow-hidden rounded-[22px] border bg-white dark:bg-[#191B24] ${meta.borderClass} ${
+              canInspect ? 'cursor-pointer' : ''
             }`}
           >
             {/* Subtle top status accent bar */}
@@ -325,7 +314,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
 
             <div className="px-3.5 py-3 flex items-center gap-3">
               {/* Left: Fixed Official CegaAjans App Logo */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-zinc-200 dark:border-white/15 bg-[#E5E7EB] shadow-sm">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-zinc-200 dark:border-white/15 bg-[#E5E7EB]">
                 <img
                   src="/assets/aistudio/web-cega-logo-v3.jpg"
                   alt="CegaAjans"
@@ -371,7 +360,7 @@ export const MatchAlertStack: React.FC<MatchAlertStackProps> = ({
 
                 {/* B2 Crisp White Rounded Square with Both Real Team Logos */}
                 <div
-                  className="rounded-xl bg-white border border-zinc-200 px-1.5 py-1.5 shadow-xs flex items-center justify-center gap-1"
+                  className="rounded-xl bg-white border border-zinc-200 px-1.5 py-1.5 flex items-center justify-center gap-1"
                   aria-label={`${alert.homeTeam} - ${alert.awayTeam}`}
                 >
                   <TeamLogo

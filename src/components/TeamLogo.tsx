@@ -141,6 +141,8 @@ export const TeamLogo: React.FC<TeamLogoProps> = React.memo(({
       <img
         src={activeSrc}
         alt={alt}
+        width={48}
+        height={48}
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
@@ -160,7 +162,7 @@ export const TeamLogo: React.FC<TeamLogoProps> = React.memo(({
       role="img"
       aria-label={alt}
       title={alt}
-      className={`${sizeTokens} rounded-full bg-gradient-to-br ${paletteCls} ring-1 ring-inset shadow-xs inline-flex items-center justify-center font-display font-extrabold leading-none tracking-tight select-none shrink-0 ${textCls}`}
+      className={`${sizeTokens} rounded-full bg-gradient-to-br ${paletteCls} ring-1 ring-inset inline-flex items-center justify-center font-display font-extrabold leading-none tracking-tight select-none shrink-0 ${textCls}`}
     >
       {initials}
     </span>
