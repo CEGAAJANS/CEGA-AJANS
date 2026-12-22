@@ -14,7 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
-import type { PlayerCardSelection } from '../utils/ktffPlayers';
+import {
+  buildPlayerPhotoCandidates,
+  type PlayerCardSelection,
+} from '../utils/ktffPlayers';
 import { TeamLogo } from './TeamLogo';
 
 interface PlayerLicenseModalProps {
@@ -26,10 +29,10 @@ export const PlayerLicenseModal: React.FC<PlayerLicenseModalProps> = ({
   selection,
   onClose,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [photoAttemptIdx, setPhotoAttemptIdx] = useState(0);
 
   useEffect(() => {
-    setImgFailed(false);
+    setPhotoAttemptIdx(0);
   }, [selection?.playerName, selection?.record?.photoUrl]);
 
   useEffect(() => {
@@ -56,6 +59,11 @@ export const PlayerLicenseModal: React.FC<PlayerLicenseModalProps> = ({
     });
   }, [selection]);
 
+  const photoCandidates = useMemo(
+    () => buildPlayerPhotoCandidates(selection?.record?.photoUrl),
+    [selection?.record?.photoUrl]
+  );
+
   if (!selection) return null;
 
   const record = selection.record;
@@ -64,7 +72,9 @@ export const PlayerLicenseModal: React.FC<PlayerLicenseModalProps> = ({
   const displayLicenseNo = record?.licenseNo || (isLoading ? 'Sorgulanıyor...' : '—');
   const displayClub = record?.currentClub || selection.clubHint || 'Güncelleniyor';
   const currentClubLogo = findKtffTeamLogo(displayClub);
-  const showPhoto = Boolean(record?.photoUrl && !imgFailed);
+  const activePhotoUrl =
+    photoAttemptIdx < photoCandidates.length ? photoCandidates[photoAttemptIdx] : undefined;
+  const showPhoto = Boolean(activePhotoUrl);
   const isActive = record?.status?.toLocaleLowerCase('tr-TR').includes('aktif');
 
   const modalNode = (
@@ -111,12 +121,12 @@ export const PlayerLicenseModal: React.FC<PlayerLicenseModalProps> = ({
           <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4">
             <div className="flex items-start gap-3.5">
               <div className="relative w-16 h-20 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex items-center justify-center text-[var(--accent-text)] shrink-0">
-                {showPhoto ? (
+                {showPhoto && activePhotoUrl ? (
                   <img
-                    src={record!.photoUrl}
+                    src={activePhotoUrl}
                     alt={displayName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setImgFailed(true)}
+                    referrerPolicy={activePhotoUrl.startsWith('http') ? 'no-referrer' : undefined}
+                    onError={() => setPhotoAttemptIdx((idx) => idx + 1)}
                     className="w-full h-full object-cover object-top"
                   />
                 ) : isLoading ? (

@@ -146,7 +146,7 @@ export function mapAlbumRowToAlbum(row: SupabaseAlbumRow): Album {
     slug: `${baseSlug}-${shortId}`,
     title,
     category: (row.league || '').trim() || 'AKSA Süper Lig',
-    description: `${row.league || 'KTFF'} · ${formatAlbumDateTr(row.match_date)} karşılaşmasından CegaAjans Photography objektifine yansıyan kareler.`,
+    description: `${row.league || 'Kıbrıs Futbolu'} · ${formatAlbumDateTr(row.match_date)} karşılaşmasından CegaAjans Photography objektifine yansıyan kareler.`,
     shootDate: row.match_date || '',
     location: 'Kıbrıs',
     coverUrl: sanitizeImageUrl(row.cover_url),

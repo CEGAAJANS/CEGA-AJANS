@@ -1,5 +1,5 @@
-const CACHE_NAME = 'cegaajans-pwa-v70';
-const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v1';
+const CACHE_NAME = 'cegaajans-pwa-v71';
+const MEDIA_CACHE_NAME = 'cegaajans-media-cache-v2';
 const SYNC_STATE_CACHE = 'cegaajans-notif-sync-v1';
 const SYNC_STATE_URL = '/_cega_sync_state.json';
 const CORE_ASSETS = [
@@ -841,10 +841,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Never intercept Vite dev modules or HMR scripts
+  // Never intercept Vite dev modules, HMR scripts, or live API / photo proxy endpoints
   if (
     url.origin === self.location.origin &&
     (url.pathname.startsWith('/@') ||
+      url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/src/') ||
       url.pathname.startsWith('/node_modules/') ||
       url.searchParams.has('t') ||
@@ -871,11 +872,11 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) {
     const isExternalPublicMedia =
-      (request.destination === 'image' ||
-        url.hostname.endsWith('.r2.dev') ||
+      (url.hostname.endsWith('.r2.dev') ||
         (url.hostname.endsWith('.supabase.co') &&
           url.pathname.includes('/storage/v1/object/public/'))) &&
-      !url.hostname.includes('onesignal');
+      !url.hostname.includes('onesignal') &&
+      !url.hostname.includes('ktff.org');
 
     if (!isExternalPublicMedia) return;
 

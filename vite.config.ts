@@ -4,7 +4,7 @@ import {buildSync} from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
-import {lookupKtffPlayerLive} from './api/ktffPlayerScraper';
+import {fetchKtffPlayerPhoto, lookupKtffPlayerLive} from './api/ktffPlayerScraper';
 
 export default defineConfig(() => {
   return {
@@ -16,6 +16,35 @@ export default defineConfig(() => {
       {
         name: 'ktff-player-dev-api',
         configureServer(server) {
+          server.middlewares.use('/api/ktff-player-photo', async (req, res, next) => {
+            if (req.method !== 'GET') {
+              next();
+              return;
+            }
+            try {
+              const reqUrl = new URL(req.url || '/', 'http://localhost');
+              const rawPhotoUrl = (reqUrl.searchParams.get('url') || '').trim();
+              if (!rawPhotoUrl) {
+                res.statusCode = 400;
+                res.end('Missing url parameter');
+                return;
+              }
+              const result = await fetchKtffPlayerPhoto(rawPhotoUrl);
+              if (!result) {
+                res.statusCode = 404;
+                res.end('Photo unavailable');
+                return;
+              }
+              res.statusCode = 200;
+              res.setHeader('Content-Type', result.contentType);
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              res.end(Buffer.from(result.bytes));
+            } catch {
+              res.statusCode = 502;
+              res.end('Photo fetch failed');
+            }
+          });
+
           server.middlewares.use('/api/ktff-player', async (req, res, next) => {
             if (req.method !== 'GET') {
               next();

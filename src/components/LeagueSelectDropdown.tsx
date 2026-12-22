@@ -34,7 +34,7 @@ export const LeagueLogoBadge: React.FC<{
       {activeSrc ? (
         <img
           src={activeSrc}
-          alt={name || 'KTFF'}
+          alt={name || 'Lig Logosu'}
           width={28}
           height={28}
           loading="lazy"

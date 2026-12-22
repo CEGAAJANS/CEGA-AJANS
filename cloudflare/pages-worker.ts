@@ -1,4 +1,4 @@
-import { lookupKtffPlayerLive } from '../api/ktffPlayerScraper';
+import { fetchKtffPlayerPhoto, lookupKtffPlayerLive } from '../api/ktffPlayerScraper';
 
 const SUPABASE_URL = 'https://vgnwzczkskytuozuducz.supabase.co';
 const SUPABASE_ANON_KEY =
@@ -453,6 +453,33 @@ function withSecurityHeaders(response: Response, pathname: string): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/ktff-player-photo' && request.method === 'GET') {
+      const rawPhotoUrl = (url.searchParams.get('url') || '').trim();
+      if (!rawPhotoUrl) {
+        return withSecurityHeaders(new Response('Missing url parameter', { status: 400 }), url.pathname);
+      }
+      const result = await fetchKtffPlayerPhoto(rawPhotoUrl);
+      if (!result) {
+        return withSecurityHeaders(
+          new Response('Photo unavailable', {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store' },
+          }),
+          url.pathname
+        );
+      }
+      return withSecurityHeaders(
+        new Response(result.bytes, {
+          status: 200,
+          headers: {
+            'Content-Type': result.contentType,
+            'Cache-Control': 'public, max-age=86400, s-maxage=604800',
+          },
+        }),
+        url.pathname
+      );
+    }
 
     if (url.pathname === '/api/ktff-player' && request.method === 'GET') {
       const name = (url.searchParams.get('name') || '').trim();

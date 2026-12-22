@@ -344,6 +344,16 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
     return pool;
   }, [effectiveTimeFilter, todayMatchesPool, upcomingMatches, finishedLastWeekMatches, liveMatches]);
 
+  const allVenuePool = useMemo(
+    () =>
+      dedupeMatches([
+        ...(liveData?.liveMatches || []),
+        ...(liveData?.todayMatches || []),
+        ...(liveData?.recentResults || []),
+      ]),
+    [liveData]
+  );
+
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('tr-TR');
 
   const defaultLeagueSlug = 'all';
@@ -1152,7 +1162,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                           key={`d2-${m.id}`}
                           match={m}
                           leagueShortName={
-                            leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'KTFF'
+                            leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'Ligler'
                           }
                           hasReminder={reminderIds.has(m.id)}
                           favoriteTeam={favoriteTeam}
@@ -1162,7 +1172,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                               ? weatherByMatchId[m.id]
                               : undefined
                           }
-                          resolvedVenue={resolveMatchVenueInfo(m, null, liveData?.recentResults)}
+                          resolvedVenue={resolveMatchVenueInfo(m, null, allVenuePool)}
                           onToggleReminder={onToggleReminder}
                           onSelectMatch={onSelectMatch}
                           onOpenScoreCard={setScoreCardMatch}
@@ -1207,8 +1217,8 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     >
                       <span>
                         {lang === 'en'
-                          ? `View full season archive (${totalSeasonFinishedCount})`
-                          : `Tüm sezon geçmişini gör (${totalSeasonFinishedCount})`}
+                          ? 'View full season archive'
+                          : 'Tüm sezon geçmişini gör'}
                       </span>
                       <ArrowRight className="w-3 h-3" />
                     </button>
@@ -1725,7 +1735,7 @@ const BroadcastMatchCard = React.memo<{
                 title={
                   resolvedVenue.isConfirmedFixtureVenue
                     ? resolvedVenue.stadium
-                    : `${resolvedVenue.stadium} (KTFF kayıtlı ev sahibi sahası)`
+                    : `${resolvedVenue.stadium} (Ev sahibi kulüp sahası)`
                 }
                 className="inline-flex items-center gap-1.5 min-w-0"
               >
@@ -1741,9 +1751,9 @@ const BroadcastMatchCard = React.memo<{
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => e.stopPropagation()}
                 title={lang === 'en' ? 'Open stadium in Google Maps' : "Sahayı Google Maps'te aç"}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent-text)] hover:underline underline-offset-2 shrink-0"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent-text)] hover:underline underline-offset-2 shrink-0 whitespace-nowrap"
               >
-                <span>{lang === 'en' ? 'Map' : 'Harita'}</span>
+                <span>{lang === 'en' ? 'Venue Location' : 'Sahanın Konumu'}</span>
                 <ExternalLink className="w-2.5 h-2.5" />
               </a>
             </div>
@@ -1763,29 +1773,59 @@ const BroadcastMatchCard = React.memo<{
         </div>
       )}
 
-      {isFinished && (
+      {hasScoreline && (resolvedVenue?.stadium || isFinished) && (
         <div
           className={`${
             homeGoals.length > 0 ||
             awayGoals.length > 0 ||
             reds.length > 0 ||
             (hasScoreline && !cupMeta.hasShootoutKicks)
-              ? 'pt-2 border-t border-[var(--border-subtle)]/70'
+              ? 'pt-2.5 border-t border-[var(--border-subtle)]/70'
               : 'mt-auto pt-2.5 border-t border-[var(--border-subtle)]'
-          } flex justify-end`}
+          } flex flex-wrap items-center justify-between gap-2`}
         >
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenScoreCard(match);
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-bold text-[var(--accent-text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors duration-150 cursor-pointer"
-          >
-            <Download className="w-3 h-3" />
-            <span>Skor Kartı İndir</span>
-          </button>
+          {resolvedVenue?.stadium ? (
+            <a
+              href={resolvedVenue.googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              title={
+                resolvedVenue.isConfirmedFixtureVenue
+                  ? `${resolvedVenue.stadium} — Google Maps`
+                  : `${resolvedVenue.stadium} (Ev sahibi kulüp sahası) — Google Maps`
+              }
+              className="inline-flex items-center gap-1.5 min-w-0 max-w-full text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-text)] transition-colors group/map"
+            >
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+              <span className="truncate font-medium text-[var(--text-main)] group-hover/map:text-[var(--accent-text)]">
+                {resolvedVenue.stadium}
+              </span>
+              <span className="text-[var(--text-muted)] shrink-0">·</span>
+              <span className="font-bold text-[var(--accent-text)] group-hover/map:underline underline-offset-2 whitespace-nowrap shrink-0">
+                {lang === 'en' ? 'Venue Location' : 'Sahanın Konumu'}
+              </span>
+              <ExternalLink className="w-2.5 h-2.5 shrink-0 text-[var(--accent-text)]" />
+            </a>
+          ) : (
+            <span />
+          )}
+
+          {isFinished && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenScoreCard(match);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-bold text-[var(--accent-text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors duration-150 cursor-pointer ml-auto shrink-0"
+            >
+              <Download className="w-3 h-3" />
+              <span>Skor Kartı İndir</span>
+            </button>
+          )}
         </div>
       )}
     </div>

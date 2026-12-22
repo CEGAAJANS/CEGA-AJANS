@@ -61,12 +61,7 @@ export const QuickPortalBar: React.FC<QuickPortalBarProps> = React.memo(({
               </span>
               <div className="min-w-0">
                 <p className="font-display text-sm sm:text-[15px] font-bold text-[var(--text-main)] group-hover:text-[var(--accent-text)] transition-colors duration-150 truncate">
-                  {t('navAlbums')}{' '}
-                  {photoCount > 0 && (
-                    <span className="text-xs font-mono text-[var(--accent-text)] tabular-nums">
-                      ({photoCount.toLocaleString(locale)})
-                    </span>
-                  )}
+                  {t('navAlbums')}
                 </p>
                 <p className="text-[12.5px] text-[var(--text-muted)] truncate">
                   {albumsSubtitle}

@@ -1285,7 +1285,7 @@ export default function App() {
         }
 
         const buildCupFullTimeCopy = () => {
-          const league = rem.leagueName || 'KTFF';
+          const league = rem.leagueName || 'Canlı Skor';
           const score = currentScore || '';
           const hNum = Number.parseInt(matchedItem?.homeScore || '', 10);
           const aNum = Number.parseInt(matchedItem?.awayScore || '', 10);
@@ -1415,9 +1415,9 @@ export default function App() {
             : '⏰ Maç Başlamak Üzere!';
           const alertBody = isThirtyMinAlert
             ? minsLeft >= 25
-              ? `Maç 30 dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'KTFF'}`
-              : `Maç ${minsLeft} dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'KTFF'}`
-            : `${rem.homeTeam} - ${rem.awayTeam}${timeLabel}\n${rem.leagueName || 'KTFF'}`;
+              ? `Maç 30 dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'Canlı Skor'}`
+              : `Maç ${minsLeft} dakikaya başlayacak${timeLabel}\n${rem.leagueName || 'Canlı Skor'}`
+            : `${rem.homeTeam} - ${rem.awayTeam}${timeLabel}\n${rem.leagueName || 'Canlı Skor'}`;
           pushMatchAlert(
             {
               matchId: rem.matchId,
@@ -1445,7 +1445,7 @@ export default function App() {
             {
               matchId: rem.matchId,
               type: 'kickoff',
-              title: `🔴 Maç Başladı (${rem.leagueName || 'KTFF'})`,
+              title: `🔴 Maç Başladı (${rem.leagueName || 'Canlı Skor'})`,
               body: `${rem.homeTeam} - ${rem.awayTeam}\nKarşılaşma başladı`,
               homeTeam: rem.homeTeam,
               awayTeam: rem.awayTeam,
@@ -1556,7 +1556,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'goal',
-                title: `⚽ GOL! (${rem.leagueName || 'KTFF'})`,
+                title: `⚽ GOL! (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${normalizedCurrentScore} ${rem.awayTeam}\n${scorerLine}`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1580,7 +1580,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'halftime',
-                title: `⏱️ İlk Yarı Sona Erdi (${rem.leagueName || 'KTFF'})`,
+                title: `⏱️ İlk Yarı Sona Erdi (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nDevre Arası`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1607,7 +1607,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'secondhalf',
-                title: `🔴 2. Yarı Başladı (${rem.leagueName || 'KTFF'})`,
+                title: `🔴 2. Yarı Başladı (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nİkinci yarı başladı`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1628,7 +1628,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'extratime',
-                title: `⏱️ UZT · Uzatmalara Gidildi (${rem.leagueName || 'KTFF'})`,
+                title: `⏱️ UZT · Uzatmalara Gidildi (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nNormal süre berabere · Uzatmalar başlıyor`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1654,7 +1654,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'extratimeht',
-                title: `⏱️ UZT İY · Uzatma Devre Arası (${rem.leagueName || 'KTFF'})`,
+                title: `⏱️ UZT İY · Uzatma Devre Arası (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nUzatma ilk devresi sona erdi`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1679,7 +1679,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'extratime2h',
-                title: `🔴 UZT · Uzatma 2. Devre (${rem.leagueName || 'KTFF'})`,
+                title: `🔴 UZT · Uzatma 2. Devre (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nUzatma ikinci devresi başladı`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -1700,7 +1700,7 @@ export default function App() {
               {
                 matchId: rem.matchId,
                 type: 'penalties',
-                title: `🥅 PEN · Penaltılara Gidildi (${rem.leagueName || 'KTFF'})`,
+                title: `🥅 PEN · Penaltılara Gidildi (${rem.leagueName || 'Canlı Skor'})`,
                 body: `${rem.homeTeam} ${currentScore || ''} ${rem.awayTeam}\nSeri penaltı atışları başladı`,
                 homeTeam: rem.homeTeam,
                 awayTeam: rem.awayTeam,
@@ -2427,7 +2427,7 @@ export default function App() {
       const leagueObj =
         supabaseLeagues.find((l) => l.slug === ktffLeagueSlug) ||
         KTFF_LEAGUES.find((l) => l.slug === ktffLeagueSlug);
-      const leagueTitle = leagueObj?.name || 'KTFF Ligleri';
+      const leagueTitle = leagueObj?.name || 'Kıbrıs Ligleri';
       pageTitle = `${leagueTitle} Puan Durumu & Fikstür — CEGA AJANS`;
       ogTitle = pageTitle;
       pageDesc = `${leagueTitle} güncel puan durumu, haftalık fikstür, canlı maç skorları ve gol krallığı tablosu.`;

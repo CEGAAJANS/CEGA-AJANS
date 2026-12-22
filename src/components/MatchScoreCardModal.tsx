@@ -3,6 +3,11 @@ import { createPortal } from 'react-dom';
 import { Download, Image as ImageIcon, X } from 'lucide-react';
 import type { KtffMatchItem } from '../types';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
+import {
+  adjustHexLuminance,
+  mixHexColors,
+  resolveMatchSplitColors,
+} from '../utils/teamColorExtractor';
 
 interface MatchScoreCardModalProps {
   match: KtffMatchItem | null;
@@ -16,20 +21,14 @@ const FORMAT_DIMENSIONS: Record<CardAspectFormat, { width: number; height: numbe
   story: { width: 1080, height: 1920, label: '1080×1920 (Hikâye)' },
 };
 
-const BRAND_LOGO_URL = '/assets/cegaajans-logo-2026.webp';
+const BRAND_LOGO_URL = '/assets/aistudio/LOGO_ORJ_G_LGEL__4e3e3a94.png';
 
-// Bright CegaAjans Gold & Warm Platinum Editorial Palette
-const SITE_COLORS = {
-  bgPage: '#F4F6FA',
-  bgSurface: '#FFFFFF',
-  bgElevated: '#1C2129',
-  borderSubtle: '#CFD5E0',
-  textMain: '#1C2129',
-  textMuted: '#475569',
-  accent: '#C98A00',
-  accentBright: '#F5B82E',
-  accentText: '#9E6800',
-};
+interface TeamDualColors {
+  homePrimary: string;
+  homeSecondary: string;
+  awayPrimary: string;
+  awaySecondary: string;
+}
 
 function getTeamInitials(name: string): string {
   const words = name
@@ -43,7 +42,7 @@ function getTeamInitials(name: string): string {
   if (words.length === 1) {
     return words[0].slice(0, 2).toLocaleUpperCase('tr-TR');
   }
-  return name.slice(0, 2).toLocaleUpperCase('tr-TR') || 'KT';
+  return name.slice(0, 2).toLocaleUpperCase('tr-TR') || 'CA';
 }
 
 function loadCorsSafeImage(url?: string): Promise<HTMLImageElement | null> {
@@ -73,7 +72,6 @@ function loadCorsSafeImage(url?: string): Promise<HTMLImageElement | null> {
     img.src = url;
   });
 }
-
 
 function wrapTextLines(
   ctx: CanvasRenderingContext2D,
@@ -136,260 +134,466 @@ function drawRoundedRect(
   }
 }
 
-function drawMiniTiledCrest(
+/**
+ * Downscales the 6250×6250 transparent PNG safely onto an offscreen 1024px canvas
+ * and trims all empty transparent padding around the Cyprus/wordmark artwork.
+ */
+function buildProcessedBrandCanvas(brandImg: HTMLImageElement | null): HTMLCanvasElement | null {
+  if (!brandImg || typeof document === 'undefined') return null;
+  try {
+    const srcW = brandImg.naturalWidth || brandImg.width;
+    const srcH = brandImg.naturalHeight || brandImg.height;
+    if (!srcW || !srcH) return null;
+
+    const maxWorkSide = 1024;
+    const workScale = Math.min(1, maxWorkSide / Math.max(srcW, srcH));
+    const workW = Math.max(1, Math.round(srcW * workScale));
+    const workH = Math.max(1, Math.round(srcH * workScale));
+
+    const workCanvas = document.createElement('canvas');
+    workCanvas.width = workW;
+    workCanvas.height = workH;
+    const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+    if (!workCtx) return null;
+
+    workCtx.clearRect(0, 0, workW, workH);
+    workCtx.drawImage(brandImg, 0, 0, workW, workH);
+
+    const { data } = workCtx.getImageData(0, 0, workW, workH);
+    let minX = workW;
+    let minY = workH;
+    let maxX = -1;
+    let maxY = -1;
+
+    for (let y = 0; y < workH; y += 1) {
+      for (let x = 0; x < workW; x += 1) {
+        const alpha = data[(y * workW + x) * 4 + 3];
+        if (alpha > 14) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    if (maxX <= minX || maxY <= minY) {
+      return workCanvas;
+    }
+
+    const pad = 8;
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = cropW + pad * 2;
+    outCanvas.height = cropH + pad * 2;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return workCanvas;
+
+    outCtx.drawImage(
+      workCanvas,
+      minX,
+      minY,
+      cropW,
+      cropH,
+      pad,
+      pad,
+      cropW,
+      cropH
+    );
+    return outCanvas;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Strips any opaque white box from a club crest and turns it into a clean engraved
+ * monochrome silhouette for the Design 07 watermark corners.
+ */
+function buildWatermarkCrestCanvas(crestImg: HTMLImageElement | null): HTMLCanvasElement | null {
+  if (!crestImg || typeof document === 'undefined') return null;
+  try {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+
+    const imgW = crestImg.naturalWidth || crestImg.width || size;
+    const imgH = crestImg.naturalHeight || crestImg.height || size;
+    const scale = Math.min(size / imgW, size / imgH);
+    const drawW = imgW * scale;
+    const drawH = imgH * scale;
+    ctx.drawImage(crestImg, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
+
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const data = imgData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const a = data[i + 3];
+      if (a < 30) continue;
+
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      if (min > 224 && max - min < 26) {
+        data[i + 3] = 0;
+        continue;
+      }
+
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const shade = Math.round(luma * 0.18);
+      data[i] = shade;
+      data[i + 1] = shade;
+      data[i + 2] = shade;
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+function drawDiagonalWatermarkTextFallback(
   ctx: CanvasRenderingContext2D,
-  source: HTMLImageElement | null,
   teamName: string,
   cx: number,
   cy: number,
   radius: number
 ) {
   ctx.save();
-  ctx.globalCompositeOperation = 'multiply';
-  if (source) {
-    const innerSize = radius * 1.82;
-    const imgW = source.naturalWidth || source.width || innerSize;
-    const imgH = source.naturalHeight || source.height || innerSize;
-    const scale = Math.min(innerSize / imgW, innerSize / imgH);
-    const drawW = imgW * scale;
-    const drawH = imgH * scale;
-    ctx.drawImage(source, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
-  } else {
-    ctx.fillStyle = SITE_COLORS.textMain;
-    ctx.font = `800 ${Math.round(radius * 0.72)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(getTeamInitials(teamName), cx, cy + 1);
-  }
+  ctx.globalAlpha = 0.14;
+  ctx.strokeStyle = '#05070A';
+  ctx.fillStyle = '#05070A';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.font = `900 ${Math.round(radius * 0.65)}px "Plus Jakarta Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(getTeamInitials(teamName), cx, cy + 6);
   ctx.restore();
 }
 
-function drawMiniTiledBrand(
+/**
+ * Draws a wide, soft shaded blend band centered right on the dividing seam line
+ * so the two clubs' dual-color halves transition smoothly with depth instead of clashing.
+ */
+function drawFeatheredSeamBlend(
   ctx: CanvasRenderingContext2D,
-  brandImg: HTMLImageElement | null,
-  cx: number,
-  cy: number
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  bandWidth: number
 ) {
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  // Unit perpendicular normal to seam line
+  const nx = -dy / len;
+  const ny = dx / len;
+  const half = bandWidth / 2;
+
   ctx.save();
-  ctx.globalCompositeOperation = 'multiply';
-  if (brandImg) {
-    const maxW = 104;
-    const maxH = 44;
-    const imgW = brandImg.naturalWidth || brandImg.width || maxW;
-    const imgH = brandImg.naturalHeight || brandImg.height || maxH;
-    const scale = Math.min(maxW / imgW, maxH / imgH);
-    const drawW = imgW * scale;
-    const drawH = imgH * scale;
-    ctx.drawImage(brandImg, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
-  } else {
-    ctx.fillStyle = SITE_COLORS.accentText;
-    ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CEGAAJANS', cx, cy);
-  }
+  const seamShadowGrad = ctx.createLinearGradient(
+    mx - nx * half,
+    my - ny * half,
+    mx + nx * half,
+    my + ny * half
+  );
+  seamShadowGrad.addColorStop(0, 'rgba(6, 9, 15, 0)');
+  seamShadowGrad.addColorStop(0.28, 'rgba(6, 9, 15, 0.24)');
+  seamShadowGrad.addColorStop(0.5, 'rgba(6, 9, 15, 0.56)');
+  seamShadowGrad.addColorStop(0.72, 'rgba(6, 9, 15, 0.24)');
+  seamShadowGrad.addColorStop(1, 'rgba(6, 9, 15, 0)');
+
+  ctx.strokeStyle = seamShadowGrad;
+  ctx.lineWidth = bandWidth;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(x1 - (dx / len) * 240, y1 - (dy / len) * 240);
+  ctx.lineTo(x2 + (dx / len) * 240, y2 + (dy / len) * 240);
+  ctx.stroke();
+
+  // Whisper-thin center glint
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
   ctx.restore();
 }
 
-function drawSitePatternBackdrop(
+function drawDesign07Backdrop(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
+  isStory: boolean,
+  colors: TeamDualColors,
   homeImg: HTMLImageElement | null,
   awayImg: HTMLImageElement | null,
-  brandImg: HTMLImageElement | null,
   homeTeam: string,
   awayTeam: string
 ) {
-  // 1. Bright Warm Pearl-Ivory -> Soft Platinum Base Gradient
-  const baseGrad = ctx.createLinearGradient(0, 0, width, height);
-  baseGrad.addColorStop(0, '#FFFFFF');
-  baseGrad.addColorStop(0.48, '#F2F4F8');
-  baseGrad.addColorStop(1, '#E5EAF2');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, width, height);
+  const { homePrimary, homeSecondary, awayPrimary, awaySecondary } = colors;
+  const homeMid = mixHexColors(homePrimary, homeSecondary, 0.48);
+  const awayMid = mixHexColors(awayPrimary, awaySecondary, 0.48);
 
-  // 2. Warm CegaAjans Golden-Amber Lighting Sweeps
+  // Seam coordinates:
+  // Story (1080x1920): gentle slanted horizontal split matching vertical Home-top / Away-bottom layout
+  // Square (1080x1080): diagonal split matching horizontal Home-left / Away-right layout
+  const sX1 = isStory ? 0 : width * 0.72;
+  const sY1 = isStory ? height * 0.555 : 0;
+  const sX2 = isStory ? width : width * 0.28;
+  const sY2 = isStory ? height * 0.445 : height;
+
+  // 1. Home Half (Dual-Color Shaded Gradient + Engraved Crest Watermark)
   ctx.save();
-  const topGoldGlow = ctx.createRadialGradient(width * 0.16, height * 0.08, 30, width * 0.16, height * 0.08, width * 0.85);
-  topGoldGlow.addColorStop(0, 'rgba(245, 184, 46, 0.24)');
-  topGoldGlow.addColorStop(0.55, 'rgba(245, 184, 46, 0.08)');
-  topGoldGlow.addColorStop(1, 'rgba(245, 184, 46, 0)');
-  ctx.fillStyle = topGoldGlow;
-  ctx.fillRect(0, 0, width, height);
-
-  const botGoldGlow = ctx.createRadialGradient(width * 0.86, height * 0.90, 20, width * 0.86, height * 0.90, width * 0.78);
-  botGoldGlow.addColorStop(0, 'rgba(201, 138, 0, 0.18)');
-  botGoldGlow.addColorStop(0.6, 'rgba(245, 184, 46, 0.06)');
-  botGoldGlow.addColorStop(1, 'rgba(245, 184, 46, 0)');
-  ctx.fillStyle = botGoldGlow;
-  ctx.fillRect(0, 0, width, height);
-
-  // Subtle diagonal gold sash ribbon
-  ctx.fillStyle = 'rgba(245, 184, 46, 0.07)';
   ctx.beginPath();
-  ctx.moveTo(width * 0.35, 0);
-  ctx.lineTo(width * 0.56, 0);
-  ctx.lineTo(width * 0.24, height);
-  ctx.lineTo(width * 0.03, height);
+  if (isStory) {
+    ctx.moveTo(0, 0);
+    ctx.lineTo(width, 0);
+    ctx.lineTo(sX2, sY2);
+    ctx.lineTo(sX1, sY1);
+  } else {
+    ctx.moveTo(0, 0);
+    ctx.lineTo(sX1, sY1);
+    ctx.lineTo(sX2, sY2);
+    ctx.lineTo(0, height);
+  }
   ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  ctx.clip();
 
-  // 3. Repeating Small Team Crests + CegaAjans Logo Wallpaper Pattern
-  ctx.save();
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate((-14 * Math.PI) / 180);
+  const homeGrad = isStory
+    ? ctx.createLinearGradient(width * 0.14, 0, width * 0.86, height * 0.56)
+    : ctx.createLinearGradient(0, 0, width * 0.64, height * 0.86);
+  homeGrad.addColorStop(0, homePrimary);
+  homeGrad.addColorStop(0.52, homeMid);
+  homeGrad.addColorStop(1, homeSecondary);
+  ctx.fillStyle = homeGrad;
+  ctx.fillRect(0, 0, width, height);
 
-  const diagSpan = Math.ceil(Math.hypot(width, height) * 0.65);
-  const stepX = 162;
-  const stepY = 128;
-  const miniRadius = 31;
+  // Soft shaded corner glow for Home
+  const homeSpot = ctx.createRadialGradient(
+    width * 0.24,
+    isStory ? height * 0.21 : height * 0.25,
+    24,
+    width * 0.24,
+    isStory ? height * 0.21 : height * 0.25,
+    width * 0.72
+  );
+  homeSpot.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+  homeSpot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = homeSpot;
+  ctx.fillRect(0, 0, width, height);
 
-  ctx.globalAlpha = 0.125;
-  let rowIdx = 0;
-  for (let y = -diagSpan; y <= diagSpan; y += stepY) {
-    const xShift = rowIdx % 2 === 1 ? stepX / 2 : 0;
-    let colIdx = 0;
-    for (let x = -diagSpan; x <= diagSpan; x += stepX) {
-      const slot = (((rowIdx + colIdx) % 3) + 3) % 3;
-      if (slot === 0) {
-        drawMiniTiledCrest(ctx, homeImg, homeTeam, x + xShift, y, miniRadius);
-      } else if (slot === 1) {
-        drawMiniTiledBrand(ctx, brandImg, x + xShift, y);
-      } else {
-        drawMiniTiledCrest(ctx, awayImg, awayTeam, x + xShift, y, miniRadius);
-      }
-      colIdx += 1;
-    }
-    rowIdx += 1;
+  const homeWatermark = buildWatermarkCrestCanvas(homeImg);
+  const homeWmRadius = isStory ? 290 : 230;
+  const homeWmX = isStory ? width * 0.23 : width * 0.21;
+  const homeWmY = isStory ? height * 0.26 : height * 0.27;
+  if (homeWatermark) {
+    ctx.save();
+    ctx.translate(homeWmX, homeWmY);
+    ctx.rotate((-10 * Math.PI) / 180);
+    ctx.globalAlpha = 0.20;
+    ctx.drawImage(
+      homeWatermark,
+      -homeWmRadius,
+      -homeWmRadius,
+      homeWmRadius * 2,
+      homeWmRadius * 2
+    );
+    ctx.restore();
+  } else {
+    drawDiagonalWatermarkTextFallback(ctx, homeTeam, homeWmX, homeWmY, homeWmRadius * 0.75);
   }
   ctx.restore();
 
-  // 4. Crisp Editorial Frame Border + Top/Bottom Gold Accent Bars
+  // 2. Away Half (Dual-Color Shaded Gradient + Engraved Crest Watermark)
   ctx.save();
-  drawRoundedRect(ctx, 24, 24, width - 48, height - 48, 22);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = SITE_COLORS.borderSubtle;
-  ctx.stroke();
-
-  const goldRibbon = ctx.createLinearGradient(62, 24, width - 62, 24);
-  goldRibbon.addColorStop(0, SITE_COLORS.accent);
-  goldRibbon.addColorStop(0.5, SITE_COLORS.accentBright);
-  goldRibbon.addColorStop(1, SITE_COLORS.accent);
-  ctx.strokeStyle = goldRibbon;
-  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(62, 24);
-  ctx.lineTo(width - 62, 24);
-  ctx.stroke();
+  if (isStory) {
+    ctx.moveTo(sX1, sY1);
+    ctx.lineTo(sX2, sY2);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+  } else {
+    ctx.moveTo(sX1, sY1);
+    ctx.lineTo(width, 0);
+    ctx.lineTo(width, height);
+    ctx.lineTo(sX2, sY2);
+  }
+  ctx.closePath();
+  ctx.clip();
+
+  const awayGrad = isStory
+    ? ctx.createLinearGradient(width * 0.14, height * 0.45, width * 0.88, height)
+    : ctx.createLinearGradient(width * 0.34, height * 0.14, width, height);
+  awayGrad.addColorStop(0, awaySecondary);
+  awayGrad.addColorStop(0.48, awayMid);
+  awayGrad.addColorStop(1, awayPrimary);
+  ctx.fillStyle = awayGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  const awaySpot = ctx.createRadialGradient(
+    width * 0.76,
+    isStory ? height * 0.77 : height * 0.75,
+    24,
+    width * 0.76,
+    isStory ? height * 0.77 : height * 0.75,
+    width * 0.72
+  );
+  awaySpot.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+  awaySpot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = awaySpot;
+  ctx.fillRect(0, 0, width, height);
+
+  const awayWatermark = buildWatermarkCrestCanvas(awayImg);
+  const awayWmRadius = isStory ? 290 : 230;
+  const awayWmX = isStory ? width * 0.77 : width * 0.79;
+  const awayWmY = isStory ? height * 0.75 : height * 0.74;
+  if (awayWatermark) {
+    ctx.save();
+    ctx.translate(awayWmX, awayWmY);
+    ctx.rotate((10 * Math.PI) / 180);
+    ctx.globalAlpha = 0.20;
+    ctx.drawImage(
+      awayWatermark,
+      -awayWmRadius,
+      -awayWmRadius,
+      awayWmRadius * 2,
+      awayWmRadius * 2
+    );
+    ctx.restore();
+  } else {
+    drawDiagonalWatermarkTextFallback(ctx, awayTeam, awayWmX, awayWmY, awayWmRadius * 0.75);
+  }
+  ctx.restore();
+
+  // 3. Soft Shaded Seam Transition Between Home & Away Dual-Color Regions
+  drawFeatheredSeamBlend(ctx, sX1, sY1, sX2, sY2, isStory ? 240 : 190);
+
+  // 4. Smooth Top & Bottom Vignette Scrims for Header & Footer Legibility
+  ctx.save();
+  const topScrimH = isStory ? 440 : 295;
+  const topScrim = ctx.createLinearGradient(0, 0, 0, topScrimH);
+  topScrim.addColorStop(0, 'rgba(8, 12, 18, 0.62)');
+  topScrim.addColorStop(0.55, 'rgba(8, 12, 18, 0.26)');
+  topScrim.addColorStop(1, 'rgba(8, 12, 18, 0)');
+  ctx.fillStyle = topScrim;
+  ctx.fillRect(0, 0, width, topScrimH);
+
+  const botScrimStart = height - (isStory ? 290 : 210);
+  const botScrim = ctx.createLinearGradient(0, botScrimStart, 0, height);
+  botScrim.addColorStop(0, 'rgba(8, 12, 18, 0)');
+  botScrim.addColorStop(0.5, 'rgba(8, 12, 18, 0.30)');
+  botScrim.addColorStop(1, 'rgba(8, 12, 18, 0.68)');
+  ctx.fillStyle = botScrim;
+  ctx.fillRect(0, botScrimStart, width, height - botScrimStart);
   ctx.restore();
 }
 
-function drawUnifiedHeader(
+function drawDesign07Header(
   ctx: CanvasRenderingContext2D,
   width: number,
   isStory: boolean,
   brandImg: HTMLImageElement | null,
   match: KtffMatchItem
 ): number {
-  const padX = isStory ? 62 : 58;
-  const topY = isStory ? 54 : 46;
-  const rowH = isStory ? 116 : 98;
+  const topY = isStory ? 62 : 40;
+  const processedBrand = buildProcessedBrandCanvas(brandImg);
 
-  // Integrated Header: CegaAjans Logo Left (multiply-blended seamlessly) + League & Date Right
+  let nextY = topY;
   ctx.save();
-  const logoMaxW = isStory ? 265 : 230;
-  const logoMaxH = isStory ? 96 : 82;
-  const logoCenterY = topY + rowH / 2;
+  if (processedBrand) {
+    const maxW = isStory ? 470 : 390;
+    const maxH = isStory ? 148 : 118;
+    const scale = Math.min(maxW / processedBrand.width, maxH / processedBrand.height);
+    const drawW = processedBrand.width * scale;
+    const drawH = processedBrand.height * scale;
+    const drawX = width / 2 - drawW / 2;
 
-  if (brandImg) {
-    const imgW = brandImg.naturalWidth || brandImg.width || logoMaxW;
-    const imgH = brandImg.naturalHeight || brandImg.height || logoMaxH;
-    const scale = Math.min(logoMaxW / imgW, logoMaxH / imgH);
-    const drawW = imgW * scale;
-    const drawH = imgH * scale;
-    const drawX = padX;
-    const drawY = logoCenterY - drawH / 2;
-
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(brandImg, drawX, drawY, drawW, drawH);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(processedBrand, drawX, topY, drawW, drawH);
+    nextY = topY + drawH + (isStory ? 26 : 16);
   } else {
-    ctx.fillStyle = SITE_COLORS.accentText;
-    ctx.font = `900 ${isStory ? 34 : 30}px "Plus Jakarta Sans", sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CEGAAJANS', padX, logoCenterY);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 ${isStory ? 44 : 36}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('CegaAjans', width / 2, topY);
+    nextY = topY + (isStory ? 60 : 50);
   }
   ctx.restore();
 
   ctx.save();
-  const rightX = width - padX;
-  const textMaxW = width - padX * 2 - logoMaxW - 28;
-  const leagueTitle = (match.leagueName || 'KTFF').toLocaleUpperCase('tr-TR');
+  const leagueTitle = (match.leagueName || 'CEGAAJANS').toLocaleUpperCase('tr-TR');
   const dateText = match.dateLabel || match.shortDate || '';
   const metaSubtitle = dateText ? `MAÇ SONUCU  ·  ${dateText}` : 'MAÇ SONUCU';
 
-  ctx.font = `800 ${isStory ? 31 : 27}px "Plus Jakarta Sans", sans-serif`;
-  const leagueLines = wrapTextLines(ctx, leagueTitle, textMaxW, 2);
-  const lineStep = isStory ? 37 : 32;
-  const totalTextH = leagueLines.length * lineStep + (isStory ? 30 : 26);
-  let textY = topY + (rowH - totalTextH) / 2 + 2;
-
-  ctx.fillStyle = SITE_COLORS.accentText;
-  ctx.textAlign = 'right';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = `800 ${isStory ? 29 : 25}px "Plus Jakarta Sans", sans-serif`;
+  const leagueLines = wrapTextLines(ctx, leagueTitle, width - 140, 2);
+  const lineStep = isStory ? 35 : 30;
   for (const line of leagueLines) {
-    ctx.fillText(line, rightX, textY);
-    textY += lineStep;
+    ctx.fillText(line, width / 2, nextY);
+    nextY += lineStep;
   }
 
-  ctx.fillStyle = SITE_COLORS.textMuted;
-  ctx.font = `600 ${isStory ? 22 : 19}px "Inter", sans-serif`;
-  ctx.fillText(metaSubtitle, rightX, textY + 6);
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.90)';
+  ctx.font = `600 ${isStory ? 21 : 19}px "Inter", sans-serif`;
+  ctx.fillText(metaSubtitle, width / 2, nextY + 6);
+  nextY += isStory ? 40 : 32;
   ctx.restore();
 
-  const dividerY = topY + rowH + (isStory ? 22 : 18);
-  ctx.save();
-  const lineGrad = ctx.createLinearGradient(padX, dividerY, width - padX, dividerY);
-  lineGrad.addColorStop(0, SITE_COLORS.accent);
-  lineGrad.addColorStop(0.55, SITE_COLORS.accentBright);
-  lineGrad.addColorStop(1, SITE_COLORS.borderSubtle);
-  ctx.strokeStyle = lineGrad;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(padX, dividerY);
-  ctx.lineTo(width - padX, dividerY);
-  ctx.stroke();
-  ctx.restore();
-
-  return dividerY;
+  return nextY;
 }
 
-function drawTeamCrestOrLogo(
+function drawBadgeCrestInCard(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   radius: number,
   teamName: string,
+  primaryColor: string,
+  secondaryColor: string,
   logoImg: HTMLImageElement | null
 ) {
   ctx.save();
-  ctx.shadowColor = 'rgba(28, 33, 41, 0.16)';
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 8;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 6;
 
   ctx.beginPath();
-  ctx.arc(cx, cy, radius + 6, 0, Math.PI * 2);
-  ctx.fillStyle = SITE_COLORS.bgSurface;
+  ctx.arc(cx, cy, radius + 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = SITE_COLORS.accent;
+  ctx.lineWidth = 5;
+  const ringGrad = ctx.createLinearGradient(
+    cx - radius,
+    cy - radius,
+    cx + radius,
+    cy + radius
+  );
+  ringGrad.addColorStop(0, adjustHexLuminance(primaryColor, +0.18));
+  ringGrad.addColorStop(1, adjustHexLuminance(secondaryColor, +0.18));
+  ctx.strokeStyle = ringGrad;
   ctx.stroke();
 
   if (logoImg) {
@@ -399,7 +603,7 @@ function drawTeamCrestOrLogo(
     ctx.fill();
     ctx.clip();
 
-    const innerSize = radius * 1.48;
+    const innerSize = radius * 1.54;
     const imgW = logoImg.naturalWidth || logoImg.width || innerSize;
     const imgH = logoImg.naturalHeight || logoImg.height || innerSize;
     const scale = Math.min(innerSize / imgW, innerSize / imgH);
@@ -409,10 +613,13 @@ function drawTeamCrestOrLogo(
   } else {
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = SITE_COLORS.bgElevated;
+    const fillGrad = ctx.createLinearGradient(cx - radius, cy, cx + radius, cy);
+    fillGrad.addColorStop(0, primaryColor);
+    fillGrad.addColorStop(1, secondaryColor);
+    ctx.fillStyle = fillGrad;
     ctx.fill();
 
-    ctx.fillStyle = SITE_COLORS.accentBright;
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 ${Math.round(radius * 0.65)}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -421,321 +628,468 @@ function drawTeamCrestOrLogo(
   ctx.restore();
 }
 
-function drawScoreTile(
+function renderStoryVerticalBody(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  value: string,
-  fontScale = 1
+  width: number,
+  height: number,
+  headerBottomY: number,
+  match: KtffMatchItem,
+  homeImg: HTMLImageElement | null,
+  awayImg: HTMLImageElement | null,
+  colors: TeamDualColors
 ) {
-  ctx.save();
-  ctx.shadowColor = 'rgba(28, 33, 41, 0.22)';
-  ctx.shadowBlur = 22;
-  ctx.shadowOffsetY = 8;
+  const goalEvents = (match.events || []).filter((e) => e.type === 'goal');
+  const homeGoals = goalEvents.filter((e) => e.side === 'home').slice(0, 4);
+  const awayGoals = goalEvents.filter((e) => e.side === 'away').slice(0, 4);
+  const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
+  const maxGoalRows = Math.max(homeGoals.length, awayGoals.length);
 
-  drawRoundedRect(ctx, x, y, w, h, 24);
-  const tileGrad = ctx.createLinearGradient(x, y, x, y + h);
-  tileGrad.addColorStop(0, '#262E3D');
-  tileGrad.addColorStop(1, '#141820');
-  ctx.fillStyle = tileGrad;
+  const subInfo = match.penaltyScoreText
+    ? `PENALTILAR: ${match.penaltyScoreText}`
+    : match.halfTimeScore
+      ? `İLK YARI: ${match.halfTimeScore}`
+      : '';
+
+  const footerReserve = 158;
+  const stageTop = headerBottomY + 26;
+  const stageBottom = height - footerReserve;
+  const availableH = stageBottom - stageTop;
+
+  const scorersCardH = hasGoals ? 44 + maxGoalRows * 38 : 0;
+  const scorersGap = hasGoals ? 28 : 0;
+
+  const cardW = 860;
+  const cardX = (width - cardW) / 2;
+  const maxCardH = availableH - scorersCardH - scorersGap;
+  const cardH = Math.min(890, Math.max(760, maxCardH));
+  const combinedH = cardH + scorersGap + scorersCardH;
+  const cardY = Math.max(stageTop, stageTop + (availableH - combinedH) * 0.45);
+
+  // 1. Tall Vertical Frosted Dark-Glass Card
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+  ctx.shadowBlur = 48;
+  ctx.shadowOffsetY = 18;
+
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
+  const glassGrad = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+  glassGrad.addColorStop(0, 'rgba(13, 17, 25, 0.90)');
+  glassGrad.addColorStop(0.5, 'rgba(18, 24, 34, 0.87)');
+  glassGrad.addColorStop(1, 'rgba(12, 16, 23, 0.91)');
+  ctx.fillStyle = glassGrad;
   ctx.fill();
 
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = SITE_COLORS.accentBright;
-  ctx.stroke();
-
-  const trimmed = value.trim() || '0';
-  const baseFont = trimmed.length >= 2 ? 72 : 88;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `800 ${Math.round(baseFont * fontScale)}px "JetBrains Mono", "Plus Jakarta Sans", monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(trimmed, x + w / 2, y + h / 2 + 4);
-  ctx.restore();
-}
-
-function renderStoryBalancedLayout(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  headerBottomY: number,
-  match: KtffMatchItem,
-  homeImg: HTMLImageElement | null,
-  awayImg: HTMLImageElement | null
-) {
-  const footerTopY = height - 134;
-  const stageTop = headerBottomY + 26;
-  const stageBottom = footerTopY - 22;
-  const midY = (stageTop + stageBottom) / 2;
-
-  const subInfo = match.penaltyScoreText
-    ? `PENALTILAR: ${match.penaltyScoreText}`
-    : match.halfTimeScore
-      ? `İLK YARI: ${match.halfTimeScore}`
-      : '';
-
-  const tileW = 166;
-  const tileH = 178;
-  const tileGap = 54;
-  const totalScoreW = tileW * 2 + tileGap;
-  const scoreStartX = width / 2 - totalScoreW / 2;
-  const scoreY = midY - tileH / 2 - (subInfo ? 14 : 0);
-  const scoreZoneHalfH = subInfo ? 136 : 112;
-
-  // Flanking gold lines framing center score block
   ctx.save();
-  const wingGap = 32;
-  const leftLineGrad = ctx.createLinearGradient(64, midY, scoreStartX - wingGap, midY);
-  leftLineGrad.addColorStop(0, 'rgba(245, 184, 46, 0)');
-  leftLineGrad.addColorStop(1, SITE_COLORS.accent);
-  ctx.strokeStyle = leftLineGrad;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(64, scoreY + tileH / 2);
-  ctx.lineTo(scoreStartX - wingGap, scoreY + tileH / 2);
-  ctx.stroke();
+  ctx.clip();
+  // Subtle top glass sheen
+  const topSheen = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH * 0.3);
+  topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+  topSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = topSheen;
+  ctx.fillRect(cardX, cardY, cardW, cardH * 0.3);
 
-  const rightLineStart = scoreStartX + totalScoreW + wingGap;
-  const rightLineGrad = ctx.createLinearGradient(rightLineStart, midY, width - 64, midY);
-  rightLineGrad.addColorStop(0, SITE_COLORS.accent);
-  rightLineGrad.addColorStop(1, 'rgba(245, 184, 46, 0)');
-  ctx.strokeStyle = rightLineGrad;
-  ctx.beginPath();
-  ctx.moveTo(rightLineStart, scoreY + tileH / 2);
-  ctx.lineTo(width - 64, scoreY + tileH / 2);
+  // Dual-color top bar accent for Home & bottom bar accent for Away
+  const topBarGrad = ctx.createLinearGradient(cardX + 90, 0, cardX + cardW - 90, 0);
+  topBarGrad.addColorStop(0, adjustHexLuminance(colors.homePrimary, +0.16));
+  topBarGrad.addColorStop(1, adjustHexLuminance(colors.homeSecondary, +0.16));
+  ctx.fillStyle = topBarGrad;
+  ctx.fillRect(cardX + 90, cardY, cardW - 180, 6);
+
+  const botBarGrad = ctx.createLinearGradient(cardX + 90, 0, cardX + cardW - 90, 0);
+  botBarGrad.addColorStop(0, adjustHexLuminance(colors.awaySecondary, +0.16));
+  botBarGrad.addColorStop(1, adjustHexLuminance(colors.awayPrimary, +0.16));
+  ctx.fillStyle = botBarGrad;
+  ctx.fillRect(cardX + 90, cardY + cardH - 6, cardW - 180, 6);
+  ctx.restore();
+
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
   ctx.stroke();
   ctx.restore();
 
-  drawScoreTile(ctx, scoreStartX, scoreY, tileW, tileH, `${match.homeScore ?? '-'}`, 1.08);
-  drawScoreTile(
+  // Vertical Layout Centers inside card
+  const cx = width / 2;
+  const crestRadius = 86;
+
+  // Top: Home Crest + Name
+  const homeCrestCy = cardY + 132;
+  drawBadgeCrestInCard(
     ctx,
-    scoreStartX + tileW + tileGap,
-    scoreY,
-    tileW,
-    tileH,
-    `${match.awayScore ?? '-'}`,
-    1.08
+    cx,
+    homeCrestCy,
+    crestRadius,
+    match.homeTeam,
+    colors.homePrimary,
+    colors.homeSecondary,
+    homeImg
   );
 
   ctx.save();
-  ctx.fillStyle = SITE_COLORS.accent;
-  const colonY = scoreY + tileH / 2;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const homeLines = wrapTextLines(ctx, match.homeTeam, cardW - 120, 2);
+  let hy = homeCrestCy + crestRadius + 24;
+  for (const line of homeLines) {
+    ctx.fillText(line, cx, hy);
+    hy += 38;
+  }
+  ctx.restore();
+
+  // Center: Horizontal Divider Wings + Crisp Score + SubInfo
+  const scoreCy = cardY + cardH * 0.505 - (subInfo ? 14 : 0);
+  const homeScoreText = `${match.homeScore ?? '-'}`.trim();
+  const awayScoreText = `${match.awayScore ?? '-'}`.trim();
+  const scoreDisplay = `${homeScoreText} : ${awayScoreText}`;
+  const isWideScore = homeScoreText.length >= 2 || awayScoreText.length >= 2;
+  const scoreFontPx = isWideScore ? 102 : 124;
+
+  // Subtle fading horizontal lines flanking the score
+  ctx.save();
+  const leftLine = ctx.createLinearGradient(cardX + 76, scoreCy, cx - 145, scoreCy);
+  leftLine.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  leftLine.addColorStop(1, 'rgba(255, 255, 255, 0.24)');
+  ctx.strokeStyle = leftLine;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(width / 2, colonY - 18, 6.5, 0, Math.PI * 2);
-  ctx.arc(width / 2, colonY + 18, 6.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(cardX + 76, scoreCy);
+  ctx.lineTo(cx - 145, scoreCy);
+  ctx.stroke();
+
+  const rightLine = ctx.createLinearGradient(cx + 145, scoreCy, cardX + cardW - 76, scoreCy);
+  rightLine.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+  rightLine.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.strokeStyle = rightLine;
+  ctx.beginPath();
+  ctx.moveTo(cx + 145, scoreCy);
+  ctx.lineTo(cardX + cardW - 76, scoreCy);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 ${scoreFontPx}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+  ctx.shadowBlur = 16;
+  ctx.fillText(scoreDisplay, cx, scoreCy);
+  ctx.restore();
 
   if (subInfo) {
-    ctx.fillStyle = SITE_COLORS.accentText;
+    ctx.save();
+    ctx.fillStyle = '#FCD34D';
     ctx.font = '700 22px "JetBrains Mono", "Inter", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(subInfo, width / 2, scoreY + tileH + 34);
+    ctx.fillText(subInfo, cx, scoreCy + 76);
+    ctx.restore();
+  }
+
+  // Bottom: Away Crest + Name
+  const awayCrestCy = cardY + cardH - 196;
+  drawBadgeCrestInCard(
+    ctx,
+    cx,
+    awayCrestCy,
+    crestRadius,
+    match.awayTeam,
+    colors.awayPrimary,
+    colors.awaySecondary,
+    awayImg
+  );
+
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const awayLines = wrapTextLines(ctx, match.awayTeam, cardW - 120, 2);
+  let ay = awayCrestCy + crestRadius + 24;
+  for (const line of awayLines) {
+    ctx.fillText(line, cx, ay);
+    ay += 38;
   }
   ctx.restore();
 
-  const topZoneStart = stageTop;
-  const topZoneEnd = midY - scoreZoneHalfH;
-  const botZoneStart = midY + scoreZoneHalfH;
-  const botZoneEnd = stageBottom;
-
-  const goalEvents = (match.events || []).filter((e) => e.type === 'goal');
-  const homeGoals = goalEvents.filter((e) => e.side === 'home').slice(0, 4);
-  const awayGoals = goalEvents.filter((e) => e.side === 'away').slice(0, 4);
-
-  const renderTeamZone = (
-    zoneTop: number,
-    zoneBot: number,
-    teamName: string,
-    logoImg: HTMLImageElement | null,
-    goals: typeof homeGoals
-  ) => {
-    const zoneH = zoneBot - zoneTop;
-    const crestRadius = 114;
-    const crestY = zoneTop + zoneH * 0.34;
-    drawTeamCrestOrLogo(ctx, width / 2, crestY, crestRadius, teamName, logoImg);
-
+  // 2. Translucent Goal Scorers Strip Below Vertical Card
+  if (hasGoals) {
+    const scorersY = cardY + cardH + scorersGap;
     ctx.save();
-    ctx.fillStyle = SITE_COLORS.textMain;
-    ctx.font = '800 42px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
+    drawRoundedRect(ctx, cardX, scorersY, cardW, scorersCardH, 24);
+    ctx.fillStyle = 'rgba(11, 15, 22, 0.74)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx, scorersY + 18);
+    ctx.lineTo(cx, scorersY + scorersCardH - 18);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+    ctx.font = '600 22px "Inter", sans-serif';
     ctx.textBaseline = 'top';
-    const nameLines = wrapTextLines(ctx, teamName, 860, 2);
-    let ny = crestY + crestRadius + 28;
-    for (const line of nameLines) {
-      ctx.fillText(line, width / 2, ny);
-      ny += 50;
+    ctx.textAlign = 'center';
+
+    const rowStep = 38;
+    let gy = scorersY + 22;
+    for (const g of homeGoals) {
+      const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
+      ctx.fillText(wrapTextLines(ctx, label, cardW / 2 - 52, 1)[0], cardX + cardW * 0.25, gy);
+      gy += rowStep;
     }
 
-    if (goals.length > 0) {
-      ctx.font = '600 26px "Inter", sans-serif';
-      ctx.fillStyle = SITE_COLORS.textMuted;
-      let gy = ny + 14;
-      for (const g of goals) {
-        if (gy + 32 > zoneBot - 8) break;
-        const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
-        ctx.fillText(wrapTextLines(ctx, label, 840, 1)[0], width / 2, gy);
-        gy += 35;
-      }
+    gy = scorersY + 22;
+    for (const g of awayGoals) {
+      const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
+      ctx.fillText(wrapTextLines(ctx, label, cardW / 2 - 52, 1)[0], cardX + cardW * 0.75, gy);
+      gy += rowStep;
     }
     ctx.restore();
-  };
+  }
 
-  renderTeamZone(topZoneStart, topZoneEnd, match.homeTeam, homeImg, homeGoals);
-  renderTeamZone(botZoneStart, botZoneEnd, match.awayTeam, awayImg, awayGoals);
-
+  // 3. Bottom Stadium & Website Footer
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+  ctx.shadowBlur = 10;
+
   if (match.stadium) {
-    ctx.fillStyle = SITE_COLORS.textMuted;
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
     ctx.font = '600 24px "Inter", sans-serif';
-    ctx.fillText(match.stadium, width / 2, height - 102);
+    ctx.fillText(match.stadium, cx, height - 102);
   }
-  ctx.fillStyle = SITE_COLORS.textMain;
-  ctx.font = '700 24px "Inter", sans-serif';
-  ctx.fillText('cegaajansphoto.com', width / 2, height - 58);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 25px "Inter", sans-serif';
+  ctx.fillText('cegaajansphoto.com', cx, height - 56);
   ctx.restore();
 }
 
-function renderSquareBalancedLayout(
+function renderSquareHorizontalBody(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   headerBottomY: number,
   match: KtffMatchItem,
   homeImg: HTMLImageElement | null,
-  awayImg: HTMLImageElement | null
+  awayImg: HTMLImageElement | null,
+  colors: TeamDualColors
 ) {
-  const crestsY = Math.max(430, headerBottomY + 250);
-  const crestRadius = 98;
-  const leftX = width * 0.20;
-  const rightX = width * 0.80;
-
-  drawTeamCrestOrLogo(ctx, leftX, crestsY, crestRadius, match.homeTeam, homeImg);
-  drawTeamCrestOrLogo(ctx, rightX, crestsY, crestRadius, match.awayTeam, awayImg);
-
-  const tileW = 128;
-  const tileH = 142;
-  const tileGap = 44;
-  const totalScoreW = tileW * 2 + tileGap;
-  const scoreStartX = width / 2 - totalScoreW / 2;
-  const scoreY = crestsY - tileH / 2;
-
-  drawScoreTile(ctx, scoreStartX, scoreY, tileW, tileH, `${match.homeScore ?? '-'}`, 1);
-  drawScoreTile(
-    ctx,
-    scoreStartX + tileW + tileGap,
-    scoreY,
-    tileW,
-    tileH,
-    `${match.awayScore ?? '-'}`,
-    1
-  );
-
-  ctx.save();
-  ctx.fillStyle = SITE_COLORS.accent;
-  ctx.beginPath();
-  ctx.arc(width / 2, crestsY - 15, 5.5, 0, Math.PI * 2);
-  ctx.arc(width / 2, crestsY + 15, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  const goalEvents = (match.events || []).filter((e) => e.type === 'goal');
+  const homeGoals = goalEvents.filter((e) => e.side === 'home').slice(0, 4);
+  const awayGoals = goalEvents.filter((e) => e.side === 'away').slice(0, 4);
+  const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
+  const maxGoalRows = Math.max(homeGoals.length, awayGoals.length);
 
   const subInfo = match.penaltyScoreText
     ? `PENALTILAR: ${match.penaltyScoreText}`
     : match.halfTimeScore
       ? `İLK YARI: ${match.halfTimeScore}`
       : '';
+
+  const footerReserve = 128;
+  const cardW = 956;
+  const cardX = (width - cardW) / 2;
+  const cardH = 374;
+
+  const scorersCardH = hasGoals ? 34 + maxGoalRows * 31 : 0;
+  const scorersGap = hasGoals ? 22 : 0;
+
+  const stageTop = headerBottomY + 18;
+  const stageBottom = height - footerReserve;
+  const combinedH = cardH + scorersGap + scorersCardH;
+  const cardY = Math.max(stageTop, stageTop + (stageBottom - stageTop - combinedH) * 0.46);
+
+  // 1. Hero Floating Dark Frosted-Glass Scoreboard Card
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.50)';
+  ctx.shadowBlur = 48;
+  ctx.shadowOffsetY = 18;
+
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+  const glassGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  glassGrad.addColorStop(0, 'rgba(13, 17, 25, 0.89)');
+  glassGrad.addColorStop(0.5, 'rgba(18, 23, 33, 0.86)');
+  glassGrad.addColorStop(1, 'rgba(12, 16, 23, 0.90)');
+  ctx.fillStyle = glassGrad;
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  ctx.save();
+  ctx.clip();
+  const topSheen = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH * 0.45);
+  topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+  topSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = topSheen;
+  ctx.fillRect(cardX, cardY, cardW, cardH * 0.45);
+
+  // Dual-color vertical accent bars on left & right card edges
+  const leftBarGrad = ctx.createLinearGradient(0, cardY + 50, 0, cardY + cardH - 50);
+  leftBarGrad.addColorStop(0, adjustHexLuminance(colors.homePrimary, +0.18));
+  leftBarGrad.addColorStop(1, adjustHexLuminance(colors.homeSecondary, +0.18));
+  ctx.fillStyle = leftBarGrad;
+  ctx.fillRect(cardX, cardY + 50, 6, cardH - 100);
+
+  const rightBarGrad = ctx.createLinearGradient(0, cardY + 50, 0, cardY + cardH - 50);
+  rightBarGrad.addColorStop(0, adjustHexLuminance(colors.awaySecondary, +0.18));
+  rightBarGrad.addColorStop(1, adjustHexLuminance(colors.awayPrimary, +0.18));
+  ctx.fillStyle = rightBarGrad;
+  ctx.fillRect(cardX + cardW - 6, cardY + 50, 6, cardH - 100);
+  ctx.restore();
+
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+  ctx.stroke();
+  ctx.restore();
+
+  // Left Crest + Name | Center Big Score | Right Crest + Name
+  const sideOffset = 184;
+  const leftCx = cardX + sideOffset;
+  const rightCx = cardX + cardW - sideOffset;
+  const crestRadius = 70;
+  const crestCy = cardY + 134;
+
+  drawBadgeCrestInCard(
+    ctx,
+    leftCx,
+    crestCy,
+    crestRadius,
+    match.homeTeam,
+    colors.homePrimary,
+    colors.homeSecondary,
+    homeImg
+  );
+  drawBadgeCrestInCard(
+    ctx,
+    rightCx,
+    crestCy,
+    crestRadius,
+    match.awayTeam,
+    colors.awayPrimary,
+    colors.awaySecondary,
+    awayImg
+  );
+
+  const homeScoreText = `${match.homeScore ?? '-'}`.trim();
+  const awayScoreText = `${match.awayScore ?? '-'}`.trim();
+  const scoreDisplay = `${homeScoreText} : ${awayScoreText}`;
+  const isWideScore = homeScoreText.length >= 2 || awayScoreText.length >= 2;
+  const scoreFontPx = isWideScore ? 88 : 114;
+  const scoreCy = crestCy + 4;
+
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 ${scoreFontPx}px "Plus Jakarta Sans", "JetBrains Mono", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = 16;
+  ctx.fillText(scoreDisplay, width / 2, scoreCy);
+  ctx.restore();
+
   if (subInfo) {
     ctx.save();
-    ctx.font = '700 20px "JetBrains Mono", "Inter", monospace';
-    ctx.fillStyle = SITE_COLORS.accentText;
+    ctx.fillStyle = '#FCD34D';
+    ctx.font = '700 19px "JetBrains Mono", "Inter", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(subInfo, width / 2, scoreY + tileH + 34);
+    ctx.fillText(subInfo, width / 2, scoreCy + 76);
     ctx.restore();
   }
 
   ctx.save();
-  ctx.fillStyle = SITE_COLORS.textMain;
-  ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 27px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
+  const teamNameMaxW = 284;
+  const nameStartY = crestCy + crestRadius + 24;
+  const nameStep = 32;
 
-  const nameMaxWidth = 320;
-  const namesTopY = crestsY + crestRadius + 32;
-
-  const homeNameLines = wrapTextLines(ctx, match.homeTeam, nameMaxWidth, 3);
-  let hy = namesTopY;
-  for (const line of homeNameLines) {
-    ctx.fillText(line, leftX, hy);
-    hy += 37;
+  const homeLines = wrapTextLines(ctx, match.homeTeam, teamNameMaxW, 2);
+  let hy = nameStartY;
+  for (const line of homeLines) {
+    ctx.fillText(line, leftCx, hy);
+    hy += nameStep;
   }
 
-  const awayNameLines = wrapTextLines(ctx, match.awayTeam, nameMaxWidth, 3);
-  let ay = namesTopY;
-  for (const line of awayNameLines) {
-    ctx.fillText(line, rightX, ay);
-    ay += 37;
+  const awayLines = wrapTextLines(ctx, match.awayTeam, teamNameMaxW, 2);
+  let ay = nameStartY;
+  for (const line of awayLines) {
+    ctx.fillText(line, rightCx, ay);
+    ay += nameStep;
   }
   ctx.restore();
 
-  const goalEvents = (match.events || []).filter((e) => e.type === 'goal');
-  if (goalEvents.length > 0) {
-    const homeGoalList = goalEvents.filter((e) => e.side === 'home').slice(0, 4);
-    const awayGoalList = goalEvents.filter((e) => e.side === 'away').slice(0, 4);
-    const goalsStartY = Math.max(hy, ay) + 28;
-    const maxBottomY = height - 108;
+  // 2. Clean Translucent Goal Scorers Strip
+  if (hasGoals) {
+    const scorersY = cardY + cardH + scorersGap;
+    ctx.save();
+    drawRoundedRect(ctx, cardX, scorersY, cardW, scorersCardH, 22);
+    ctx.fillStyle = 'rgba(11, 15, 22, 0.72)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.stroke();
 
-    if (goalsStartY + 30 < maxBottomY) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(86, goalsStartY - 14);
-      ctx.lineTo(width - 86, goalsStartY - 14);
-      ctx.strokeStyle = SITE_COLORS.borderSubtle;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(width / 2, scorersY + 18);
+    ctx.lineTo(width / 2, scorersY + scorersCardH - 18);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-      ctx.font = '600 21px "Inter", sans-serif';
-      ctx.fillStyle = SITE_COLORS.textMuted;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+    ctx.font = '600 20px "Inter", sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'center';
 
-      let hgy = goalsStartY;
-      for (const g of homeGoalList) {
-        if (hgy + 26 > maxBottomY) break;
-        const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
-        ctx.fillText(wrapTextLines(ctx, label, 380, 1)[0], leftX + 20, hgy);
-        hgy += 27;
-      }
-
-      let agy = goalsStartY;
-      for (const g of awayGoalList) {
-        if (agy + 26 > maxBottomY) break;
-        const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
-        ctx.fillText(wrapTextLines(ctx, label, 380, 1)[0], rightX - 20, agy);
-        agy += 27;
-      }
-      ctx.restore();
+    const rowStep = 31;
+    let gy = scorersY + 17;
+    for (const g of homeGoals) {
+      const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
+      ctx.fillText(wrapTextLines(ctx, label, cardW / 2 - 56, 1)[0], cardX + cardW * 0.25, gy);
+      gy += rowStep;
     }
+
+    gy = scorersY + 17;
+    for (const g of awayGoals) {
+      const label = `${g.minute ? `${g.minute} ` : ''}${g.player || 'Gol'}`;
+      ctx.fillText(wrapTextLines(ctx, label, cardW / 2 - 56, 1)[0], cardX + cardW * 0.75, gy);
+      gy += rowStep;
+    }
+    ctx.restore();
   }
 
+  // 3. Bottom Stadium & Website Footer
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+  ctx.shadowBlur = 10;
+
   if (match.stadium) {
-    ctx.fillStyle = SITE_COLORS.textMuted;
-    ctx.font = '600 20px "Inter", sans-serif';
-    ctx.fillText(match.stadium, width / 2, height - 90);
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+    ctx.font = '600 21px "Inter", sans-serif';
+    ctx.fillText(match.stadium, width / 2, height - 92);
   }
-  ctx.fillStyle = SITE_COLORS.textMain;
+
+  ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 23px "Inter", sans-serif';
-  ctx.fillText('cegaajansphoto.com', width / 2, height - 54);
+  ctx.fillText('cegaajansphoto.com', width / 2, height - 52);
   ctx.restore();
 }
 
@@ -745,7 +1099,8 @@ function renderScoreCardCanvas(
   format: CardAspectFormat,
   homeImg: HTMLImageElement | null,
   awayImg: HTMLImageElement | null,
-  brandImg: HTMLImageElement | null
+  brandImg: HTMLImageElement | null,
+  colors: TeamDualColors
 ) {
   const { width, height } = FORMAT_DIMENSIONS[format];
   canvas.width = width;
@@ -755,26 +1110,42 @@ function renderScoreCardCanvas(
 
   const isStory = format === 'story';
 
-  // 1. Bright CegaAjans Gold & Ivory Backdrop with Repeating Team Crests & CegaAjans Logo
-  drawSitePatternBackdrop(
+  drawDesign07Backdrop(
     ctx,
     width,
     height,
+    isStory,
+    colors,
     homeImg,
     awayImg,
-    brandImg,
     match.homeTeam,
     match.awayTeam
   );
 
-  // 2. Unified Brand Logo + League & Date Header
-  const headerBottomY = drawUnifiedHeader(ctx, width, isStory, brandImg, match);
+  const headerBottomY = drawDesign07Header(ctx, width, isStory, brandImg, match);
 
-  // 3. Responsive Balanced Layout
   if (isStory) {
-    renderStoryBalancedLayout(ctx, width, height, headerBottomY, match, homeImg, awayImg);
+    renderStoryVerticalBody(
+      ctx,
+      width,
+      height,
+      headerBottomY,
+      match,
+      homeImg,
+      awayImg,
+      colors
+    );
   } else {
-    renderSquareBalancedLayout(ctx, width, height, headerBottomY, match, homeImg, awayImg);
+    renderSquareHorizontalBody(
+      ctx,
+      width,
+      height,
+      headerBottomY,
+      match,
+      homeImg,
+      awayImg,
+      colors
+    );
   }
 }
 
@@ -784,6 +1155,13 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
 }) => {
   const [format, setFormat] = useState<CardAspectFormat>('square');
   const [rendering, setRendering] = useState(false);
+  const [loadedAssets, setLoadedAssets] = useState<{
+    matchId: string;
+    homeImg: HTMLImageElement | null;
+    awayImg: HTMLImageElement | null;
+    brandImg: HTMLImageElement | null;
+    colors: TeamDualColors;
+  } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -800,10 +1178,15 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [match, onClose]);
 
-  const drawPreview = useCallback(async () => {
-    if (!match || !canvasRef.current) return;
+  useEffect(() => {
+    if (!match) {
+      setLoadedAssets(null);
+      return;
+    }
+    let cancelled = false;
     setRendering(true);
-    try {
+
+    const loadAll = async () => {
       const homeUrl = findKtffTeamLogo(match.homeTeam) || match.homeLogo;
       const awayUrl = findKtffTeamLogo(match.awayTeam) || match.awayLogo;
       const [homeImg, awayImg, brandImg] = await Promise.all([
@@ -811,15 +1194,58 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
         loadCorsSafeImage(awayUrl),
         loadCorsSafeImage(BRAND_LOGO_URL),
       ]);
-      if (!canvasRef.current) return;
-      renderScoreCardCanvas(canvasRef.current, match, format, homeImg, awayImg, brandImg);
-    } finally {
-      setRendering(false);
-    }
-  }, [match, format]);
+      if (cancelled) return;
+
+      const { homePrimary, homeSecondary, awayPrimary, awaySecondary } = resolveMatchSplitColors(
+        match.homeTeam,
+        match.awayTeam,
+        homeImg,
+        awayImg
+      );
+
+      setLoadedAssets({
+        matchId: match.id,
+        homeImg,
+        awayImg,
+        brandImg,
+        colors: {
+          homePrimary,
+          homeSecondary,
+          awayPrimary,
+          awaySecondary,
+        },
+      });
+    };
+
+    void loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [match]);
+
+  const activeColors: TeamDualColors = loadedAssets?.colors || {
+    homePrimary: '#124E32',
+    homeSecondary: '#0E3323',
+    awayPrimary: '#C5830B',
+    awaySecondary: '#1E293B',
+  };
+
+  const drawPreview = useCallback(() => {
+    if (!match || !canvasRef.current || !loadedAssets) return;
+    renderScoreCardCanvas(
+      canvasRef.current,
+      match,
+      format,
+      loadedAssets.homeImg,
+      loadedAssets.awayImg,
+      loadedAssets.brandImg,
+      loadedAssets.colors
+    );
+    setRendering(false);
+  }, [match, format, loadedAssets]);
 
   useEffect(() => {
-    void drawPreview();
+    drawPreview();
   }, [drawPreview]);
 
   if (!match) return null;
@@ -831,7 +1257,15 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
     try {
       dataUrl = canvas.toDataURL('image/png');
     } catch {
-      renderScoreCardCanvas(canvas, match, format, null, null, null);
+      renderScoreCardCanvas(
+        canvas,
+        match,
+        format,
+        null,
+        null,
+        null,
+        activeColors
+      );
       dataUrl = canvas.toDataURL('image/png');
     }
     const link = document.createElement('a');
@@ -880,7 +1314,7 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
 
         {/* Format Selector */}
         <div className="px-4 sm:px-5 pt-4">
-          <div className="flex flex-wrap items-center justify-center gap-[10px]">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             {(['square', 'story'] as const).map((fmt) => {
               const active = format === fmt;
               return (
@@ -919,8 +1353,11 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3.5 bg-[var(--bg-category-bar)] border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 bg-[var(--bg-category-bar)] border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+          <span className="text-[11px] text-[var(--text-muted)]">
+            Bu görsel cegaajansphoto.com lisanslı görselidir.
+          </span>
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             <button
               type="button"
               onClick={onClose}

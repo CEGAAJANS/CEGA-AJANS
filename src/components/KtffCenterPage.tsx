@@ -7,6 +7,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
+  MapPin,
   RefreshCw,
   Search,
   Star,
@@ -36,6 +38,7 @@ import {
   LeagueSelectDropdown,
 } from './LeagueSelectDropdown';
 import { useKtffPlayersContext } from './PlayerLookupContext';
+import { resolveMatchVenueInfo } from '../utils/ktffVenues';
 import { useLanguage } from '../lib/i18n';
 
 interface KtffCenterPageProps {
@@ -53,7 +56,7 @@ interface KtffCenterPageProps {
   onBackHome: () => void;
 }
 
-type CenterHubTab = 'overview' | 'standings' | 'fixtures' | 'scorers';
+type CenterHubTab = 'standings' | 'fixtures' | 'scorers';
 
 export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   initialLeagueSlug,
@@ -116,7 +119,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
       : 'aksa-super-lig-163';
 
   const [selectedSlug, setSelectedSlug] = useState<string>(safeInitialLeagueSlug);
-  const [hubTab, setHubTab] = useState<CenterHubTab>('overview');
+  const [hubTab, setHubTab] = useState<CenterHubTab>('standings');
   const [selectedWeek, setSelectedWeek] = useState<number | 'all' | 'auto'>('auto');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -295,12 +298,12 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     return availableWeeks[0];
   }, [availableWeeks, leagueSupabaseMatches]);
 
-  // Focus on selected week (or default last played week) in both overview & fixtures tabs unless user searches or selects "all"
+  // Focus on selected week (or default last played week) in fixtures tab unless user searches or selects "all"
   const activeWeekForView = useMemo<number | null>(() => {
     if (normalizedSearch || isAllLeagues) return null;
     if (selectedWeek === 'all') return null;
     if (selectedWeek !== 'auto' && availableWeeks.includes(selectedWeek)) return selectedWeek;
-    if (hubTab === 'overview' || hubTab === 'fixtures') return defaultActiveWeek;
+    if (hubTab === 'fixtures') return defaultActiveWeek;
     return null;
   }, [
     normalizedSearch,
@@ -729,15 +732,14 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         </div>
       </div>
 
-      {/* B4 HUB TABS: Genel Bakış · Puan Durumu · Fikstür & Sonuçlar · Gol Kralları */}
+      {/* HUB TABS: Puan Durumu · Fikstür & Sonuçlar · Gol Kralları */}
       <div
         role="tablist"
         aria-label={selectedLeague?.name || t('leagues')}
-        className="flex items-center gap-[10px] rounded-[12px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] px-3.5 py-2.5 overflow-x-auto no-scrollbar"
+        className="flex items-center gap-2 rounded-[12px] bg-[var(--bg-category-bar)] border border-[var(--border-subtle)] p-1.5 overflow-x-auto no-scrollbar"
       >
         {(
           [
-            { id: 'overview', label: t('overviewTab'), icon: Trophy },
             { id: 'standings', label: t('standings'), icon: Trophy },
             { id: 'fixtures', label: t('fixturesAndResults'), icon: Calendar },
             { id: 'scorers', label: t('topScorers'), icon: Award },
@@ -751,10 +753,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setHubTab(tab.id)}
-              className={`relative inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                  ? 'bg-[var(--accent)] text-white dark:text-[#141820] shadow-xs'
+                  : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface)]/60'
               }`}
             >
               <span>{tab.label}</span>
@@ -828,155 +830,9 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             {t('retry')}
           </button>
         </div>
-      ) : hubTab === 'overview' ? (
-        /* ============================================================================
-         * B4 TAB 1: GENEL BAKIŞ (Compact Standings Left + Week Matchday Cards Right)
-         * ==========================================================================*/
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Compact Standings Table with Zone Legend */}
-          <div className="lg:col-span-6 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
-            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <LeagueLogoBadge
-                  slug={selectedLeague?.slug}
-                  name={selectedLeague?.name}
-                  sizeClassName="w-7 h-7"
-                />
-                <div className="min-w-0">
-                  <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-main)] truncate">
-                    {selectedLeague?.name} · {t('standings')}
-                  </h2>
-                  {!isAllLeagues && standings.length > 0 && (
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {isUsingOfficialStandings ? t('officialStandings') : t('computedStandings')}
-                      {' · '}
-                      {standings.length} {t('teams')}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHubTab('standings')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline whitespace-nowrap cursor-pointer shrink-0"
-              >
-                <span>{t('viewFullTable')}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {isAllLeagues ? (
-              standingsByLeague.length === 0 ? (
-                <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                  {t('noMatchesListed')}
-                </div>
-              ) : (
-                <div className="divide-y divide-zinc-200 dark:divide-white/[0.08]">
-                  {standingsByLeague.slice(0, 3).map(({ league, rows }) => (
-                    <div key={league.slug}>
-                      <div className="px-4 py-2 bg-zinc-50 dark:bg-white/[0.025] flex items-center gap-2 text-xs font-bold text-zinc-700 dark:text-zinc-200">
-                        <LeagueLogoBadge
-                          slug={league.slug}
-                          name={league.name}
-                          sizeClassName="w-5 h-5"
-                        />
-                        <span className="truncate">{league.name}</span>
-                      </div>
-                      {renderStandingsTable(rows.slice(0, 6), true)}
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : loading && standings.length === 0 ? (
-              <div className="p-5 space-y-2.5">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div
-                    key={n}
-                    className="h-8 rounded bg-zinc-100 dark:bg-white/[0.05] animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : standings.length === 0 ? (
-              <div className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                Bu ligde henüz puan durumu verisi bulunmuyor.
-              </div>
-            ) : (
-              <>
-                {renderStandingsTable(standings, true)}
-                {standingsZones.length > 0 && (
-                  <div className="px-3 sm:px-5 py-2.5 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-white/[0.015] flex flex-nowrap items-center justify-between sm:justify-start gap-2 min-[400px]:gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar text-[10px] min-[400px]:text-[11px] text-zinc-600 dark:text-zinc-300">
-                    {standingsZones.map((z) => (
-                      <span
-                        key={z.label}
-                        className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0"
-                      >
-                        <span
-                          className="w-1.5 h-2.5 sm:w-2 sm:h-3 rounded-[2px] shrink-0"
-                          style={{ backgroundColor: z.color }}
-                        />
-                        <span>{z.label}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* Right: B4 Matchday Week Stepper + Clean 2-Column Matchday Cards */}
-          <div className="lg:col-span-6 space-y-3.5">
-            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 sm:px-4 py-3 shadow-xs">
-              <div className="flex items-center justify-between gap-2 mb-2.5">
-                <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-main)] flex items-center gap-2 min-w-0">
-                  <Calendar className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                  <span className="truncate">
-                    {activeWeekForView !== null
-                      ? `${activeWeekForView}. Hafta Karşılaşmaları`
-                      : t('fixturesAndResults')}
-                  </span>
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setHubTab('fixtures')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>{t('allWeeks')}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              {!isAllLeagues && renderWeekControls(true)}
-            </div>
-
-            {loading && activeFixtures.length === 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[1, 2, 3, 4].map((n) => (
-                  <div
-                    key={n}
-                    className="h-28 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : activeFixtures.length === 0 ? (
-              <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-                Seçili hafta veya filtre için karşılaşma bulunmuyor.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {activeFixtures.slice(0, isAllLeagues ? 12 : undefined).map((m) => (
-                  <OverviewMatchdayCard
-                    key={`ov-${m.id}`}
-                    match={m}
-                    showLeagueName={isAllLeagues}
-                    onSelectMatch={onSelectMatch}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
       ) : hubTab === 'standings' ? (
         /* ============================================================================
-         * B4 TAB 2: FULL STANDINGS
+         * B4 TAB 1: FULL STANDINGS
          * ==========================================================================*/
         <div className="mt-6 space-y-5">
           {isAllLeagues ? (
@@ -1136,12 +992,21 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                       const formattedReg = cupMeta.regularScoreText
                         ? cupMeta.regularScoreText.replace(/\s*[-–:]\s*/, ':')
                         : undefined;
+                      const venueInfo = resolveMatchVenueInfo(m, null, supabaseMatches);
 
                       return (
-                        <button
+                        <div
                           key={m.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => onSelectMatch(m)}
+                          onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectMatch(m);
+                            }
+                          }}
                           className="w-full text-left px-3 sm:px-6 py-3 sm:py-3.5 hover:bg-zinc-50/90 dark:hover:bg-white/[0.025] transition-colors cursor-pointer space-y-1.5"
                         >
                           {isAllLeagues && m.leagueName && (
@@ -1265,8 +1130,8 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                             </div>
                           </div>
 
-                          {evList.length > 0 && (
-                            <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono font-bold pt-0.5">
+                          {(evList.length > 0 || venueInfo?.stadium) && (
+                            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-mono font-bold pt-0.5">
                               {goalsCount > 0 && (
                                 <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                                   <SoccerBallIcon className="w-3 h-3" />
@@ -1291,9 +1156,29 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                   <span>{subsCount}</span>
                                 </span>
                               )}
+                              {venueInfo?.stadium && (
+                                <a
+                                  href={venueInfo.googleMapsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  title={`${venueInfo.stadium} · ${lang === 'en' ? 'Venue Location' : 'Sahanın Konumu'}`}
+                                  className="inline-flex items-center gap-1 font-sans font-semibold text-[11px] text-zinc-500 dark:text-zinc-300 hover:text-[var(--accent-text)] transition-colors"
+                                >
+                                  <MapPin className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
+                                  <span className="truncate max-w-[170px] sm:max-w-[260px]">
+                                    {venueInfo.stadium}
+                                  </span>
+                                  <span className="text-[var(--accent-text)] font-bold">
+                                    · {lang === 'en' ? 'Venue Location' : 'Sahanın Konumu'}
+                                  </span>
+                                  <ExternalLink className="w-2.5 h-2.5 text-[var(--accent-text)] shrink-0" />
+                                </a>
+                              )}
                             </div>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -1375,236 +1260,5 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         </div>
       )}
     </section>
-  );
-};
-
-/* ============================================================================
- * B4 Overview Matchday Card (Crest-Score-Crest + Team Names + Date Meta)
- * ==========================================================================*/
-const OverviewMatchdayCard: React.FC<{
-  match: KtffMatchItem;
-  showLeagueName?: boolean;
-  onSelectMatch: (match: KtffMatchItem) => void;
-}> = ({ match, showLeagueName = false, onSelectMatch }) => {
-  const { t, lang } = useLanguage();
-  const shortDate =
-    match.shortDate || (match.dateLabel ? match.dateLabel.split(',')[0].trim() : '');
-  const evList = (match.events || []).filter((e) => e.type !== 'status');
-  const goalsCount = evList.filter((e) => e.type === 'goal' && !isShootoutEvent(e)).length;
-  const yellowsCount = evList.filter((e) => e.type === 'yellow-card').length;
-  const redsCount = evList.filter(
-    (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
-  ).length;
-  const cupMeta = getCupMatchDisplayMeta(match);
-  const formattedPen = cupMeta.penaltyScoreText
-    ? cupMeta.penaltyScoreText.replace(/\s*[-–:]\s*/, ' : ')
-    : undefined;
-  const formattedReg = cupMeta.regularScoreText
-    ? cupMeta.regularScoreText.replace(/\s*[-–:]\s*/, ' : ')
-    : undefined;
-
-  return (
-    <button
-      type="button"
-      onClick={() => onSelectMatch(match)}
-      className="w-full text-left rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] p-4 transition-colors duration-150 cursor-pointer group flex flex-col justify-between gap-2.5"
-    >
-      <div className="flex items-center justify-between gap-2 text-[10.5px] font-medium text-zinc-400 dark:text-zinc-500">
-        <span className="truncate">
-          {showLeagueName && match.leagueName
-            ? match.leagueName
-            : match.week
-              ? `${match.week}. Hafta · ${shortDate}`
-              : shortDate}
-        </span>
-        <span className="shrink-0 tabular-nums">
-          {match.isHalfTime
-            ? /uzatma|uzt/i.test(`${match.status || ''} ${match.minute || ''}`)
-              ? t('extraTimeBreakShort')
-              : t('halfTimeShort')
-            : match.isLive
-              ? match.minute || t('liveBadge')
-              : match.isPlayed
-                ? cupMeta.penaltyScoreText
-                  ? `Pen. ${cupMeta.penaltyScoreText.replace(/\s+/g, '')}`
-                  : cupMeta.isPenalty
-                    ? lang === 'en'
-                      ? 'PEN'
-                      : 'Penaltılar'
-                    : cupMeta.isExtraTime
-                      ? lang === 'en'
-                        ? 'AET'
-                        : 'MS (Uzt.)'
-                      : t('fullTimeShort')
-                : match.time}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-        <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
-          <div className="relative inline-flex">
-            <TeamLogo
-              src={match.homeLogo}
-              alt={match.homeTeam}
-              imgClassName={`w-7 h-7 rounded-full object-contain bg-white p-0.5 shrink-0 ${
-                cupMeta.winnerSide === 'home'
-                  ? 'border-2 border-amber-400'
-                  : 'border border-zinc-200/80 dark:border-transparent'
-              }`}
-              shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
-            />
-            {cupMeta.winnerSide === 'home' && (
-              <span
-                title={t('winnerBadgeLabel')}
-                className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
-              >
-                <Check className="w-2 h-2 stroke-[3]" />
-              </span>
-            )}
-          </div>
-          <span
-            className={`text-[11.5px] font-semibold leading-tight line-clamp-2 break-words ${
-              cupMeta.winnerSide === 'home'
-                ? 'text-amber-700 dark:text-amber-300 font-bold'
-                : 'text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white'
-            }`}
-          >
-            {match.homeTeam}
-          </span>
-        </div>
-
-        <div className="px-1 flex flex-col items-center">
-          {(match.isPlayed || match.isLive) && !match.isHalfTime && cupMeta.isPenalty ? (
-            <div className="inline-flex flex-col items-stretch overflow-hidden rounded-lg border border-amber-400/70">
-              <span className="px-2 py-0.5 bg-zinc-50 dark:bg-[#0B0E16] font-mono text-sm sm:text-base font-extrabold tabular-nums text-zinc-950 dark:text-white text-center whitespace-nowrap">
-                {`${match.homeScore} : ${match.awayScore}`}
-              </span>
-              <span className="px-2 py-0.2 bg-amber-400 text-zinc-950 font-mono text-[9.5px] font-extrabold tabular-nums text-center whitespace-nowrap">
-                {formattedPen ? `PEN. ${formattedPen}` : t('penaltyBadge')}
-              </span>
-            </div>
-          ) : (
-            <>
-              <span
-                className={`font-mono text-base sm:text-lg font-extrabold tabular-nums tracking-tight whitespace-nowrap inline-flex items-center gap-1 ${
-                  match.isHalfTime
-                    ? 'text-amber-600 dark:text-amber-300'
-                    : match.isLive
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-zinc-950 dark:text-white'
-                }`}
-              >
-                <span>
-                  {match.isPlayed || match.isLive
-                    ? `${match.homeScore} - ${match.awayScore}`
-                    : match.time}
-                </span>
-                {match.isPlayed && !match.isHalfTime && cupMeta.isExtraTime && (
-                  <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
-                    [{t('extraTimeBadge')}]
-                  </span>
-                )}
-              </span>
-              {match.isPlayed && !match.isHalfTime && cupMeta.isExtraTime && formattedReg ? (
-                <span className="mt-0.5 px-1.5 py-0.2 rounded border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-[#0B0E16] text-[9.5px] font-mono font-bold text-zinc-600 dark:text-zinc-300 tabular-nums whitespace-nowrap">
-                  {t('regularTimeCompact')} {formattedReg}
-                </span>
-              ) : (
-                match.isPlayed &&
-                match.halfTimeScore && (
-                  <span className="text-[9.5px] font-mono text-zinc-400 dark:text-zinc-500">
-                    İY {match.halfTimeScore}
-                  </span>
-                )
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
-          <div className="relative inline-flex">
-            <TeamLogo
-              src={match.awayLogo}
-              alt={match.awayTeam}
-              imgClassName={`w-7 h-7 rounded-full object-contain bg-white p-0.5 shrink-0 ${
-                cupMeta.winnerSide === 'away'
-                  ? 'border-2 border-amber-400'
-                  : 'border border-zinc-200/80 dark:border-transparent'
-              }`}
-              shieldClassName="w-5 h-5 text-zinc-400 shrink-0"
-            />
-            {cupMeta.winnerSide === 'away' && (
-              <span
-                title={t('winnerBadgeLabel')}
-                className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
-              >
-                <Check className="w-2 h-2 stroke-[3]" />
-              </span>
-            )}
-          </div>
-          <span
-            className={`text-[11.5px] font-semibold leading-tight line-clamp-2 break-words ${
-              cupMeta.winnerSide === 'away'
-                ? 'text-amber-700 dark:text-amber-300 font-bold'
-                : 'text-zinc-900 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-white'
-            }`}
-          >
-            {match.awayTeam}
-          </span>
-        </div>
-      </div>
-
-      {cupMeta.isPenalty && cupMeta.hasShootoutKicks && (
-        <div className="pt-1.5 border-t border-zinc-100 dark:border-white/[0.06] grid grid-cols-2 gap-2">
-          <div className="flex flex-wrap items-center justify-center gap-1">
-            {cupMeta.homeShootoutKicks.map((kick, idx) => (
-              <span
-                key={`oh-${idx}`}
-                className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[8px] font-black text-white ${
-                  kick.scored ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-              >
-                {kick.scored ? '✓' : '✕'}
-              </span>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-1 border-l border-zinc-100 dark:border-white/[0.06] pl-2">
-            {cupMeta.awayShootoutKicks.map((kick, idx) => (
-              <span
-                key={`oa-${idx}`}
-                className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[8px] font-black text-white ${
-                  kick.scored ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-              >
-                {kick.scored ? '✓' : '✕'}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {evList.length > 0 && (
-        <div className="pt-1.5 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-center gap-2.5 text-[10px] font-mono font-bold">
-          {goalsCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-              <SoccerBallIcon className="w-2.5 h-2.5" />
-              <span>{goalsCount}</span>
-            </span>
-          )}
-          {yellowsCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-yellow-300">
-              <span className="w-1.5 h-2.5 rounded-[1px] bg-yellow-400 inline-block" />
-              <span>{yellowsCount}</span>
-            </span>
-          )}
-          {redsCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400">
-              <span className="w-1.5 h-2.5 rounded-[1px] bg-red-500 inline-block" />
-              <span>{redsCount}</span>
-            </span>
-          )}
-        </div>
-      )}
-    </button>
   );
 };

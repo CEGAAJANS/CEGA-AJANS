@@ -225,12 +225,12 @@ export const MatchGeneralSummaryContent: React.FC<{
   return (
     <div className="space-y-3">
       {/* a) League Rank & Points */}
-      <div className="rounded-[12px] border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5">
-        <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center mb-2">
+      <div className="rounded-[12px] border border-zinc-200/80 dark:border-[#353F52] bg-zinc-50/70 dark:bg-[#141820] p-3.5">
+        <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-[#A3AFC4] text-center mb-2">
           Lig Sırası &amp; Puan
         </p>
         <div className="grid grid-cols-2 gap-3 items-center text-center">
-          <div className="pr-2 border-r border-zinc-200 dark:border-white/[0.08]">
+          <div className="pr-2 border-r border-zinc-200 dark:border-[#353F52]">
             <span className="font-mono text-sm sm:text-base font-bold text-zinc-950 dark:text-white tabular-nums">
               {homeStats.rank !== null && homeStats.points !== null
                 ? `${homeStats.rank}. Sıra · ${homeStats.points} P`
@@ -248,16 +248,16 @@ export const MatchGeneralSummaryContent: React.FC<{
       </div>
 
       {/* b) Last 5 Completed Form */}
-      <div className="rounded-[12px] border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5">
+      <div className="rounded-[12px] border border-zinc-200/80 dark:border-[#353F52] bg-zinc-50/70 dark:bg-[#141820] p-3.5">
         <div className="flex items-center justify-between gap-2 mb-2.5">
-          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">En yeni</span>
-          <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center">
+          <span className="text-[11px] font-medium text-zinc-500 dark:text-[#9BA5B7]">En yeni</span>
+          <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-[#A3AFC4] text-center">
             Son 5 Tamamlanan Maç Formu
           </p>
-          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Eski</span>
+          <span className="text-[11px] font-medium text-zinc-500 dark:text-[#9BA5B7]">Eski</span>
         </div>
         <div className="grid grid-cols-2 gap-3 items-center">
-          <div className="pr-2 border-r border-zinc-200 dark:border-white/[0.08] flex justify-center">
+          <div className="pr-2 border-r border-zinc-200 dark:border-[#353F52] flex justify-center">
             {renderFormRow(homeStats.form)}
           </div>
           <div className="pl-2 flex justify-center">
@@ -267,22 +267,22 @@ export const MatchGeneralSummaryContent: React.FC<{
       </div>
 
       {/* c) Goals Scored & Conceded Per Match */}
-      <div className="rounded-[12px] border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5">
-        <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center mb-2">
+      <div className="rounded-[12px] border border-zinc-200/80 dark:border-[#353F52] bg-zinc-50/70 dark:bg-[#141820] p-3.5">
+        <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-[#A3AFC4] text-center mb-2">
           Maç Başına Gol Ortalaması (Atılan / Yenilen)
         </p>
         <div className="grid grid-cols-2 gap-3 text-center">
-          <div className="pr-2 border-r border-zinc-200 dark:border-white/[0.08] space-y-1">
+          <div className="pr-2 border-r border-zinc-200 dark:border-[#353F52] space-y-1">
             <div className="flex items-center justify-center gap-2 font-mono text-sm sm:text-base font-bold tabular-nums">
               <span className="text-emerald-600 dark:text-emerald-400">
                 {homeStats.goalsForAvg}
               </span>
-              <span className="text-zinc-400 dark:text-zinc-500">/</span>
+              <span className="text-zinc-400 dark:text-[#7E8AA0]">/</span>
               <span className="text-rose-600 dark:text-rose-400">
                 {homeStats.goalsAgainstAvg}
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+            <p className="text-[11px] text-zinc-500 dark:text-[#9BA5B7] tabular-nums">
               {homeStats.sampleMatches > 0 ? `${homeStats.sampleMatches} maç` : 'Veri yok'}
             </p>
           </div>
@@ -292,12 +292,12 @@ export const MatchGeneralSummaryContent: React.FC<{
               <span className="text-emerald-600 dark:text-emerald-400">
                 {awayStats.goalsForAvg}
               </span>
-              <span className="text-zinc-400 dark:text-zinc-500">/</span>
+              <span className="text-zinc-400 dark:text-[#7E8AA0]">/</span>
               <span className="text-rose-600 dark:text-rose-400">
                 {awayStats.goalsAgainstAvg}
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+            <p className="text-[11px] text-zinc-500 dark:text-[#9BA5B7] tabular-nums">
               {awayStats.sampleMatches > 0 ? `${awayStats.sampleMatches} maç` : 'Veri yok'}
             </p>
           </div>
@@ -305,16 +305,16 @@ export const MatchGeneralSummaryContent: React.FC<{
       </div>
 
       {/* d) Head-to-Head History */}
-      <div className="rounded-[12px] border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5">
+      <div className="rounded-[12px] border border-zinc-200/80 dark:border-[#353F52] bg-zinc-50/70 dark:bg-[#141820] p-3.5">
         <div className="flex items-center justify-center gap-1.5 mb-2.5">
           <History className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-          <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <p className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-[#A3AFC4]">
             Önceki Karşılaşmalar
           </p>
         </div>
 
         {h2hMatches.length === 0 ? (
-          <p className="text-center text-[13px] text-zinc-500 dark:text-zinc-400 py-1.5">
+          <p className="text-center text-[13px] text-zinc-500 dark:text-[#9BA5B7] py-1.5">
             Kayıtlı önceki maç bulunamadı
           </p>
         ) : (
@@ -322,9 +322,9 @@ export const MatchGeneralSummaryContent: React.FC<{
             {h2hMatches.map((prev) => (
               <div
                 key={prev.id}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-zinc-200/80 dark:border-white/[0.07] bg-white dark:bg-[#141720] text-xs"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-zinc-200/80 dark:border-[#353F52] bg-white dark:bg-[#1E2430] text-xs"
               >
-                <span className="inline-flex items-center gap-1 text-[11.5px] text-zinc-500 dark:text-zinc-400 shrink-0 tabular-nums">
+                <span className="inline-flex items-center gap-1 text-[11.5px] text-zinc-500 dark:text-[#9BA5B7] shrink-0 tabular-nums">
                   <Calendar className="w-3 h-3" />
                   <span>{prev.shortDate || prev.dateLabel || '—'}</span>
                 </span>
@@ -387,7 +387,7 @@ export const MatchComparisonModal: React.FC<MatchComparisonModalProps> = ({
               Genel Özet
             </p>
             <p className="text-[12.5px] text-[var(--text-muted)] truncate">
-              {match.leagueName || 'KTFF'}
+              {match.leagueName || 'Karşılaşma Merkezi'}
               {match.shortDate || match.dateLabel ? ` · ${match.shortDate || match.dateLabel}` : ''}
             </p>
           </div>

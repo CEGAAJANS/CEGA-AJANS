@@ -224,7 +224,7 @@ function splitB2BodyLines(alert: MatchAlertNotification): { primaryLine: string;
   if (alert.type === 'reminder') {
     return {
       primaryLine: single || `${alert.homeTeam} - ${alert.awayTeam}`,
-      secondaryLine: alert.leagueName || 'KTFF Canlı Skor',
+      secondaryLine: alert.leagueName || 'Canlı Skor',
     };
   }
 

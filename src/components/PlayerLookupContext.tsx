@@ -34,22 +34,13 @@ export const KtffPlayersProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const cleanClub = clubHint?.trim() || undefined;
       const staticRecord = findKtffPlayerRecord(players, cleaned);
       const cachedLive = peekCachedKtffPlayerLive(cleaned, cleanClub);
+      const initialRecord = cachedLive || staticRecord || null;
 
-      if (cachedLive) {
+      if (initialRecord && initialRecord.photoUrl && initialRecord.licenseNo) {
         setSelection({
           playerName: cleaned,
           clubHint: cleanClub,
-          record: cachedLive,
-          loading: false,
-        });
-        return;
-      }
-
-      if (staticRecord && (staticRecord.photoUrl || staticRecord.licenseNo)) {
-        setSelection({
-          playerName: cleaned,
-          clubHint: cleanClub,
-          record: staticRecord,
+          record: initialRecord,
           loading: false,
         });
         return;
@@ -59,7 +50,7 @@ export const KtffPlayersProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setSelection({
         playerName: cleaned,
         clubHint: cleanClub,
-        record: staticRecord,
+        record: initialRecord,
         loading: true,
       });
 
@@ -67,10 +58,17 @@ export const KtffPlayersProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (requestSeqRef.current !== seq) return;
         setSelection((prev) => {
           if (!prev) return prev;
+          const merged = liveRecord
+            ? {
+                ...prev.record,
+                ...liveRecord,
+                photoUrl: liveRecord.photoUrl || prev.record?.photoUrl,
+              }
+            : prev.record;
           return {
             playerName: cleaned,
             clubHint: cleanClub,
-            record: liveRecord || prev.record,
+            record: merged,
             loading: false,
           };
         });
@@ -81,7 +79,7 @@ export const KtffPlayersProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const openPlayerRecord = useCallback((record: KtffPlayerRecord) => {
     const seq = ++requestSeqRef.current;
-    if (record.photoUrl || record.licenseNo) {
+    if (record.photoUrl && record.licenseNo) {
       setSelection({
         playerName: record.fullName,
         clubHint: record.currentClub || undefined,
@@ -102,9 +100,16 @@ export const KtffPlayersProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (requestSeqRef.current !== seq) return;
       setSelection((prev) => {
         if (!prev) return prev;
+        const merged = liveRecord
+          ? {
+              ...prev.record,
+              ...liveRecord,
+              photoUrl: liveRecord.photoUrl || prev.record?.photoUrl,
+            }
+          : prev.record;
         return {
           ...prev,
-          record: liveRecord || prev.record,
+          record: merged,
           loading: false,
         };
       });

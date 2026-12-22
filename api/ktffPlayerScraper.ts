@@ -58,6 +58,26 @@ function stripTags(html: string): string {
     .trim();
 }
 
+function resolveKtffUrl(raw: string): string {
+  const decoded = decodeHtmlEntities(raw).trim();
+  if (!decoded) return '';
+  if (decoded.startsWith('//')) return `https:${decoded}`;
+  if (/^https?:\/\//i.test(decoded)) {
+    return decoded.replace(/^http:\/\/(www\.)?ktff\.org/i, 'https://$1ktff.org');
+  }
+  return `${KTFF_BASE}${decoded.startsWith('/') ? '' : '/'}${decoded}`;
+}
+
+function extractImageAttrUrl(attrs: string): string | undefined {
+  const match =
+    attrs.match(/\bsrc=["']([^"']+)["']/i) ||
+    attrs.match(/\bdata-src=["']([^"']+)["']/i) ||
+    attrs.match(/\bdata-original=["']([^"']+)["']/i);
+  if (!match?.[1]) return undefined;
+  const resolved = resolveKtffUrl(match[1]);
+  return resolved || undefined;
+}
+
 export function normalizeTrLookup(raw: string): string {
   return raw
     .replace(/\([^)]*\)/g, ' ')
@@ -108,9 +128,8 @@ function parseDirectoryCandidates(html: string): SearchCandidate[] {
     if (imgMatch) {
       const attrs = imgMatch[1];
       const isFallback = /players-directory__photo--fallback|site-logo|placeholder/i.test(attrs);
-      const srcMatch = attrs.match(/src=["']([^"']+)["']/i);
-      if (!isFallback && srcMatch && srcMatch[1]) {
-        photoUrl = srcMatch[1].startsWith('http') ? srcMatch[1] : `${KTFF_BASE}${srcMatch[1]}`;
+      if (!isFallback) {
+        photoUrl = extractImageAttrUrl(attrs);
       }
     }
 
@@ -194,11 +213,10 @@ function parseProfileHtml(
   const heroImgMatch = html.match(/<img[^>]*class=["'][^"']*player-profile-photo[^"']*["'][^>]*>/i);
   if (heroImgMatch) {
     const isFallback = /fallback|site-logo|placeholder/i.test(heroImgMatch[0]);
-    const srcM = heroImgMatch[0].match(/src=["']([^"']+)["']/i);
-    if (!isFallback && srcM && srcM[1]) {
-      photoUrl = srcM[1].startsWith('http') ? srcM[1] : `${KTFF_BASE}${srcM[1]}`;
-    } else if (isFallback) {
+    if (isFallback) {
       photoUrl = undefined;
+    } else {
+      photoUrl = extractImageAttrUrl(heroImgMatch[0]) || photoUrl;
     }
   }
 
@@ -389,4 +407,81 @@ export async function lookupKtffPlayerLive(
     ...profile,
     transfers,
   };
+}
+
+function isAllowedKtffHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === 'ktff.org' || lower === 'www.ktff.org';
+}
+
+function inferImageContentType(headerType: string | null, urlPath: string): string | null {
+  const cleanHeader = (headerType || '').split(';')[0].trim().toLowerCase();
+  if (cleanHeader.startsWith('image/')) return cleanHeader;
+  const lowerPath = urlPath.toLowerCase();
+  if (lowerPath.endsWith('.webp')) return 'image/webp';
+  if (lowerPath.endsWith('.png')) return 'image/png';
+  if (lowerPath.endsWith('.gif')) return 'image/gif';
+  if (lowerPath.endsWith('.jpg') || lowerPath.endsWith('.jpeg')) return 'image/jpeg';
+  return null;
+}
+
+export async function fetchKtffPlayerPhoto(
+  rawUrl: string
+): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
+  const resolved = resolveKtffUrl(rawUrl);
+  if (!resolved) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(resolved);
+  } catch {
+    return null;
+  }
+
+  if (
+    (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+    !isAllowedKtffHost(parsed.hostname) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port
+  ) {
+    return null;
+  }
+  parsed.protocol = 'https:';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const res = await fetch(parsed.toString(), {
+      headers: {
+        'User-Agent': FETCH_HEADERS['User-Agent'],
+        Accept: 'image/webp,image/apng,image/*,*/*;q=0.8',
+        Referer: `${KTFF_BASE}/`,
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+
+    if (res.url) {
+      try {
+        const finalUrl = new URL(res.url);
+        if (!isAllowedKtffHost(finalUrl.hostname)) return null;
+      } catch {
+        return null;
+      }
+    }
+
+    const contentType = inferImageContentType(res.headers.get('content-type'), parsed.pathname);
+    if (!contentType) return null;
+
+    const bytes = await res.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 6 * 1024 * 1024) return null;
+
+    return { bytes, contentType };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }

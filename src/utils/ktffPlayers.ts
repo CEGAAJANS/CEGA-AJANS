@@ -67,6 +67,38 @@ export function normalizePlayerLookupName(raw?: string): string {
     .trim();
 }
 
+export function normalizeKtffPhotoUrl(raw?: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.replace(/&amp;/gi, '&').trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^http:\/\/(www\.)?ktff\.org/i, 'https://$1ktff.org');
+  }
+  if (trimmed.startsWith('/')) {
+    return `https://ktff.org${trimmed}`;
+  }
+  return `https://ktff.org/${trimmed}`;
+}
+
+export function buildPlayerPhotoCandidates(rawUrl?: string): string[] {
+  const normalized = normalizeKtffPhotoUrl(rawUrl);
+  if (!normalized) return [];
+  try {
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'ktff.org' || host === 'www.ktff.org') {
+      return [
+        `/api/ktff-player-photo?url=${encodeURIComponent(normalized)}`,
+        normalized,
+      ];
+    }
+  } catch {
+    // Ignore invalid URL parse
+  }
+  return [normalized];
+}
+
 function sanitizePlayerItem(item: unknown): KtffPlayerRecord | null {
   if (!item || typeof item !== 'object') return null;
   const obj = item as Record<string, unknown>;
@@ -107,7 +139,7 @@ function sanitizePlayerItem(item: unknown): KtffPlayerRecord | null {
     gender: typeof obj.gender === 'string' ? obj.gender.trim() : undefined,
     positions: typeof obj.positions === 'string' ? obj.positions.trim() : undefined,
     status: typeof obj.status === 'string' ? obj.status.trim() : undefined,
-    photoUrl: typeof obj.photoUrl === 'string' ? obj.photoUrl.trim() : undefined,
+    photoUrl: normalizeKtffPhotoUrl(obj.photoUrl),
     seasonStats: seasonStats.length > 0 ? seasonStats : undefined,
     transfers,
     ktffUrl: typeof obj.ktffUrl === 'string' ? obj.ktffUrl.trim() : undefined,
@@ -200,9 +232,10 @@ function buildLiveCacheKey(playerName: string, clubHint?: string): string {
   return clubKey ? `${nameKey}::${clubKey}` : nameKey;
 }
 
-function readLivePlayerCache(cacheKey: string): KtffPlayerRecord | null | undefined {
+function readLivePlayerCache(cacheKey: string): KtffPlayerRecord | undefined {
   if (livePlayerMemory.has(cacheKey)) {
-    return livePlayerMemory.get(cacheKey);
+    const hit = livePlayerMemory.get(cacheKey);
+    return hit ?? undefined;
   }
   if (typeof window === 'undefined' || !window.localStorage) return undefined;
   try {
@@ -210,10 +243,11 @@ function readLivePlayerCache(cacheKey: string): KtffPlayerRecord | null | undefi
     if (!raw) return undefined;
     const store = JSON.parse(raw) as Record<string, { ts?: number; record?: unknown }>;
     const entry = store?.[cacheKey];
-    if (!entry || !entry.ts || Date.now() - entry.ts > PLAYER_LIVE_TTL_MS) {
+    if (!entry || !entry.ts || !entry.record || Date.now() - entry.ts > PLAYER_LIVE_TTL_MS) {
       return undefined;
     }
-    const parsed = entry.record ? sanitizePlayerItem(entry.record) : null;
+    const parsed = sanitizePlayerItem(entry.record);
+    if (!parsed) return undefined;
     livePlayerMemory.set(cacheKey, parsed);
     return parsed;
   } catch {
@@ -221,7 +255,7 @@ function readLivePlayerCache(cacheKey: string): KtffPlayerRecord | null | undefi
   }
 }
 
-function writeLivePlayerCache(cacheKey: string, record: KtffPlayerRecord | null): void {
+function writeLivePlayerCache(cacheKey: string, record: KtffPlayerRecord): void {
   livePlayerMemory.set(cacheKey, record);
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
@@ -246,7 +280,7 @@ function writeLivePlayerCache(cacheKey: string, record: KtffPlayerRecord | null)
 export function peekCachedKtffPlayerLive(
   playerName: string,
   clubHint?: string
-): KtffPlayerRecord | null | undefined {
+): KtffPlayerRecord | undefined {
   const exactKey = buildLiveCacheKey(playerName, clubHint);
   const exactHit = readLivePlayerCache(exactKey);
   if (exactHit !== undefined) return exactHit;
@@ -265,7 +299,7 @@ export async function fetchKtffPlayerLive(
 
   const cacheKey = buildLiveCacheKey(cleanedName, clubHint);
   const cached = readLivePlayerCache(cacheKey);
-  if (cached !== undefined) return cached;
+  if (cached && cached.photoUrl) return cached;
 
   const existingInFlight = livePlayerInFlight.get(cacheKey);
   if (existingInFlight) return existingInFlight;
@@ -274,17 +308,20 @@ export async function fetchKtffPlayerLive(
     try {
       const params = new URLSearchParams({ name: cleanedName });
       if (clubHint?.trim()) params.set('club', clubHint.trim());
-      const res = await fetch(`/api/ktff-player?${params.toString()}`);
-      if (!res.ok) return null;
+      const res = await fetch(`/api/ktff-player?${params.toString()}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return cached || null;
       const payload = (await res.json()) as { found?: boolean; player?: unknown };
       const parsed = payload?.player ? sanitizePlayerItem(payload.player) : null;
-      writeLivePlayerCache(cacheKey, parsed);
       if (parsed) {
+        writeLivePlayerCache(cacheKey, parsed);
         writeLivePlayerCache(buildLiveCacheKey(cleanedName), parsed);
+        return parsed;
       }
-      return parsed;
+      return cached || null;
     } catch {
-      return null;
+      return cached || null;
     } finally {
       livePlayerInFlight.delete(cacheKey);
     }

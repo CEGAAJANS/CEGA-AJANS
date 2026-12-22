@@ -415,14 +415,14 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0E1015] text-zinc-950 dark:text-zinc-100 border-t sm:border border-zinc-200/90 dark:border-white/[0.08] overflow-hidden overscroll-contain"
+        className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1E2430] text-zinc-950 dark:text-[#E7EAF0] border-t sm:border border-zinc-200/90 dark:border-[#353F52] shadow-2xl overflow-hidden overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Sheet Handle + Quiet Utility Bar */}
-        <div className="shrink-0 pt-2.5 sm:pt-4 pb-2 px-5">
-          <div className="w-9 h-1 rounded-full bg-zinc-200 dark:bg-white/15 mx-auto mb-2.5 sm:hidden" />
+        <div className="shrink-0 pt-2.5 sm:pt-4 pb-2 px-5 bg-white dark:bg-[#181D27]">
+          <div className="w-9 h-1 rounded-full bg-zinc-200 dark:bg-[#353F52] mx-auto mb-2.5 sm:hidden" />
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 truncate">
+            <p className="text-[11px] font-medium text-zinc-500 dark:text-[#9BA5B7] truncate">
               {detail?.leagueLabel || match.leagueName || 'Karşılaşma Merkezi'}
             </p>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -432,7 +432,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   onClick={() => fetchMatchDetail(resolvedMatchId)}
                   title="Verileri yenile"
                   aria-label="Maç verilerini yenile"
-                  className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-white/[0.07] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/80 dark:hover:bg-white/[0.12] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-[#262E3D] text-zinc-600 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#323C4F] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 </button>
@@ -441,7 +441,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Kapat"
-                className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-white/[0.07] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/80 dark:hover:bg-white/[0.12] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-[#262E3D] text-zinc-600 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#323C4F] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -450,7 +450,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Airy Swiss Scoreboard Header */}
-        <div className="shrink-0 px-5 pt-2 pb-4 border-b border-zinc-100 dark:border-white/[0.07]">
+        <div className="shrink-0 px-5 pt-2 pb-4 bg-white dark:bg-[#181D27] border-b border-zinc-100 dark:border-[#353F52]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
             {/* Home Team */}
             <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
@@ -461,16 +461,16 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 ${
                     winnerSide === 'home'
                       ? 'ring-2 ring-amber-400 border border-amber-400'
-                      : 'border border-zinc-200 dark:border-white/15'
+                      : 'border border-zinc-200 dark:border-[#353F52]'
                   }`}
-                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-white/[0.07] border border-zinc-200 dark:border-white/10 flex items-center justify-center"
+                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center"
                   shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
                 />
                 {winnerSide === 'home' && (
                   <span
                     title={t('winnerBadgeLabel')}
                     aria-label={t('winnerBadgeLabel')}
-                    className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#0E1015] flex items-center justify-center"
+                    className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
                   >
                     <Check className="w-3 h-3 stroke-[3]" />
                   </span>
@@ -559,16 +559,16 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 ${
                     winnerSide === 'away'
                       ? 'ring-2 ring-amber-400 border border-amber-400'
-                      : 'border border-zinc-200 dark:border-white/15'
+                      : 'border border-zinc-200 dark:border-[#353F52]'
                   }`}
-                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-white/[0.07] border border-zinc-200 dark:border-white/10 flex items-center justify-center"
+                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center"
                   shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
                 />
                 {winnerSide === 'away' && (
                   <span
                     title={t('winnerBadgeLabel')}
                     aria-label={t('winnerBadgeLabel')}
-                    className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#0E1015] flex items-center justify-center"
+                    className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
                   >
                     <Check className="w-3 h-3 stroke-[3]" />
                   </span>
@@ -588,14 +588,14 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
           {/* Quiet Metadata Line (Stadium · Google Maps · Date) */}
           {(resolvedStadium || dateLine) && (
-            <div className="mt-3 text-center text-[11px] text-zinc-400 dark:text-zinc-500 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
+            <div className="mt-3 text-center text-[11px] text-zinc-500 dark:text-[#9BA5B7] flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
               {resolvedStadium && resolvedVenue?.googleMapsUrl ? (
                 <a
                   href={resolvedVenue.googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   title="Google Maps'te Aç"
-                  className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 hover:text-[var(--accent-text)] hover:underline underline-offset-2 font-medium max-w-full"
+                  className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-200 hover:text-[var(--accent-text)] hover:underline underline-offset-2 font-medium max-w-full"
                 >
                   <MapPin className="w-3 h-3 shrink-0 text-[var(--accent-text)]" />
                   <span className="truncate">{resolvedStadium}</span>
@@ -612,15 +612,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             </div>
           )}
 
-          {/* Native iOS Segmented Control */}
-          <div className="mt-4 p-1 rounded-xl bg-[#F2F4F7] dark:bg-white/[0.06] grid grid-cols-2 sm:grid-cols-4 gap-1">
+          {/* Crisp Layered Segmented Control */}
+          <div className="mt-4 p-1 rounded-xl bg-[#EAEFF5] dark:bg-[#12161F] border border-zinc-200/70 dark:border-[#2D3648] grid grid-cols-2 sm:grid-cols-4 gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('summary')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
                 activeTab === 'summary'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
+                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {lang === 'en' ? 'Overview' : 'Genel Özet'}
@@ -628,10 +628,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('events')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
                 activeTab === 'events'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
+                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {t('matchEvents')}
@@ -640,10 +640,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('lineups')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
                 activeTab === 'lineups'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
+                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {t('lineups')}
@@ -652,10 +652,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('info')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
                 activeTab === 'info'
-                  ? 'bg-white dark:bg-[#1C2029] text-zinc-950 dark:text-white'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
+                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {t('venueAndReferees')}
@@ -664,14 +664,14 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Scrollable Content Canvas — Zero Nested Cards */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] px-5 py-4 sm:py-5">
+        {/* Scrollable Content Canvas */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] px-5 py-4 sm:py-5 bg-white dark:bg-[#1E2430]">
           {loading && !detail ? (
             <div className="space-y-3 py-2">
               {[1, 2, 3, 4, 5].map((n) => (
                 <div
                   key={n}
-                  className="h-10 rounded-xl bg-zinc-100 dark:bg-white/[0.05]"
+                  className="h-10 rounded-xl bg-zinc-100 dark:bg-[#262E3D]"
                 />
               ))}
             </div>
@@ -756,8 +756,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Clean Minimal Footer */}
-        <div className="shrink-0 px-5 py-3 border-t border-zinc-100 dark:border-white/[0.07] bg-zinc-50/60 dark:bg-[#0B0D12] flex flex-wrap items-center justify-between gap-2.5 text-xs">
-          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+        <div className="shrink-0 px-5 py-3 border-t border-zinc-100 dark:border-[#353F52] bg-zinc-50/60 dark:bg-[#161B24] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <span className="text-[11px] text-zinc-400 dark:text-[#9BA5B7]">
             {t('liveMatchDataNote')}
           </span>
           <div className="flex flex-wrap items-center gap-2 ml-auto">
@@ -770,7 +770,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                       aria-label={t('reminders')}
                       value={minutesBefore}
                       onChange={(e) => setMinutesBefore(Number(e.target.value))}
-                      className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161922] border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-accent"
+                      className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#1E2430] border border-zinc-200 dark:border-[#353F52] text-[11px] font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-accent"
                     >
                       <option value={30}>{t('minutesBefore30')}</option>
                       <option value={15}>{t('minutesBefore15')}</option>
@@ -1054,7 +1054,7 @@ const SwissMatchTimeline: React.FC<{
   return (
     <div>
       {/* Quiet Unboxed Interactive Filter Strip */}
-      <div className="flex items-center gap-4 pb-3 mb-4 border-b border-zinc-100 dark:border-white/[0.07] overflow-x-auto no-scrollbar text-xs">
+      <div className="flex items-center gap-4 pb-3 mb-4 border-b border-zinc-100 dark:border-[#353F52] overflow-x-auto no-scrollbar text-xs">
         {filterItems.map((btn) => {
           const isActive = filter === btn.id;
           return (
@@ -1066,7 +1066,7 @@ const SwissMatchTimeline: React.FC<{
               className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors py-0.5 ${
                 isActive
                   ? 'text-[#B57C00] dark:text-accent font-bold'
-                  : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 font-medium'
+                  : 'text-zinc-500 dark:text-[#9BA5B7] hover:text-zinc-800 dark:hover:text-white font-medium'
               }`}
             >
               {btn.label} ({btn.count})
@@ -1077,7 +1077,7 @@ const SwissMatchTimeline: React.FC<{
 
       {/* Vertical Thread Timeline */}
       {filteredEvents.length === 0 && !hasVisibleShootoutInAll && !hasVisibleShootoutGoals ? (
-        <div className="py-8 text-center text-xs text-zinc-400 dark:text-zinc-500">
+        <div className="py-8 text-center text-xs text-zinc-500 dark:text-[#9BA5B7]">
           {t('noFilteredEvents')}
         </div>
       ) : (
@@ -1086,7 +1086,7 @@ const SwissMatchTimeline: React.FC<{
             <div className="relative pl-12 space-y-4">
               <div
                 aria-hidden="true"
-                className="absolute left-[38px] top-2 bottom-2 w-px bg-zinc-200 dark:bg-white/[0.09]"
+                className="absolute left-[38px] top-2 bottom-2 w-px bg-zinc-200 dark:bg-[#353F52]"
               />
 
               {filteredEvents.map((ev, idx) => {
@@ -1096,12 +1096,12 @@ const SwissMatchTimeline: React.FC<{
                       key={`div-${ev.minute}-${idx}`}
                       className="relative -ml-12 py-1.5 flex items-center gap-3"
                     >
-                      <div className="h-px flex-1 bg-zinc-100 dark:bg-white/[0.07]" />
-                      <span className="px-2.5 bg-white dark:bg-[#0E1015] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500 shrink-0">
+                      <div className="h-px flex-1 bg-zinc-100 dark:bg-[#353F52]" />
+                      <span className="px-2.5 bg-white dark:bg-[#1E2430] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-[#B4BED0] shrink-0">
                         {ev.minute ? `${ev.minute} · ` : ''}
                         {ev.detail}
                       </span>
-                      <div className="h-px flex-1 bg-zinc-100 dark:bg-white/[0.07]" />
+                      <div className="h-px flex-1 bg-zinc-100 dark:bg-[#353F52]" />
                     </div>
                   );
                 }
@@ -1137,14 +1137,14 @@ const SwissMatchTimeline: React.FC<{
                     className="relative flex items-start justify-between gap-3"
                   >
                     {/* Tabular Minute */}
-                    <span className="absolute -left-12 top-0.5 w-8 text-right font-mono text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums">
+                    <span className="absolute -left-12 top-0.5 w-8 text-right font-mono text-[11px] font-semibold text-zinc-500 dark:text-[#B4BED0] tabular-nums">
                       {ev.minute || '·'}
                     </span>
 
                     {/* Thread Node */}
                     <span
                       aria-hidden="true"
-                      className="absolute -left-[15.5px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#0E1015] border border-zinc-200 dark:border-white/15 flex items-center justify-center"
+                      className="absolute -left-[15.5px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#1E2430] border border-zinc-200 dark:border-[#495773] flex items-center justify-center"
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
                     </span>
@@ -1172,7 +1172,7 @@ const SwissMatchTimeline: React.FC<{
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
+                          <p className="text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5 truncate">
                             {teamLabel}
                             {ev.playerOut ? (
                               <>
@@ -1230,7 +1230,7 @@ const SwissMatchTimeline: React.FC<{
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
+                          <p className="text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5 truncate">
                             {teamLabel}
                             {showNote && localizedNote ? ` · ${localizedNote}` : ''}
                           </p>
@@ -1457,8 +1457,8 @@ const SwissLineupsView: React.FC<{
           onClick={() => onSelectSide('home')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-colors cursor-pointer min-w-0 ${
             selectedSide === 'home'
-              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-950'
-              : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 bg-white dark:bg-transparent'
+              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#F5B82E] dark:bg-[#2A3346] dark:text-white'
+              : 'border-zinc-200 dark:border-[#353F52] text-zinc-600 dark:text-[#9BA5B7] bg-white dark:bg-[#141820]'
           }`}
         >
           <TeamLogo
@@ -1474,8 +1474,8 @@ const SwissLineupsView: React.FC<{
           onClick={() => onSelectSide('away')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-colors cursor-pointer min-w-0 ${
             selectedSide === 'away'
-              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-950'
-              : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 bg-white dark:bg-transparent'
+              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#F5B82E] dark:bg-[#2A3346] dark:text-white'
+              : 'border-zinc-200 dark:border-[#353F52] text-zinc-600 dark:text-[#9BA5B7] bg-white dark:bg-[#141820]'
           }`}
         >
           <TeamLogo
@@ -1490,11 +1490,11 @@ const SwissLineupsView: React.FC<{
       {/* Mobile: active team only. Desktop (md+): crisp 2-column side-by-side */}
       <div className="md:grid md:grid-cols-2 md:gap-7">
         <div className={selectedSide === 'home' ? 'block' : 'hidden md:block'}>
-          <div className="hidden md:flex items-center gap-2 pb-2.5 mb-2 border-b border-zinc-200 dark:border-white/10">
+          <div className="hidden md:flex items-center gap-2 pb-2.5 mb-2 border-b border-zinc-200 dark:border-[#353F52]">
             <TeamLogo
               src={homeLineup.logoUrl || homeLogo}
               alt={homeLineup.teamName || homeTeam}
-              imgClassName="w-5 h-5 rounded-full bg-white object-contain border border-zinc-200 dark:border-white/15 shrink-0"
+              imgClassName="w-5 h-5 rounded-full bg-white object-contain border border-zinc-200 dark:border-[#353F52] shrink-0"
             />
             <span className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
               {homeLineup.teamName || homeTeam}
@@ -1504,11 +1504,11 @@ const SwissLineupsView: React.FC<{
         </div>
 
         <div className={selectedSide === 'away' ? 'block' : 'hidden md:block'}>
-          <div className="hidden md:flex items-center gap-2 pb-2.5 mb-2 border-b border-zinc-200 dark:border-white/10">
+          <div className="hidden md:flex items-center gap-2 pb-2.5 mb-2 border-b border-zinc-200 dark:border-[#353F52]">
             <TeamLogo
               src={awayLineup.logoUrl || awayLogo}
               alt={awayLineup.teamName || awayTeam}
-              imgClassName="w-5 h-5 rounded-full bg-white object-contain border border-zinc-200 dark:border-white/15 shrink-0"
+              imgClassName="w-5 h-5 rounded-full bg-white object-contain border border-zinc-200 dark:border-[#353F52] shrink-0"
             />
             <span className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
               {awayLineup.teamName || awayTeam}
@@ -1778,21 +1778,21 @@ const SwissMatchInfoView: React.FC<{
   return (
     <div className="space-y-6">
       {stadium && (
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/80 dark:bg-white/[0.03] p-4 sm:p-5 flex flex-col items-center text-center">
-          <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1C2029] border border-zinc-200 dark:border-white/10 flex items-center justify-center mb-3">
+        <div className="rounded-2xl border border-zinc-200/80 dark:border-[#353F52] bg-zinc-50/80 dark:bg-[#141820] p-4 sm:p-5 flex flex-col items-center text-center">
+          <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1E2430] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center mb-3">
             <MapPin className="w-5 h-5 text-[var(--accent-text)]" />
           </div>
           <p className="text-sm sm:text-base font-extrabold text-zinc-900 dark:text-white leading-snug">
             {stadium}
           </p>
-          <p className="mt-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-zinc-500 dark:text-[#9BA5B7]">
             {isConfirmedFixtureVenue
               ? lang === 'en'
                 ? 'MATCH VENUE'
                 : 'MAÇIN OYNANDIĞI SAHA'
               : lang === 'en'
-                ? 'REGISTERED HOME VENUE · KTFF'
-                : 'EV SAHİBİ KULÜP SAHASI · KTFF KAYDI'}
+                ? 'REGISTERED HOME VENUE'
+                : 'EV SAHİBİ KULÜP SAHASI'}
           </p>
           {(city || capacity) && (
             <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
@@ -1803,7 +1803,7 @@ const SwissMatchInfoView: React.FC<{
                 </span>
               )}
               {capacity && (
-                <span className="text-zinc-500 dark:text-zinc-400 font-mono text-[11px]">
+                <span className="text-zinc-500 dark:text-[#9BA5B7] font-mono text-[11px]">
                   {lang === 'en' ? 'Capacity:' : 'Kapasite:'} {capacity}
                 </span>
               )}
@@ -1817,7 +1817,7 @@ const SwissMatchInfoView: React.FC<{
               className="mt-3.5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors"
             >
               <MapPin className="w-3.5 h-3.5" />
-              <span>{lang === 'en' ? 'Open in Google Maps' : "Google Maps'te Aç"}</span>
+              <span>{lang === 'en' ? 'Venue Location (Google Maps)' : 'Sahanın Konumu'}</span>
               <ExternalLink className="w-3 h-3 opacity-80" />
             </a>
           )}
@@ -1825,19 +1825,19 @@ const SwissMatchInfoView: React.FC<{
       )}
 
       <div>
-        <p className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 mb-1.5">
+        <p className="text-[11px] font-semibold text-zinc-500 dark:text-[#9BA5B7] mb-1.5">
           {t('stadiumAndMatchInfo')}
         </p>
-        <div className="divide-y divide-zinc-100 dark:divide-white/[0.07] text-xs">
+        <div className="divide-y divide-zinc-100 dark:divide-[#353F52] text-xs">
           <div className="py-3 flex items-center justify-between gap-4">
-            <span className="text-zinc-400 dark:text-zinc-500 shrink-0">{t('stadiumLabel')}</span>
+            <span className="text-zinc-500 dark:text-[#9BA5B7] shrink-0">{t('stadiumLabel')}</span>
             <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right">
               {stadium || t('notSpecified')}
             </span>
           </div>
           {city && (
             <div className="py-3 flex items-center justify-between gap-4">
-              <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Şehir / Bölge</span>
+              <span className="text-zinc-500 dark:text-[#9BA5B7] shrink-0">Şehir / Bölge</span>
               <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right">
                 {city}
               </span>
@@ -1845,7 +1845,7 @@ const SwissMatchInfoView: React.FC<{
           )}
           {capacity && (
             <div className="py-3 flex items-center justify-between gap-4">
-              <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Kapasite</span>
+              <span className="text-zinc-500 dark:text-[#9BA5B7] shrink-0">Kapasite</span>
               <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right font-mono">
                 {capacity}
               </span>
@@ -1853,7 +1853,7 @@ const SwissMatchInfoView: React.FC<{
           )}
           {dateTimeLabel && (
             <div className="py-3 flex items-center justify-between gap-4">
-              <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Tarih & Saat</span>
+              <span className="text-zinc-500 dark:text-[#9BA5B7] shrink-0">Tarih & Saat</span>
               <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right">
                 {dateTimeLabel}
               </span>
@@ -1861,14 +1861,14 @@ const SwissMatchInfoView: React.FC<{
           )}
           {leagueLabel && (
             <div className="py-3 flex items-center justify-between gap-4">
-              <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Organizasyon</span>
+              <span className="text-zinc-500 dark:text-[#9BA5B7] shrink-0">Organizasyon</span>
               <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-right">
                 {leagueLabel}
               </span>
             </div>
           )}
           <div className="py-3 flex items-center justify-between gap-4">
-            <span className="text-zinc-400 dark:text-zinc-500 shrink-0">Maç Numarası</span>
+            <span className="text-zinc-500 dark:text-[#9BA5B7] shrink-0">Maç Numarası</span>
             <span className="font-mono font-semibold text-zinc-700 dark:text-zinc-300 tabular-nums">
               #{matchNo}
             </span>
@@ -1877,11 +1877,11 @@ const SwissMatchInfoView: React.FC<{
       </div>
 
       <div>
-        <p className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 mb-1.5">
+        <p className="text-[11px] font-semibold text-zinc-500 dark:text-[#9BA5B7] mb-1.5">
           {t('refereesAndOfficials')}
         </p>
         {referees.length > 0 ? (
-          <div className="divide-y divide-zinc-100 dark:divide-white/[0.07] text-xs">
+          <div className="divide-y divide-zinc-100 dark:divide-[#353F52] text-xs">
             {referees.map((off, idx) => (
               <div
                 key={`${off.role}-${off.name}-${idx}`}

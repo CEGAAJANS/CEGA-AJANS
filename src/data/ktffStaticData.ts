@@ -178,7 +178,7 @@ const CREST_PALETTE = [
 ];
 
 function buildFallbackCrestSvg(teamName: string): string {
-  const clean = teamName.trim() || 'KTFF';
+  const clean = teamName.trim() || 'Kulüp';
   const words = clean.split(/\s+/).filter(Boolean);
   const initials =
     words.length >= 2

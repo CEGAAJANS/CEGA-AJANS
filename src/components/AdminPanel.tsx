@@ -622,7 +622,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         delete copy[m.id];
         return copy;
       });
-      onNotify(`${m.homeTeam} - ${m.awayTeam} otomatik KTFF senkronizasyonuna döndü.`);
+      onNotify(`${m.homeTeam} - ${m.awayTeam} otomatik senkronizasyona döndü.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Kilit kaldırılamadı.';
       if (msg.startsWith(MISSING_MANUAL_MATCH_RLS_PREFIX)) {
@@ -1765,7 +1765,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white"
               >
                 <Trophy className="w-4 h-4 text-accent" />
-                <span>KTFF Maçından Otomatik Doldur (Opsiyonel)</span>
+                <span>Maçtan Otomatik Doldur (Opsiyonel)</span>
               </label>
               <select
                 id="ktff-match-autofill"
@@ -1779,7 +1779,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </option>
                 {sortedMatchesForDropdown.map((m) => (
                   <option key={m.id} value={m.id}>
-                    [{m.leagueName || 'KTFF'}] {m.homeTeam}{' '}
+                    [{m.leagueName || 'Lig'}] {m.homeTeam}{' '}
                     {m.homeScore !== '-' && m.awayScore !== '-'
                       ? `${m.homeScore}-${m.awayScore}`
                       : 'vs'}{' '}
@@ -2449,7 +2449,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                   {albumStatusFilter === 'all'
-                    ? 'Yukarıdaki formdan KTFF maçı seçip fotoğraflarınızı sürükleyerek ilk maç albümünüzü yayınlayabilir veya taslak kaydedebilirsiniz.'
+                    ? 'Yukarıdaki formdan maç seçip fotoğraflarınızı sürükleyerek ilk maç albümünüzü yayınlayabilir veya taslak kaydedebilirsiniz.'
                     : 'Diğer filtre sekmesine geçebilir veya yukarıdaki formdan yeni albüm ekleyebilirsiniz.'}
                 </p>
               </div>
@@ -3153,7 +3153,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   Manuel Maç Durumu Yönetimi (İY / MS)
                 </h2>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  Aktif KTFF otomatik sistemi arka planda normal çalışmaya devam eder. Yalnızca manuel değiştirmek istediğiniz maçta skor veya İY / MS seçip <strong>Kaydet</strong>&apos;e basın.
+                  Otomatik canlı veri sistemi arka planda normal çalışmaya devam eder. Yalnızca manuel değiştirmek istediğiniz maçta skor veya İY / MS seçip <strong>Kaydet</strong>&apos;e basın.
                 </p>
               </div>
 
@@ -3261,7 +3261,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       {/* Card Header */}
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="font-semibold text-zinc-600 dark:text-zinc-400 truncate">
-                          {m.leagueName || 'KTFF'} · {m.shortDate || m.dateLabel} · {m.time}
+                          {m.leagueName || 'Lig'} · {m.shortDate || m.dateLabel} · {m.time}
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {m.manualOverride && (
@@ -3439,7 +3439,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               type="button"
                               disabled={isSaving}
                               onClick={() => void handleClearManualMatch(m)}
-                              title="KTFF otomatik senkronizasyona geri dön"
+                              title="Otomatik senkronizasyona geri dön"
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 hover:border-accent cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" />
