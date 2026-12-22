@@ -711,12 +711,38 @@ function renderStoryVerticalBody(
   ctx.stroke();
   ctx.restore();
 
-  // Vertical Layout Centers inside card
+  // Vertical Layout Centers inside card (dynamically balanced top / middle / bottom spacing)
   const cx = width / 2;
-  const crestRadius = 86;
+  const crestRadius = 84;
+  const crestDia = crestRadius * 2;
+  const nameGap = 20;
+  const lineStep = 36;
+
+  ctx.save();
+  ctx.font = '800 31px "Plus Jakarta Sans", sans-serif';
+  const homeLines = wrapTextLines(ctx, match.homeTeam, cardW - 120, 2);
+  const awayLines = wrapTextLines(ctx, match.awayTeam, cardW - 120, 2);
+  ctx.restore();
+
+  const homeTextH = homeLines.length * lineStep;
+  const awayTextH = awayLines.length * lineStep;
+  const homeBlockH = crestDia + nameGap + homeTextH;
+  const awayBlockH = crestDia + nameGap + awayTextH;
+
+  const homeScoreText = `${match.homeScore ?? '-'}`.trim();
+  const awayScoreText = `${match.awayScore ?? '-'}`.trim();
+  const scoreDisplay = `${homeScoreText} : ${awayScoreText}`;
+  const isWideScore = homeScoreText.length >= 2 || awayScoreText.length >= 2;
+  const scoreFontPx = isWideScore ? 102 : 122;
+  const scoreVisualH = isWideScore ? 88 : 104;
+  const scoreBlockH = subInfo ? scoreVisualH + 46 : scoreVisualH;
+
+  const totalSlack = Math.max(88, cardH - homeBlockH - awayBlockH - scoreBlockH);
+  const outerPad = Math.round(totalSlack * 0.27);
+  const innerGap = Math.max(22, Math.round((totalSlack - outerPad * 2) / 2));
 
   // Top: Home Crest + Name
-  const homeCrestCy = cardY + 132;
+  const homeCrestCy = cardY + outerPad + crestRadius;
   drawBadgeCrestInCard(
     ctx,
     cx,
@@ -730,24 +756,19 @@ function renderStoryVerticalBody(
 
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '800 31px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const homeLines = wrapTextLines(ctx, match.homeTeam, cardW - 120, 2);
-  let hy = homeCrestCy + crestRadius + 24;
+  let hy = homeCrestCy + crestRadius + nameGap;
   for (const line of homeLines) {
     ctx.fillText(line, cx, hy);
-    hy += 38;
+    hy += lineStep;
   }
   ctx.restore();
 
   // Center: Horizontal Divider Wings + Crisp Score + SubInfo
-  const scoreCy = cardY + cardH * 0.505 - (subInfo ? 14 : 0);
-  const homeScoreText = `${match.homeScore ?? '-'}`.trim();
-  const awayScoreText = `${match.awayScore ?? '-'}`.trim();
-  const scoreDisplay = `${homeScoreText} : ${awayScoreText}`;
-  const isWideScore = homeScoreText.length >= 2 || awayScoreText.length >= 2;
-  const scoreFontPx = isWideScore ? 102 : 124;
+  const homeBlockBottom = cardY + outerPad + homeBlockH;
+  const scoreCy = homeBlockBottom + innerGap + scoreVisualH / 2;
 
   // Subtle fading horizontal lines flanking the score
   ctx.save();
@@ -787,12 +808,12 @@ function renderStoryVerticalBody(
     ctx.font = '700 22px "JetBrains Mono", "Inter", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(subInfo, cx, scoreCy + 76);
+    ctx.fillText(subInfo, cx, scoreCy + scoreVisualH / 2 + 28);
     ctx.restore();
   }
 
-  // Bottom: Away Crest + Name
-  const awayCrestCy = cardY + cardH - 196;
+  // Bottom: Away Crest + Name (symmetric bottom padding)
+  const awayCrestCy = cardY + cardH - outerPad - awayTextH - nameGap - crestRadius;
   drawBadgeCrestInCard(
     ctx,
     cx,
@@ -806,14 +827,13 @@ function renderStoryVerticalBody(
 
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '800 31px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const awayLines = wrapTextLines(ctx, match.awayTeam, cardW - 120, 2);
-  let ay = awayCrestCy + crestRadius + 24;
+  let ay = awayCrestCy + crestRadius + nameGap;
   for (const line of awayLines) {
     ctx.fillText(line, cx, ay);
-    ay += 38;
+    ay += lineStep;
   }
   ctx.restore();
 
@@ -871,7 +891,7 @@ function renderStoryVerticalBody(
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 25px "Inter", sans-serif';
-  ctx.fillText('cegaajansphoto.com', cx, height - 56);
+  ctx.fillText('www.cegaajansphoto.com', cx, height - 56);
   ctx.restore();
 }
 
@@ -1089,7 +1109,7 @@ function renderSquareHorizontalBody(
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 23px "Inter", sans-serif';
-  ctx.fillText('cegaajansphoto.com', width / 2, height - 52);
+  ctx.fillText('www.cegaajansphoto.com', width / 2, height - 52);
   ctx.restore();
 }
 
@@ -1149,12 +1169,26 @@ function renderScoreCardCanvas(
   }
 }
 
+function dataUrlToPngBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header?.match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const binary = atob(base64 || '');
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
   match,
   onClose,
 }) => {
   const [format, setFormat] = useState<CardAspectFormat>('square');
   const [rendering, setRendering] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState<string>('');
   const [loadedAssets, setLoadedAssets] = useState<{
     matchId: string;
     homeImg: HTMLImageElement | null;
@@ -1163,6 +1197,20 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
     colors: TeamDualColors;
   } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const exportAssetRef = useRef<{ blob: Blob; blobUrl: string } | null>(null);
+  const revokeTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const timerId of revokeTimersRef.current) {
+        window.clearTimeout(timerId);
+      }
+      if (exportAssetRef.current?.blobUrl) {
+        URL.revokeObjectURL(exportAssetRef.current.blobUrl);
+        exportAssetRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!match) return;
@@ -1181,9 +1229,13 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
   useEffect(() => {
     if (!match) {
       setLoadedAssets(null);
+      exportAssetRef.current = null;
+      setDownloadUrl('');
       return;
     }
     let cancelled = false;
+    exportAssetRef.current = null;
+    setDownloadUrl('');
     setRendering(true);
 
     const loadAll = async () => {
@@ -1232,8 +1284,11 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
 
   const drawPreview = useCallback(() => {
     if (!match || !canvasRef.current || !loadedAssets) return;
+    let cancelled = false;
+    const canvas = canvasRef.current;
+
     renderScoreCardCanvas(
-      canvasRef.current,
+      canvas,
       match,
       format,
       loadedAssets.homeImg,
@@ -1241,39 +1296,143 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
       loadedAssets.brandImg,
       loadedAssets.colors
     );
-    setRendering(false);
-  }, [match, format, loadedAssets]);
+
+    const publishBlob = (blob: Blob | null) => {
+      if (cancelled || !blob) {
+        setRendering(false);
+        return;
+      }
+      const nextUrl = URL.createObjectURL(blob);
+      const prevUrl = exportAssetRef.current?.blobUrl;
+      exportAssetRef.current = { blob, blobUrl: nextUrl };
+      setDownloadUrl(nextUrl);
+      setRendering(false);
+
+      if (prevUrl && prevUrl !== nextUrl) {
+        const timerId = window.setTimeout(() => {
+          URL.revokeObjectURL(prevUrl);
+        }, 15_000);
+        revokeTimersRef.current.push(timerId);
+      }
+    };
+
+    try {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          publishBlob(blob);
+        } else {
+          try {
+            publishBlob(dataUrlToPngBlob(canvas.toDataURL('image/png')));
+          } catch {
+            setRendering(false);
+          }
+        }
+      }, 'image/png');
+    } catch {
+      // SecurityError fallback if any remote club crest lacked CORS headers
+      renderScoreCardCanvas(canvas, match, format, null, null, null, activeColors);
+      try {
+        canvas.toBlob((blob) => {
+          publishBlob(blob);
+        }, 'image/png');
+      } catch {
+        setRendering(false);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [match, format, loadedAssets, activeColors]);
 
   useEffect(() => {
-    drawPreview();
+    const cleanup = drawPreview();
+    return () => {
+      if (typeof cleanup === 'function') cleanup();
+    };
   }, [drawPreview]);
 
   if (!match) return null;
 
-  const handleDownloadPng = () => {
+  const ensureExportAssetSync = (): { blob: Blob; blobUrl: string } | null => {
+    if (exportAssetRef.current) return exportAssetRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     let dataUrl = '';
     try {
       dataUrl = canvas.toDataURL('image/png');
     } catch {
-      renderScoreCardCanvas(
-        canvas,
-        match,
-        format,
-        null,
-        null,
-        null,
-        activeColors
-      );
+      renderScoreCardCanvas(canvas, match, format, null, null, null, activeColors);
       dataUrl = canvas.toDataURL('image/png');
     }
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = 'cegaajansphotoskor.png';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const blob = dataUrlToPngBlob(dataUrl);
+    const blobUrl = URL.createObjectURL(blob);
+    const asset = { blob, blobUrl };
+    exportAssetRef.current = asset;
+    setDownloadUrl(blobUrl);
+    return asset;
+  };
+
+  const handleDownloadAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const asset = ensureExportAssetSync();
+    if (!asset) {
+      e.preventDefault();
+      return;
+    }
+
+    // Ensure the clicked <a> element carries the exact up-to-date Blob URL
+    if (e.currentTarget.getAttribute('href') !== asset.blobUrl) {
+      e.currentTarget.href = asset.blobUrl;
+    }
+
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const isIOS =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (typeof navigator !== 'undefined' &&
+        navigator.platform === 'MacIntel' &&
+        navigator.maxTouchPoints > 1);
+    const isStandalone = Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches);
+    const isInAppWebView = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Twitter|; wv\)/i.test(ua);
+    const isNonSafariIosBrowser = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    const isIosIframe = isIOS && window.self !== window.top;
+
+    // On normal iOS Safari, Android Chrome, Samsung Internet, and Desktop,
+    // let the native <a href={blobUrl} download="cegaajansphotoskor.png"> download run directly!
+    // Only intercept via Web Share API in iOS third-party browsers, standalone PWAs, or WebViews where <a download> is ignored by the OS.
+    const needsNativeShareBridge =
+      isInAppWebView || isNonSafariIosBrowser || (isIOS && (isStandalone || isIosIframe));
+
+    if (
+      needsNativeShareBridge &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof File !== 'undefined'
+    ) {
+      const shareFile = new File([asset.blob], 'cegaajansphotoskor.png', {
+        type: 'image/png',
+      });
+      const canShareFile =
+        typeof navigator.canShare !== 'function' || navigator.canShare({ files: [shareFile] });
+
+      if (canShareFile) {
+        e.preventDefault();
+        navigator
+          .share({
+            files: [shareFile],
+            title: 'cegaajansphotoskor.png',
+          })
+          .catch(() => {
+            // Fallback to direct anchor download if share was rejected
+            const fallback = document.createElement('a');
+            fallback.href = asset.blobUrl;
+            fallback.download = 'cegaajansphotoskor.png';
+            fallback.rel = 'noopener';
+            document.body.appendChild(fallback);
+            fallback.click();
+            window.setTimeout(() => fallback.remove(), 1200);
+          });
+      }
+    }
   };
 
   const modalNode = (
@@ -1321,7 +1480,13 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
                 <button
                   key={fmt}
                   type="button"
-                  onClick={() => setFormat(fmt)}
+                  onClick={() => {
+                    if (fmt !== format) {
+                      exportAssetRef.current = null;
+                      setRendering(true);
+                      setFormat(fmt);
+                    }
+                  }}
                   className={`px-[14px] py-[7px] rounded-xl border text-xs font-bold cursor-pointer transition-colors duration-150 ${
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
@@ -1355,7 +1520,7 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3.5 bg-[var(--bg-category-bar)] border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-[var(--text-muted)]">
-            Bu görsel cegaajansphoto.com lisanslı görselidir.
+            Bu görsel www.cegaajansphoto.com lisanslı görselidir.
           </span>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <button
@@ -1365,14 +1530,19 @@ export const MatchScoreCardModal: React.FC<MatchScoreCardModalProps> = ({
             >
               Kapat
             </button>
-            <button
-              type="button"
-              onClick={handleDownloadPng}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover cursor-pointer"
+            <a
+              href={downloadUrl || '#'}
+              download="cegaajansphotoskor.png"
+              rel="noopener"
+              onClick={handleDownloadAnchorClick}
+              aria-disabled={rendering}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover cursor-pointer ${
+                rendering ? 'pointer-events-none opacity-60' : ''
+              }`}
             >
               <Download className="w-3.5 h-3.5" />
               <span>Skor Kartı İndir</span>
-            </button>
+            </a>
           </div>
         </div>
       </div>
