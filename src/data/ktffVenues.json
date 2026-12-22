@@ -357,8 +357,8 @@
     "clubs": [
       "Lapta Türk Birliği SK"
     ],
-    "lat": 35.3511,
-    "lng": 33.1861
+    "lat": 35.35139,
+    "lng": 33.17269
   },
   {
     "name": "MAĞUSA GELİŞİM AKADEMİSİ SPOR SALONU",
@@ -406,8 +406,8 @@
     "clubs": [
       "Mormenekşe GBSK"
     ],
-    "lat": 35.20534,
-    "lng": 33.85989
+    "lat": 35.2035,
+    "lng": 33.8601
   },
   {
     "name": "MİNARELİKÖY SAHASI",
@@ -545,8 +545,8 @@
     "clubs": [
       "M. Hacıali Yılmazköy SK"
     ],
-    "lat": 35.2288,
-    "lng": 33.1633
+    "lat": 35.21917,
+    "lng": 33.18306
   },
   {
     "name": "ÇAMLIKÖY SAHASI",
@@ -710,8 +710,8 @@
     "name": "Demirhan Ramadan Yücel Stadı",
     "city": "LEFKOŞA",
     "capacity": "500",
-    "lat": 35.2202,
-    "lng": 33.4525
+    "lat": 35.22254,
+    "lng": 33.47955
   },
   {
     "name": "Denizli Bilal İyigün Stadı",
@@ -743,15 +743,15 @@
     "clubs": [
       "Dipkarpaz SK"
     ],
-    "lat": 35.6177,
-    "lng": 34.4087
+    "lat": 35.60755,
+    "lng": 34.37985
   },
   {
     "name": "Doğancı Emek Stadı",
     "city": "LEFKE",
     "capacity": "250",
-    "lat": 35.1408,
-    "lng": 32.9278
+    "lat": 35.14528,
+    "lng": 32.91828
   },
   {
     "name": "Göçmenköy Sentetik Sahası",
@@ -927,15 +927,15 @@
     "name": "Kozanköy Raif Rauf Denktaş Stadı",
     "city": "GİRNE",
     "capacity": "200",
-    "lat": 35.3084,
-    "lng": 33.1282
+    "lat": 35.33967,
+    "lng": 33.11242
   },
   {
     "name": "Kumyalı Şht. Süleyman Gül Stadı",
     "city": "İSKELE",
     "capacity": "250",
-    "lat": 35.4178,
-    "lng": 34.1135
+    "lat": 35.4236,
+    "lng": 34.1254
   },
   {
     "name": "Lefke 16 Ağustos Stadı",
@@ -1008,8 +1008,8 @@
       "Dumlupınar TSK",
       "Maraş GSK"
     ],
-    "lat": 35.12921,
-    "lng": 33.9198
+    "lat": 35.11136,
+    "lng": 33.93498
   },
   {
     "name": "Mehmetçik Stadı",
@@ -1019,8 +1019,8 @@
     "clubs": [
       "Mehmetçik TÇBSK"
     ],
-    "lat": 35.305,
-    "lng": 33.935
+    "lat": 35.4153,
+    "lng": 34.0753
   },
   {
     "name": "ODTÜ Spor Salonu",
@@ -1047,8 +1047,8 @@
     "name": "Serdarlı 14 Ağustos Stadı",
     "city": "GAZİMAĞUSA",
     "capacity": "750",
-    "lat": 35.2611,
-    "lng": 33.6172
+    "lat": 35.24944,
+    "lng": 33.6025
   },
   {
     "name": "Türkmenköy Suma Zafer Stadı",
@@ -1065,8 +1065,8 @@
     "name": "Tatlısu Rauf Raif Denktaş Stadı",
     "city": "İSKELE",
     "capacity": "500",
-    "lat": 35.3775,
-    "lng": 33.7495
+    "lat": 35.39268,
+    "lng": 33.74866
   },
   {
     "name": "Tepebaşı Turgay Ersalıcı Stadı",
@@ -1076,8 +1076,8 @@
     "clubs": [
       "T. Ersalıcı Tepebaşı SK"
     ],
-    "lat": 35.2965,
-    "lng": 33.0226
+    "lat": 35.30988,
+    "lng": 33.05656
   },
   {
     "name": "Turunçlu Hasan Bardakko Stadı",
@@ -1098,8 +1098,8 @@
     "clubs": [
       "Vadili TÇBSK"
     ],
-    "lat": 35.1433,
-    "lng": 33.6482
+    "lat": 35.14265,
+    "lng": 33.64685
   },
   {
     "name": "YDÜ RA 25 Spor Salonu",
@@ -1118,8 +1118,8 @@
     "name": "Yenierenköy 8 Ağustos Stadı",
     "city": "İSKELE",
     "capacity": "500",
-    "lat": 35.5372,
-    "lng": 34.1858
+    "lat": 35.5347,
+    "lng": 34.1866
   },
   {
     "name": "Zümrütköy Stadı",

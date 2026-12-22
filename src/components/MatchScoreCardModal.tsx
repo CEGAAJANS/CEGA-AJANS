@@ -208,48 +208,97 @@ function buildProcessedBrandCanvas(brandImg: HTMLImageElement | null): HTMLCanva
 }
 
 /**
- * Strips any opaque white box from a club crest and turns it into a clean engraved
- * monochrome silhouette for the Design 07 watermark corners.
+ * Strips any contiguous outer white canvas around a club crest via edge flood-fill
+ * while preserving 100% of the club's true original colors and internal white stars/stripes.
  */
-function buildWatermarkCrestCanvas(crestImg: HTMLImageElement | null): HTMLCanvasElement | null {
+function buildOriginalWingCrestCanvas(crestImg: HTMLImageElement | null): HTMLCanvasElement | null {
   if (!crestImg || typeof document === 'undefined') return null;
   try {
-    const size = 256;
+    const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
 
-    const imgW = crestImg.naturalWidth || crestImg.width || size;
-    const imgH = crestImg.naturalHeight || crestImg.height || size;
-    const scale = Math.min(size / imgW, size / imgH);
+    const pad = 6;
+    const innerMax = size - pad * 2;
+    const imgW = crestImg.naturalWidth || crestImg.width || innerMax;
+    const imgH = crestImg.naturalHeight || crestImg.height || innerMax;
+    const scale = Math.min(innerMax / imgW, innerMax / imgH);
     const drawW = imgW * scale;
     const drawH = imgH * scale;
     ctx.drawImage(crestImg, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
 
+    // Check if the original image has opaque white corners (e.g. square white box)
+    // rather than an already-transparent PNG background.
     const imgData = ctx.getImageData(0, 0, size, size);
     const data = imgData.data;
 
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const a = data[i + 3];
-      if (a < 30) continue;
+    const checkOpaqueWhite = (x: number, y: number): boolean => {
+      const p = (y * size + x) * 4;
+      const a = data[p + 3];
+      if (a < 200) return false;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+      return Math.min(r, g, b) > 225 && Math.max(r, g, b) - Math.min(r, g, b) < 28;
+    };
 
+    const inset = pad + 2;
+    const hasWhiteBoxBg =
+      checkOpaqueWhite(inset, inset) ||
+      checkOpaqueWhite(size - 1 - inset, inset) ||
+      checkOpaqueWhite(inset, size - 1 - inset) ||
+      checkOpaqueWhite(size - 1 - inset, size - 1 - inset);
+
+    if (!hasWhiteBoxBg) {
+      return canvas;
+    }
+
+    const total = size * size;
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    const isOuterBgPixel = (idx: number): boolean => {
+      const p = idx * 4;
+      const a = data[p + 3];
+      if (a < 24) return true;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
       const max = Math.max(r, g, b);
       const min = Math.min(r, g, b);
-      if (min > 224 && max - min < 26) {
-        data[i + 3] = 0;
-        continue;
-      }
+      return min > 228 && max - min < 26;
+    };
 
-      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-      const shade = Math.round(luma * 0.18);
-      data[i] = shade;
-      data[i + 1] = shade;
-      data[i + 2] = shade;
+    const enqueue = (idx: number) => {
+      if (idx < 0 || idx >= total || visited[idx]) return;
+      if (!isOuterBgPixel(idx)) return;
+      visited[idx] = 1;
+      queue[tail++] = idx;
+    };
+
+    for (let x = 0; x < size; x += 1) {
+      enqueue(x);
+      enqueue((size - 1) * size + x);
+    }
+    for (let y = 1; y < size - 1; y += 1) {
+      enqueue(y * size);
+      enqueue(y * size + (size - 1));
+    }
+
+    while (head < tail) {
+      const curr = queue[head++];
+      data[curr * 4 + 3] = 0;
+      const cx = curr % size;
+      const cy = (curr - cx) / size;
+      if (cx > 0) enqueue(curr - 1);
+      if (cx + 1 < size) enqueue(curr + 1);
+      if (cy > 0) enqueue(curr - size);
+      if (cy + 1 < size) enqueue(curr + size);
     }
 
     ctx.putImageData(imgData, 0, 0);
@@ -267,10 +316,12 @@ function drawDiagonalWatermarkTextFallback(
   radius: number
 ) {
   ctx.save();
-  ctx.globalAlpha = 0.14;
-  ctx.strokeStyle = '#05070A';
-  ctx.fillStyle = '#05070A';
-  ctx.lineWidth = 10;
+  ctx.globalAlpha = 0.18;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
+  ctx.shadowBlur = 12;
+  ctx.strokeStyle = '#F8FAFC';
+  ctx.fillStyle = '#F8FAFC';
+  ctx.lineWidth = 9;
   ctx.beginPath();
   ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
   ctx.stroke();
@@ -334,6 +385,62 @@ function drawFeatheredSeamBlend(
   ctx.restore();
 }
 
+/**
+ * Tiles the club's real original full-color crest in a staggered, gently angled
+ * editorial sports pattern across that club's dual-color background half.
+ */
+function drawRepeatedCrestMosaic(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  isStory: boolean,
+  wingCrest: HTMLCanvasElement | null,
+  teamName: string
+) {
+  const logoSize = isStory ? 112 : 104;
+  const stepX = isStory ? 236 : 218;
+  const stepY = isStory ? 210 : 196;
+  const half = logoSize / 2;
+  const margin = 360;
+
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate((-10 * Math.PI) / 180);
+  ctx.translate(-width / 2, -height / 2);
+
+  if (wingCrest) {
+    ctx.globalAlpha = 0.17;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
+    ctx.shadowBlur = 8;
+  } else {
+    ctx.globalAlpha = 0.10;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.lineWidth = 3.5;
+    ctx.font = `900 ${Math.round(logoSize * 0.36)}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+  }
+
+  let row = 0;
+  for (let y = -margin; y <= height + margin; y += stepY) {
+    const rowOffset = row % 2 === 1 ? stepX * 0.5 : 0;
+    for (let x = -margin + rowOffset; x <= width + margin; x += stepX) {
+      if (wingCrest) {
+        ctx.drawImage(wingCrest, x - half, y - half, logoSize, logoSize);
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, logoSize * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillText(getTeamInitials(teamName), x, y + 2);
+      }
+    }
+    row += 1;
+  }
+
+  ctx.restore();
+}
+
 function drawDesign07Backdrop(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -357,7 +464,7 @@ function drawDesign07Backdrop(
   const sX2 = isStory ? width : width * 0.28;
   const sY2 = isStory ? height * 0.445 : height;
 
-  // 1. Home Half (Dual-Color Shaded Gradient + Engraved Crest Watermark)
+  // 1. Home Half (Dual-Color Shaded Gradient + Repeated Original Home Crests)
   ctx.save();
   ctx.beginPath();
   if (isStory) {
@@ -383,7 +490,6 @@ function drawDesign07Backdrop(
   ctx.fillStyle = homeGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Soft shaded corner glow for Home
   const homeSpot = ctx.createRadialGradient(
     width * 0.24,
     isStory ? height * 0.21 : height * 0.25,
@@ -397,29 +503,11 @@ function drawDesign07Backdrop(
   ctx.fillStyle = homeSpot;
   ctx.fillRect(0, 0, width, height);
 
-  const homeWatermark = buildWatermarkCrestCanvas(homeImg);
-  const homeWmRadius = isStory ? 290 : 230;
-  const homeWmX = isStory ? width * 0.23 : width * 0.21;
-  const homeWmY = isStory ? height * 0.26 : height * 0.27;
-  if (homeWatermark) {
-    ctx.save();
-    ctx.translate(homeWmX, homeWmY);
-    ctx.rotate((-10 * Math.PI) / 180);
-    ctx.globalAlpha = 0.20;
-    ctx.drawImage(
-      homeWatermark,
-      -homeWmRadius,
-      -homeWmRadius,
-      homeWmRadius * 2,
-      homeWmRadius * 2
-    );
-    ctx.restore();
-  } else {
-    drawDiagonalWatermarkTextFallback(ctx, homeTeam, homeWmX, homeWmY, homeWmRadius * 0.75);
-  }
+  const homeWingCrest = buildOriginalWingCrestCanvas(homeImg);
+  drawRepeatedCrestMosaic(ctx, width, height, isStory, homeWingCrest, homeTeam);
   ctx.restore();
 
-  // 2. Away Half (Dual-Color Shaded Gradient + Engraved Crest Watermark)
+  // 2. Away Half (Dual-Color Shaded Gradient + Repeated Original Away Crests)
   ctx.save();
   ctx.beginPath();
   if (isStory) {
@@ -458,26 +546,8 @@ function drawDesign07Backdrop(
   ctx.fillStyle = awaySpot;
   ctx.fillRect(0, 0, width, height);
 
-  const awayWatermark = buildWatermarkCrestCanvas(awayImg);
-  const awayWmRadius = isStory ? 290 : 230;
-  const awayWmX = isStory ? width * 0.77 : width * 0.79;
-  const awayWmY = isStory ? height * 0.75 : height * 0.74;
-  if (awayWatermark) {
-    ctx.save();
-    ctx.translate(awayWmX, awayWmY);
-    ctx.rotate((10 * Math.PI) / 180);
-    ctx.globalAlpha = 0.20;
-    ctx.drawImage(
-      awayWatermark,
-      -awayWmRadius,
-      -awayWmRadius,
-      awayWmRadius * 2,
-      awayWmRadius * 2
-    );
-    ctx.restore();
-  } else {
-    drawDiagonalWatermarkTextFallback(ctx, awayTeam, awayWmX, awayWmY, awayWmRadius * 0.75);
-  }
+  const awayWingCrest = buildOriginalWingCrestCanvas(awayImg);
+  drawRepeatedCrestMosaic(ctx, width, height, isStory, awayWingCrest, awayTeam);
   ctx.restore();
 
   // 3. Soft Shaded Seam Transition Between Home & Away Dual-Color Regions
@@ -485,81 +555,137 @@ function drawDesign07Backdrop(
 
   // 4. Smooth Top & Bottom Vignette Scrims for Header & Footer Legibility
   ctx.save();
-  const topScrimH = isStory ? 440 : 295;
+  const topScrimH = isStory ? 400 : 270;
   const topScrim = ctx.createLinearGradient(0, 0, 0, topScrimH);
-  topScrim.addColorStop(0, 'rgba(8, 12, 18, 0.62)');
-  topScrim.addColorStop(0.55, 'rgba(8, 12, 18, 0.26)');
+  topScrim.addColorStop(0, 'rgba(8, 12, 18, 0.48)');
+  topScrim.addColorStop(0.55, 'rgba(8, 12, 18, 0.20)');
   topScrim.addColorStop(1, 'rgba(8, 12, 18, 0)');
   ctx.fillStyle = topScrim;
   ctx.fillRect(0, 0, width, topScrimH);
 
-  const botScrimStart = height - (isStory ? 290 : 210);
+  const botScrimStart = height - (isStory ? 270 : 195);
   const botScrim = ctx.createLinearGradient(0, botScrimStart, 0, height);
   botScrim.addColorStop(0, 'rgba(8, 12, 18, 0)');
-  botScrim.addColorStop(0.5, 'rgba(8, 12, 18, 0.30)');
-  botScrim.addColorStop(1, 'rgba(8, 12, 18, 0.68)');
+  botScrim.addColorStop(0.5, 'rgba(8, 12, 18, 0.22)');
+  botScrim.addColorStop(1, 'rgba(8, 12, 18, 0.52)');
   ctx.fillStyle = botScrim;
   ctx.fillRect(0, botScrimStart, width, height - botScrimStart);
   ctx.restore();
+}
+
+interface HeaderLayoutMetrics {
+  processedBrand: HTMLCanvasElement | null;
+  brandDrawW: number;
+  brandDrawH: number;
+  topY: number;
+  textStartY: number;
+  leagueLines: string[];
+  lineStep: number;
+  metaSubtitle: string;
+  subtitleY: number;
+  headerBottomY: number;
+}
+
+function computeHeaderMetrics(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  isStory: boolean,
+  brandImg: HTMLImageElement | null,
+  match: KtffMatchItem
+): HeaderLayoutMetrics {
+  const topY = isStory ? 62 : 40;
+  const processedBrand = buildProcessedBrandCanvas(brandImg);
+
+  let brandDrawW = 0;
+  let brandDrawH = 0;
+  let textStartY = topY;
+
+  if (processedBrand) {
+    const maxW = isStory ? 470 : 390;
+    const maxH = isStory ? 148 : 118;
+    const scale = Math.min(maxW / processedBrand.width, maxH / processedBrand.height);
+    brandDrawW = processedBrand.width * scale;
+    brandDrawH = processedBrand.height * scale;
+    textStartY = topY + brandDrawH + (isStory ? 26 : 16);
+  } else {
+    textStartY = topY + (isStory ? 60 : 50);
+  }
+
+  const leagueTitle = (match.leagueName || 'CEGAAJANS').toLocaleUpperCase('tr-TR');
+  const dateText = match.dateLabel || match.shortDate || '';
+  const metaSubtitle = dateText ? `MAÇ SONUCU  ·  ${dateText}` : 'MAÇ SONUCU';
+
+  ctx.save();
+  ctx.font = `800 ${isStory ? 29 : 25}px "Plus Jakarta Sans", sans-serif`;
+  const leagueLines = wrapTextLines(ctx, leagueTitle, width - 140, 2);
+  ctx.restore();
+
+  const lineStep = isStory ? 35 : 30;
+  const subtitleY = textStartY + leagueLines.length * lineStep + 6;
+  const headerBottomY = textStartY + leagueLines.length * lineStep + (isStory ? 40 : 32);
+
+  return {
+    processedBrand,
+    brandDrawW,
+    brandDrawH,
+    topY,
+    textStartY,
+    leagueLines,
+    lineStep,
+    metaSubtitle,
+    subtitleY,
+    headerBottomY,
+  };
 }
 
 function drawDesign07Header(
   ctx: CanvasRenderingContext2D,
   width: number,
   isStory: boolean,
-  brandImg: HTMLImageElement | null,
-  match: KtffMatchItem
-): number {
-  const topY = isStory ? 62 : 40;
-  const processedBrand = buildProcessedBrandCanvas(brandImg);
+  metrics: HeaderLayoutMetrics
+) {
+  const {
+    processedBrand,
+    brandDrawW,
+    brandDrawH,
+    topY,
+    textStartY,
+    leagueLines,
+    lineStep,
+    metaSubtitle,
+    subtitleY,
+  } = metrics;
 
-  let nextY = topY;
   ctx.save();
   if (processedBrand) {
-    const maxW = isStory ? 470 : 390;
-    const maxH = isStory ? 148 : 118;
-    const scale = Math.min(maxW / processedBrand.width, maxH / processedBrand.height);
-    const drawW = processedBrand.width * scale;
-    const drawH = processedBrand.height * scale;
-    const drawX = width / 2 - drawW / 2;
-
-    ctx.drawImage(processedBrand, drawX, topY, drawW, drawH);
-    nextY = topY + drawH + (isStory ? 26 : 16);
+    const drawX = width / 2 - brandDrawW / 2;
+    ctx.drawImage(processedBrand, drawX, topY, brandDrawW, brandDrawH);
   } else {
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 ${isStory ? 44 : 36}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText('CegaAjans', width / 2, topY);
-    nextY = topY + (isStory ? 60 : 50);
   }
   ctx.restore();
 
   ctx.save();
-  const leagueTitle = (match.leagueName || 'CEGAAJANS').toLocaleUpperCase('tr-TR');
-  const dateText = match.dateLabel || match.shortDate || '';
-  const metaSubtitle = dateText ? `MAÇ SONUCU  ·  ${dateText}` : 'MAÇ SONUCU';
-
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
   ctx.shadowBlur = 10;
   ctx.fillStyle = '#FDE68A';
   ctx.font = `800 ${isStory ? 29 : 25}px "Plus Jakarta Sans", sans-serif`;
-  const leagueLines = wrapTextLines(ctx, leagueTitle, width - 140, 2);
-  const lineStep = isStory ? 35 : 30;
+  let ly = textStartY;
   for (const line of leagueLines) {
-    ctx.fillText(line, width / 2, nextY);
-    nextY += lineStep;
+    ctx.fillText(line, width / 2, ly);
+    ly += lineStep;
   }
 
   ctx.fillStyle = 'rgba(241, 245, 249, 0.90)';
   ctx.font = `600 ${isStory ? 21 : 19}px "Inter", sans-serif`;
-  ctx.fillText(metaSubtitle, width / 2, nextY + 6);
-  nextY += isStory ? 40 : 32;
+  ctx.fillText(metaSubtitle, width / 2, subtitleY);
   ctx.restore();
-
-  return nextY;
 }
 
 function drawBadgeCrestInCard(
@@ -628,6 +754,32 @@ function drawBadgeCrestInCard(
   ctx.restore();
 }
 
+function computeStoryCardBox(
+  height: number,
+  headerBottomY: number,
+  match: KtffMatchItem
+): { cardY: number; cardH: number } {
+  const goalEvents = (match.events || []).filter((e) => e.type === 'goal');
+  const homeGoals = goalEvents.filter((e) => e.side === 'home').slice(0, 4);
+  const awayGoals = goalEvents.filter((e) => e.side === 'away').slice(0, 4);
+  const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
+  const maxGoalRows = Math.max(homeGoals.length, awayGoals.length);
+
+  const footerReserve = 158;
+  const stageTop = headerBottomY + 26;
+  const stageBottom = height - footerReserve;
+  const availableH = stageBottom - stageTop;
+
+  const scorersCardH = hasGoals ? 44 + maxGoalRows * 38 : 0;
+  const scorersGap = hasGoals ? 28 : 0;
+
+  const maxCardH = availableH - scorersCardH - scorersGap;
+  const cardH = Math.min(890, Math.max(760, maxCardH));
+  const combinedH = cardH + scorersGap + scorersCardH;
+  const cardY = Math.max(stageTop, stageTop + (availableH - combinedH) * 0.45);
+  return { cardY, cardH };
+}
+
 function renderStoryVerticalBody(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -650,32 +802,24 @@ function renderStoryVerticalBody(
       ? `İLK YARI: ${match.halfTimeScore}`
       : '';
 
-  const footerReserve = 158;
-  const stageTop = headerBottomY + 26;
-  const stageBottom = height - footerReserve;
-  const availableH = stageBottom - stageTop;
-
   const scorersCardH = hasGoals ? 44 + maxGoalRows * 38 : 0;
   const scorersGap = hasGoals ? 28 : 0;
 
-  const cardW = 860;
+  const cardW = 810;
   const cardX = (width - cardW) / 2;
-  const maxCardH = availableH - scorersCardH - scorersGap;
-  const cardH = Math.min(890, Math.max(760, maxCardH));
-  const combinedH = cardH + scorersGap + scorersCardH;
-  const cardY = Math.max(stageTop, stageTop + (availableH - combinedH) * 0.45);
+  const { cardY, cardH } = computeStoryCardBox(height, headerBottomY, match);
 
-  // 1. Tall Vertical Frosted Dark-Glass Card
+  // 1. Tall Vertical Translucent Frosted Dark-Glass Card
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
-  ctx.shadowBlur = 48;
-  ctx.shadowOffsetY = 18;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.50)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 16;
 
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
   const glassGrad = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
-  glassGrad.addColorStop(0, 'rgba(13, 17, 25, 0.90)');
-  glassGrad.addColorStop(0.5, 'rgba(18, 24, 34, 0.87)');
-  glassGrad.addColorStop(1, 'rgba(12, 16, 23, 0.91)');
+  glassGrad.addColorStop(0, 'rgba(13, 18, 28, 0.80)');
+  glassGrad.addColorStop(0.5, 'rgba(17, 23, 35, 0.76)');
+  glassGrad.addColorStop(1, 'rgba(11, 15, 24, 0.82)');
   ctx.fillStyle = glassGrad;
   ctx.fill();
 
@@ -895,6 +1039,29 @@ function renderStoryVerticalBody(
   ctx.restore();
 }
 
+function computeSquareCardBox(
+  height: number,
+  headerBottomY: number,
+  match: KtffMatchItem
+): { cardY: number; cardH: number } {
+  const goalEvents = (match.events || []).filter((e) => e.type === 'goal');
+  const homeGoals = goalEvents.filter((e) => e.side === 'home').slice(0, 4);
+  const awayGoals = goalEvents.filter((e) => e.side === 'away').slice(0, 4);
+  const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
+  const maxGoalRows = Math.max(homeGoals.length, awayGoals.length);
+
+  const footerReserve = 128;
+  const cardH = 374;
+  const scorersCardH = hasGoals ? 34 + maxGoalRows * 31 : 0;
+  const scorersGap = hasGoals ? 22 : 0;
+
+  const stageTop = headerBottomY + 18;
+  const stageBottom = height - footerReserve;
+  const combinedH = cardH + scorersGap + scorersCardH;
+  const cardY = Math.max(stageTop, stageTop + (stageBottom - stageTop - combinedH) * 0.46);
+  return { cardY, cardH };
+}
+
 function renderSquareHorizontalBody(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -917,30 +1084,24 @@ function renderSquareHorizontalBody(
       ? `İLK YARI: ${match.halfTimeScore}`
       : '';
 
-  const footerReserve = 128;
-  const cardW = 956;
+  const cardW = 832;
   const cardX = (width - cardW) / 2;
-  const cardH = 374;
+  const { cardY, cardH } = computeSquareCardBox(height, headerBottomY, match);
 
   const scorersCardH = hasGoals ? 34 + maxGoalRows * 31 : 0;
   const scorersGap = hasGoals ? 22 : 0;
 
-  const stageTop = headerBottomY + 18;
-  const stageBottom = height - footerReserve;
-  const combinedH = cardH + scorersGap + scorersCardH;
-  const cardY = Math.max(stageTop, stageTop + (stageBottom - stageTop - combinedH) * 0.46);
-
-  // 1. Hero Floating Dark Frosted-Glass Scoreboard Card
+  // 1. Hero Floating Dark Translucent Frosted-Glass Scoreboard Card
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.50)';
-  ctx.shadowBlur = 48;
-  ctx.shadowOffsetY = 18;
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 16;
 
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
   const glassGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-  glassGrad.addColorStop(0, 'rgba(13, 17, 25, 0.89)');
-  glassGrad.addColorStop(0.5, 'rgba(18, 23, 33, 0.86)');
-  glassGrad.addColorStop(1, 'rgba(12, 16, 23, 0.90)');
+  glassGrad.addColorStop(0, 'rgba(13, 18, 28, 0.80)');
+  glassGrad.addColorStop(0.5, 'rgba(17, 23, 35, 0.76)');
+  glassGrad.addColorStop(1, 'rgba(11, 15, 24, 0.82)');
   ctx.fillStyle = glassGrad;
   ctx.fill();
 
@@ -971,16 +1132,29 @@ function renderSquareHorizontalBody(
 
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.stroke();
   ctx.restore();
 
-  // Left Crest + Name | Center Big Score | Right Crest + Name
-  const sideOffset = 184;
+  // Left Crest + Name | Center Big Score | Right Crest + Name (vertically centered inside card)
+  const sideOffset = 158;
   const leftCx = cardX + sideOffset;
   const rightCx = cardX + cardW - sideOffset;
-  const crestRadius = 70;
-  const crestCy = cardY + 134;
+  const crestRadius = 66;
+  const nameGap = 22;
+  const nameStep = 31;
+  const teamNameMaxW = 244;
+
+  ctx.save();
+  ctx.font = '800 27px "Plus Jakarta Sans", sans-serif';
+  const homeLines = wrapTextLines(ctx, match.homeTeam, teamNameMaxW, 2);
+  const awayLines = wrapTextLines(ctx, match.awayTeam, teamNameMaxW, 2);
+  ctx.restore();
+
+  const maxNameLines = Math.max(homeLines.length, awayLines.length);
+  const teamBlockH = crestRadius * 2 + nameGap + maxNameLines * nameStep;
+  const topPad = Math.max(36, Math.round((cardH - teamBlockH) / 2));
+  const crestCy = cardY + topPad + crestRadius;
 
   drawBadgeCrestInCard(
     ctx,
@@ -1008,7 +1182,7 @@ function renderSquareHorizontalBody(
   const scoreDisplay = `${homeScoreText} : ${awayScoreText}`;
   const isWideScore = homeScoreText.length >= 2 || awayScoreText.length >= 2;
   const scoreFontPx = isWideScore ? 88 : 114;
-  const scoreCy = crestCy + 4;
+  const scoreCy = cardY + cardH * 0.5 - (subInfo ? 18 : 0);
 
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
@@ -1026,7 +1200,7 @@ function renderSquareHorizontalBody(
     ctx.font = '700 19px "JetBrains Mono", "Inter", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(subInfo, width / 2, scoreCy + 76);
+    ctx.fillText(subInfo, width / 2, scoreCy + 72);
     ctx.restore();
   }
 
@@ -1035,18 +1209,14 @@ function renderSquareHorizontalBody(
   ctx.font = '800 27px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const teamNameMaxW = 284;
-  const nameStartY = crestCy + crestRadius + 24;
-  const nameStep = 32;
+  const nameStartY = crestCy + crestRadius + nameGap;
 
-  const homeLines = wrapTextLines(ctx, match.homeTeam, teamNameMaxW, 2);
   let hy = nameStartY;
   for (const line of homeLines) {
     ctx.fillText(line, leftCx, hy);
     hy += nameStep;
   }
 
-  const awayLines = wrapTextLines(ctx, match.awayTeam, teamNameMaxW, 2);
   let ay = nameStartY;
   for (const line of awayLines) {
     ctx.fillText(line, rightCx, ay);
@@ -1129,6 +1299,7 @@ function renderScoreCardCanvas(
   if (!ctx) return;
 
   const isStory = format === 'story';
+  const headerMetrics = computeHeaderMetrics(ctx, width, isStory, brandImg, match);
 
   drawDesign07Backdrop(
     ctx,
@@ -1142,14 +1313,14 @@ function renderScoreCardCanvas(
     match.awayTeam
   );
 
-  const headerBottomY = drawDesign07Header(ctx, width, isStory, brandImg, match);
+  drawDesign07Header(ctx, width, isStory, headerMetrics);
 
   if (isStory) {
     renderStoryVerticalBody(
       ctx,
       width,
       height,
-      headerBottomY,
+      headerMetrics.headerBottomY,
       match,
       homeImg,
       awayImg,
@@ -1160,7 +1331,7 @@ function renderScoreCardCanvas(
       ctx,
       width,
       height,
-      headerBottomY,
+      headerMetrics.headerBottomY,
       match,
       homeImg,
       awayImg,

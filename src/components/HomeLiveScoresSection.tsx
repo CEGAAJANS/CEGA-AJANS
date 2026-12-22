@@ -4,7 +4,6 @@ import {
   Bell,
   BellRing,
   Check,
-  ChevronDown,
   ChevronRight,
   Clock,
   CloudSun,
@@ -126,7 +125,116 @@ function getGoalTag(detail?: string): string {
   return '';
 }
 
-const INITIAL_VISIBLE_MATCHES = 24;
+const TR_GROUP_MONTHS = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+const TR_GROUP_WEEKDAYS = [
+  'Pazar',
+  'Pazartesi',
+  'Salı',
+  'Çarşamba',
+  'Perşembe',
+  'Cuma',
+  'Cumartesi',
+];
+
+const EN_GROUP_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+const EN_GROUP_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const TR_SHORT_WEEKDAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+const EN_SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+interface MatchDateGroup {
+  key: string;
+  label: string;
+  dayDisplay: string;
+  subtitleDisplay: string;
+  matches: KtffMatchItem[];
+  hasLive: boolean;
+  liveCount: number;
+  sortKey: string;
+}
+
+function buildDateGroupMeta(
+  dateKey: string,
+  todayKey: string,
+  tomorrowKey: string,
+  yesterdayKey: string,
+  lang: 'tr' | 'en'
+): { label: string; dayDisplay: string; subtitleDisplay: string } {
+  const parts = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!parts) {
+    return { label: dateKey, dayDisplay: '?', subtitleDisplay: dateKey };
+  }
+
+  const year = Number.parseInt(parts[1], 10);
+  const monthIdx = Number.parseInt(parts[2], 10) - 1;
+  const day = Number.parseInt(parts[3], 10);
+  const utcDate = new Date(Date.UTC(year, monthIdx, day));
+  const weekdayIdx = utcDate.getUTCDay();
+
+  const fullMonth = (lang === 'en' ? EN_GROUP_MONTHS : TR_GROUP_MONTHS)[monthIdx] || '';
+  const fullWeekday = (lang === 'en' ? EN_GROUP_WEEKDAYS : TR_GROUP_WEEKDAYS)[weekdayIdx] || '';
+  const shortWeekday = (lang === 'en' ? EN_SHORT_WEEKDAYS : TR_SHORT_WEEKDAYS)[weekdayIdx] || '';
+
+  const fullText =
+    lang === 'en'
+      ? `${fullWeekday}, ${day} ${fullMonth} ${year}`
+      : `${day} ${fullMonth} ${year}, ${fullWeekday}`;
+
+  if (dateKey === todayKey) {
+    return {
+      label: `${lang === 'en' ? 'Today' : 'Bugün'} · ${fullText}`,
+      dayDisplay: String(day),
+      subtitleDisplay: `${lang === 'en' ? 'Today' : 'Bugün'} · ${shortWeekday}`,
+    };
+  }
+  if (dateKey === tomorrowKey) {
+    return {
+      label: `${lang === 'en' ? 'Tomorrow' : 'Yarın'} · ${fullText}`,
+      dayDisplay: String(day),
+      subtitleDisplay: `${lang === 'en' ? 'Tomorrow' : 'Yarın'} · ${shortWeekday}`,
+    };
+  }
+  if (dateKey === yesterdayKey) {
+    return {
+      label: `${lang === 'en' ? 'Yesterday' : 'Dün'} · ${fullText}`,
+      dayDisplay: String(day),
+      subtitleDisplay: `${lang === 'en' ? 'Yesterday' : 'Dün'} · ${shortWeekday}`,
+    };
+  }
+  return {
+    label: fullText,
+    dayDisplay: String(day),
+    subtitleDisplay: `${fullMonth} · ${shortWeekday}`,
+  };
+}
 
 export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React.memo(({
   liveData,
@@ -154,7 +262,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
   const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
   const [scoreCardMatch, setScoreCardMatch] = useState<KtffMatchItem | null>(null);
   const [weatherByMatchId, setWeatherByMatchId] = useState<Record<string, MatchWeatherSummary>>({});
-  const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_MATCHES);
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
@@ -169,7 +277,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
   }, []);
 
   useEffect(() => {
-    setVisibleLimit(INITIAL_VISIBLE_MATCHES);
+    setSelectedDateKey(null);
   }, [userTimeFilter, userLeagueFilter, onlyReminders, onlyFavoriteTeam, activeTab]);
 
   const liveMatches = useMemo(
@@ -513,6 +621,120 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
     () => displayMatches.filter((m) => m.isLive).length,
     [displayMatches]
   );
+
+  const matchDateGroups = useMemo<MatchDateGroup[]>(() => {
+    if (displayMatches.length === 0) return [];
+
+    const todayKey = getCyprusDateKey(new Date(nowTick));
+    const tomorrowKey = getCyprusDateKey(new Date(nowTick + 24 * 60 * 60 * 1000));
+    const yesterdayKey = getCyprusDateKey(new Date(nowTick - 24 * 60 * 60 * 1000));
+
+    const groupsMap = new Map<
+      string,
+      {
+        label: string;
+        dayDisplay: string;
+        subtitleDisplay: string;
+        matches: KtffMatchItem[];
+        hasLive: boolean;
+        liveCount: number;
+        sortKey: string;
+      }
+    >();
+
+    for (const m of displayMatches) {
+      const ts = getMatchSortTimestamp(m);
+      const isValidDate = ts > 0;
+      const dateKey = isValidDate
+        ? getCyprusDateKey(new Date(ts))
+        : `undated-${m.dateLabel || m.shortDate || 'tbd'}`;
+
+      let existing = groupsMap.get(dateKey);
+      if (!existing) {
+        const meta = isValidDate
+          ? buildDateGroupMeta(dateKey, todayKey, tomorrowKey, yesterdayKey, lang)
+          : {
+              label: m.dateLabel || m.shortDate || (lang === 'en' ? 'Date TBD' : 'Tarihi Belirlenecek'),
+              dayDisplay: '?',
+              subtitleDisplay:
+                m.dateLabel || m.shortDate || (lang === 'en' ? 'Date TBD' : 'Tarihi Belirlenecek'),
+            };
+        existing = {
+          label: meta.label,
+          dayDisplay: meta.dayDisplay,
+          subtitleDisplay: meta.subtitleDisplay,
+          matches: [],
+          hasLive: false,
+          liveCount: 0,
+          sortKey: isValidDate ? dateKey : '9999-99-99',
+        };
+        groupsMap.set(dateKey, existing);
+      }
+
+      existing.matches.push(m);
+      if (m.isLive) {
+        existing.hasLive = true;
+        existing.liveCount += 1;
+      }
+    }
+
+    const groups: MatchDateGroup[] = [];
+    for (const [key, val] of groupsMap.entries()) {
+      const sortedMatches = [...val.matches].sort((a, b) => {
+        if (Boolean(a.isLive) !== Boolean(b.isLive)) return a.isLive ? -1 : 1;
+        const aFav =
+          Boolean(favoriteTeam) &&
+          (isFavoriteTeamMatchName(a.homeTeam, favoriteTeam) ||
+            isFavoriteTeamMatchName(a.awayTeam, favoriteTeam));
+        const bFav =
+          Boolean(favoriteTeam) &&
+          (isFavoriteTeamMatchName(b.homeTeam, favoriteTeam) ||
+            isFavoriteTeamMatchName(b.awayTeam, favoriteTeam));
+        if (aFav !== bFav) return aFav ? -1 : 1;
+
+        const diff = getMatchSortTimestamp(a) - getMatchSortTimestamp(b);
+        if (diff !== 0) return diff;
+        return (a.leagueName || '').localeCompare(b.leagueName || '', 'tr');
+      });
+
+      groups.push({
+        key,
+        label: val.label,
+        dayDisplay: val.dayDisplay,
+        subtitleDisplay: val.subtitleDisplay,
+        matches: sortedMatches,
+        hasLive: val.hasLive,
+        liveCount: val.liveCount,
+        sortKey: val.sortKey,
+      });
+    }
+
+    groups.sort((a, b) => {
+      if (a.hasLive !== b.hasLive) return a.hasLive ? -1 : 1;
+      const aUndated = a.sortKey === '9999-99-99';
+      const bUndated = b.sortKey === '9999-99-99';
+      if (aUndated !== bUndated) return aUndated ? 1 : -1;
+
+      if (effectiveTimeFilter === 'finished') {
+        return b.sortKey.localeCompare(a.sortKey);
+      }
+      return a.sortKey.localeCompare(b.sortKey);
+    });
+
+    return groups;
+  }, [displayMatches, nowTick, lang, favoriteTeam, effectiveTimeFilter]);
+
+  const showAllFilteredDates =
+    Boolean(normalizedSearch) || onlyReminders || onlyFavoriteTeam;
+
+  const activeDateGroup = useMemo(() => {
+    if (matchDateGroups.length === 0) return null;
+    if (selectedDateKey) {
+      const found = matchDateGroups.find((g) => g.key === selectedDateKey);
+      if (found) return found;
+    }
+    return matchDateGroups[0];
+  }, [matchDateGroups, selectedDateKey]);
 
   const totalReminderCount = reminderIds.size;
   const hasStartingSoonReminder = upcomingMatches.some(
@@ -1145,60 +1367,151 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               </div>
             </div>
           ) : (
-            /* 3-COLUMN BROADCAST MATCHDAY GRID */
+            /* DESIGN 03: TOP CALENDAR DAY TILES (DESKTOP EQUAL GRID + MOBILE HORIZONTAL SCROLLER) + ACTIVE DAY MATCH GRID */
             <div className="space-y-4">
-              {(() => {
-                const showAllNow = Boolean(normalizedSearch) || displayMatches.length <= visibleLimit;
-                const renderedMatches = showAllNow
-                  ? displayMatches
-                  : displayMatches.slice(0, visibleLimit);
-                const remainingCount = displayMatches.length - renderedMatches.length;
+              {!showAllFilteredDates && matchDateGroups.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label={lang === 'en' ? 'Select match date' : 'Maç tarihi seçin'}
+                  className="flex overflow-x-auto gap-2.5 pb-1 md:pb-0 md:grid md:grid-cols-[repeat(auto-fit,minmax(130px,1fr))] md:overflow-visible snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {matchDateGroups.map((group) => {
+                    const isSelected = activeDateGroup?.key === group.key;
+                    const countLabel =
+                      lang === 'en'
+                        ? `${group.matches.length} ${group.matches.length === 1 ? 'match' : 'matches'}`
+                        : `${group.matches.length} maç`;
 
-                return (
-                  <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {renderedMatches.map((m) => (
-                        <BroadcastMatchCard
-                          key={`d2-${m.id}`}
-                          match={m}
-                          leagueShortName={
-                            leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'Ligler'
-                          }
-                          hasReminder={reminderIds.has(m.id)}
-                          favoriteTeam={favoriteTeam}
-                          isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
-                          weatherSummary={
-                            !m.isPlayed && !m.isLive && !m.isHalfTime
-                              ? weatherByMatchId[m.id]
-                              : undefined
-                          }
-                          resolvedVenue={resolveMatchVenueInfo(m, null, allVenuePool)}
-                          onToggleReminder={onToggleReminder}
-                          onSelectMatch={onSelectMatch}
-                          onOpenScoreCard={setScoreCardMatch}
-                        />
-                      ))}
-                    </div>
-
-                    {remainingCount > 0 && (
-                      <div className="pt-2 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={() => setVisibleLimit((prev) => prev + 24)}
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs font-bold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
-                        >
-                          <span>
-                            {lang === 'en'
-                              ? `Show More Matches (+${remainingCount})`
-                              : `Daha Fazla Maç Göster (+${remainingCount})`}
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setSelectedDateKey(group.key)}
+                        className={`relative min-w-[114px] md:min-w-0 shrink-0 snap-start rounded-[12px] border px-3.5 py-3 flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-page)] hover:border-[var(--accent)]/60 hover:bg-[var(--bg-category-bar)]/70'
+                        }`}
+                      >
+                        {group.hasLive && (
+                          <span className="absolute top-2 right-2.5 inline-flex items-center gap-1 text-[10px] font-mono font-bold text-red-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                            <span>{t('liveBadge')}</span>
                           </span>
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        </button>
+                        )}
+
+                        <span
+                          className={`font-mono text-2xl sm:text-[1.75rem] font-extrabold leading-none tabular-nums ${
+                            isSelected ? 'text-[var(--accent-text)]' : 'text-[var(--text-main)]'
+                          }`}
+                        >
+                          {group.dayDisplay}
+                        </span>
+
+                        <span
+                          className={`mt-1.5 text-[11.5px] sm:text-xs font-medium whitespace-nowrap truncate max-w-full ${
+                            isSelected ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {group.subtitleDisplay}
+                        </span>
+
+                        <span
+                          className={`mt-1 text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                            isSelected
+                              ? 'text-[var(--accent-text)] underline underline-offset-4 decoration-[var(--accent)]/60'
+                              : 'text-[var(--text-muted)]/90'
+                          }`}
+                        >
+                          {countLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {showAllFilteredDates ? (
+                <div className="space-y-5">
+                  {matchDateGroups.map((group) => (
+                    <div key={group.key} className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-subtle)]">
+                        <span className="text-xs sm:text-sm font-bold text-[var(--text-main)] truncate">
+                          {group.label}
+                        </span>
+                        <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
+                          {lang === 'en'
+                            ? `${group.matches.length} ${group.matches.length === 1 ? 'match' : 'matches'}`
+                            : `${group.matches.length} maç`}
+                        </span>
                       </div>
-                    )}
-                  </>
-                );
-              })()}
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {group.matches.map((m) => (
+                          <BroadcastMatchCard
+                            key={`d2-${m.id}`}
+                            match={m}
+                            leagueShortName={
+                              leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'Ligler'
+                            }
+                            hasReminder={reminderIds.has(m.id)}
+                            favoriteTeam={favoriteTeam}
+                            isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
+                            weatherSummary={
+                              !m.isPlayed && !m.isLive && !m.isHalfTime
+                                ? weatherByMatchId[m.id]
+                                : undefined
+                            }
+                            resolvedVenue={resolveMatchVenueInfo(m, null, allVenuePool)}
+                            onToggleReminder={onToggleReminder}
+                            onSelectMatch={onSelectMatch}
+                            onOpenScoreCard={setScoreCardMatch}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : activeDateGroup ? (
+                <div className="space-y-3">
+                  {matchDateGroups.length === 1 && (
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-subtle)]">
+                      <span className="text-xs sm:text-sm font-bold text-[var(--text-main)] truncate">
+                        {activeDateGroup.label}
+                      </span>
+                      <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
+                        {lang === 'en'
+                          ? `${activeDateGroup.matches.length} ${activeDateGroup.matches.length === 1 ? 'match' : 'matches'}`
+                          : `${activeDateGroup.matches.length} maç`}
+                      </span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {activeDateGroup.matches.map((m) => (
+                      <BroadcastMatchCard
+                        key={`d2-${m.id}`}
+                        match={m}
+                        leagueShortName={
+                          leagueShortNameMap.get(m.leagueSlug || '') || m.leagueName || 'Ligler'
+                        }
+                        hasReminder={reminderIds.has(m.id)}
+                        favoriteTeam={favoriteTeam}
+                        isStartingSoon={isMatchWithinMinutesOfStarting(m, 30, nowTick)}
+                        weatherSummary={
+                          !m.isPlayed && !m.isLive && !m.isHalfTime
+                            ? weatherByMatchId[m.id]
+                            : undefined
+                        }
+                        resolvedVenue={resolveMatchVenueInfo(m, null, allVenuePool)}
+                        onToggleReminder={onToggleReminder}
+                        onSelectMatch={onSelectMatch}
+                        onOpenScoreCard={setScoreCardMatch}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               {effectiveTimeFilter === 'finished' &&
                 totalSeasonFinishedCount > finishedLastWeekMatches.length && (
