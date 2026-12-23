@@ -7,7 +7,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare|W3C_Validator).*"
+          "value": ".*(facebookexternalhit|Facebot|meta-externalagent|MetaInspector|WhatsApp|Instagram|Threads|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare|W3C_Validator).*"
         }
       ],
       "destination": "/api/share-meta"
@@ -19,7 +19,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare|W3C_Validator).*"
+          "value": ".*(facebookexternalhit|Facebot|meta-externalagent|MetaInspector|WhatsApp|Instagram|Threads|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare|W3C_Validator).*"
         }
       ],
       "destination": "/api/share-meta"

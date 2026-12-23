@@ -69,6 +69,7 @@ html.dark {
   .overflow-x-auto {
     touch-action: pan-x pan-y;
     overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .l4-surface-primary {
@@ -147,11 +148,28 @@ html.dark {
   }
 }
 
+.ticker-viewport {
+  contain: layout paint;
+}
+
 .ticker-track {
   display: flex;
   width: max-content;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
   animation: ticker-scroll 48s linear infinite;
   will-change: transform;
+  contain: layout style;
+}
+
+.ticker-mobile-track {
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  contain: layout style;
+}
+
+.ticker-card {
+  contain: layout style paint;
 }
 
 .ticker-viewport:hover .ticker-track,
@@ -168,21 +186,10 @@ html.dark {
   padding-inline: clamp(12px, 2.5vw, 24px);
 }
 
-@supports (content-visibility: auto) {
-  .perf-offscreen-section {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 560px;
-  }
-
-  .perf-offscreen-news {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 500px;
-  }
-
-  .perf-offscreen-scores {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 680px;
-  }
+.perf-offscreen-section,
+.perf-offscreen-news,
+.perf-offscreen-scores {
+  contain: layout style;
 }
 
 @keyframes reminder-gentle-pulse {

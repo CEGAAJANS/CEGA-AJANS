@@ -7,6 +7,7 @@ interface TeamLogoProps {
   imgClassName?: string;
   shieldClassName?: string;
   shieldWrapperClassName?: string;
+  loading?: 'lazy' | 'eager';
 }
 
 const BADGE_PALETTE = [
@@ -116,6 +117,7 @@ export const TeamLogo: React.FC<TeamLogoProps> = React.memo(({
   alt,
   imgClassName = 'w-6 h-6 rounded-full object-contain bg-white border border-zinc-200 dark:border-white/15 p-0.5 shrink-0',
   shieldWrapperClassName,
+  loading = 'lazy',
 }) => {
   const candidates = useMemo(() => {
     const list: string[] = [];
@@ -143,7 +145,7 @@ export const TeamLogo: React.FC<TeamLogoProps> = React.memo(({
         alt={alt}
         width={48}
         height={48}
-        loading="lazy"
+        loading={loading}
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setCandidateIndex((prev) => prev + 1)}

@@ -2383,7 +2383,7 @@ export default function App() {
     const defaultTitle = 'CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları';
     const defaultDesc =
       "KKTC spor haberlerinden canlı skorlara, maç sonuçlarından güncel puan durumlarına kadar her şey CeGa Ajans'ta. Liglere özel maç fotoğraf albümleriyle heyecanı yakalayın.";
-    const defaultImage = 'https://cegaajansphoto.com/assets/aistudio/web-cega-logo-v3.jpg';
+    const defaultImage = 'https://cegaajansphoto.com/assets/og-cegaajans-1200x630.jpg';
     const defaultUrl = 'https://cegaajansphoto.com/';
 
     let pageTitle = defaultTitle;
@@ -2465,6 +2465,7 @@ export default function App() {
     setMetaContent('meta[property="og:title"]', ogTitle);
     setMetaContent('meta[property="og:description"]', pageDesc);
     setMetaContent('meta[property="og:image"]', pageImage);
+    setMetaContent('meta[property="og:image:secure_url"]', pageImage);
     setMetaContent('meta[name="twitter:title"]', ogTitle);
     setMetaContent('meta[name="twitter:description"]', pageDesc);
     setMetaContent('meta[name="twitter:image"]', pageImage);

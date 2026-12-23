@@ -773,12 +773,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     try {
       const ogRes = await createSocialShareOgJpeg(file, {
         watermarked: true,
-        targetW: 1600,
-        targetH: 840,
-        quality: 0.92,
+        targetW: 1200,
+        targetH: 630,
+        quality: 0.9,
       });
       await uploadSingleFileToR2(`albums/${editingAlbumId}/og-share.jpg`, ogRes.blob, ogRes.mimeType);
-      const msg = 'Albüm için 1600×840 HD Filigranlı Facebook paylaşım kapağı güncellendi!';
+      const msg = 'Albüm için 1200×630 HD Filigranlı Facebook paylaşım kapağı güncellendi!';
       setAlbumFormSuccess(msg);
       onNotify(msg);
     } catch (err) {
@@ -1025,15 +1025,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await flushingPromise;
       await flushPendingRows(true);
 
-      // Generate and upload dedicated 1600x840 HD watermarked JPEG social share cover (og-share.jpg)
+      // Generate and upload dedicated 1200x630 Facebook-native watermarked JPEG social share cover (og-share.jpg)
       if (!hadExistingCover && filesToUpload[0]) {
         try {
           const ogRes = await createSocialShareOgJpeg(filesToUpload[0], {
             watermarked: true,
             watermarkCode: formatPhotoCode(startSeq),
-            targetW: 1600,
-            targetH: 840,
-            quality: 0.92,
+            targetW: 1200,
+            targetH: 630,
+            quality: 0.9,
           });
           await uploadSingleFileToR2(`albums/${targetAlbum.id}/og-share.jpg`, ogRes.blob, ogRes.mimeType);
         } catch (ogErr) {
@@ -1232,9 +1232,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         processNewsCoverForR2(file, 1600, 0.9, targetMime),
         createSocialShareOgJpeg(file, {
           watermarked: false,
-          targetW: 1600,
-          targetH: 840,
-          quality: 0.92,
+          targetW: 1200,
+          targetH: 630,
+          quality: 0.9,
         }),
       ]);
 
@@ -1246,7 +1246,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         }),
       ]);
       setNewsCoverUrl(publicUrl);
-      onNotify('Haber kapak fotoğrafı ve 1600×840 HD Facebook paylaşım kapağı R2’ye yüklendi.');
+      onNotify('Haber kapak fotoğrafı ve 1200×630 HD Facebook paylaşım kapağı R2’ye yüklendi.');
     } catch (err) {
       setNewsError(
         err instanceof Error ? err.message : 'Kapak fotoğrafı R2’ye yüklenirken hata oluştu.'
@@ -2081,7 +2081,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0A0A0D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                    Sosyal Medya Paylaşım Kapağı (1600×840 HD JPEG · Filigranlı)
+                    Sosyal Medya Paylaşım Kapağı (1200×630 HD JPEG · Filigranlı)
                   </p>
                   <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
                     Mevcut albümün Facebook / WhatsApp önizleme kalitesini yükseltmek için kapak fotoğrafını buradan güncelleyebilirsiniz.

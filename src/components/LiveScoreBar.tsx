@@ -340,7 +340,6 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
       }
 
       if (touchLock === 'horizontal') {
-        if (e.cancelable) e.preventDefault();
         mobileDidDragRef.current = true;
         const now = performance.now();
         const dt = Math.max(1, now - touchLastTime);
@@ -370,13 +369,13 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
     };
 
     viewport.addEventListener('touchstart', onTouchStart, { passive: true });
-    viewport.addEventListener('touchmove', onTouchMove, { passive: false });
+    viewport.addEventListener('touchmove', onTouchMove, { passive: true });
     viewport.addEventListener('touchend', onTouchEnd, { passive: true });
     viewport.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
     let rafId = 0;
     let lastTime = performance.now();
-    const autoSpeedPxPerSec = 58;
+    const autoSpeedPxPerSec = 56;
     const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)') : null;
     let isMobileViewport = mq ? mq.matches : true;
     let isBarVisible = true;
@@ -387,13 +386,8 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         return;
       }
 
-      const dtMs = Math.min(48, Math.max(0, now - lastTime));
+      const dtMs = Math.min(40, Math.max(0, now - lastTime));
       lastTime = now;
-
-      if (mobileSetWidthRef.current === 0) {
-        const w = firstSet.offsetWidth;
-        if (w > 0) mobileSetWidthRef.current = w;
-      }
 
       const setWidth = mobileSetWidthRef.current;
       if (setWidth > 0 && !mobileInteractingRef.current) {
@@ -435,7 +429,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
               isBarVisible = entries.some((entry) => entry.isIntersecting);
               syncLoopState();
             },
-            { rootMargin: '60px 0px' }
+            { rootMargin: '0px' }
           )
         : null;
     io?.observe(viewport);
@@ -862,14 +856,14 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                 mobileInteractingRef.current = false;
                 mobileResumeAtRef.current = performance.now() + 550;
               }}
-              className="overflow-hidden px-2 touch-pan-y cursor-grab active:cursor-grabbing select-none"
+              className="overflow-hidden px-2 touch-pan-y overscroll-x-contain cursor-grab active:cursor-grabbing select-none"
             >
               <div
                 ref={mobileTrackRef}
                 className={
                   baseItems.length === 1
                     ? 'flex items-center justify-center w-full'
-                    : 'flex items-stretch w-max will-change-transform'
+                    : 'ticker-mobile-track flex items-stretch w-max will-change-transform'
                 }
               >
                 {(baseItems.length === 1 ? [0] : [0, 1]).map((dupIndex) => (
@@ -914,7 +908,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               onSelectMatch(match);
                             }
                           }}
-                          className={`w-[244px] shrink-0 rounded-[12px] border px-2.5 py-2 flex flex-col justify-between cursor-pointer ${
+                          className={`ticker-card w-[244px] shrink-0 rounded-[12px] border px-2.5 py-2 flex flex-col justify-between cursor-pointer ${
                             match.isLive
                               ? 'border-red-500/50 bg-red-500/[0.08] dark:bg-red-950/35'
                               : 'border-[var(--border-subtle)] bg-[var(--bg-page)]'
@@ -972,6 +966,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               <TeamLogo
                                 src={match.homeLogo}
                                 alt={match.homeTeam}
+                                loading="eager"
                                 imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
                                 shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
                                 shieldClassName="w-3 h-3 text-zinc-400"
@@ -1011,6 +1006,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                               <TeamLogo
                                 src={match.awayLogo}
                                 alt={match.awayTeam}
+                                loading="eager"
                                 imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
                                 shieldWrapperClassName="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0"
                                 shieldClassName="w-3 h-3 text-zinc-400"
@@ -1060,13 +1056,21 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
           <div
             ref={desktopTickerViewportRef}
             className={`ticker-viewport flex-1 min-w-0 overflow-hidden relative ${
-              desktopTickerPaused ? 'ticker-paused ' : ''
-            }${
-              baseItems.length <= 2
-                ? ''
-                : '[mask-image:linear-gradient(to_right,transparent,black_28px,black_calc(100%-28px),transparent)]'
+              desktopTickerPaused ? 'ticker-paused' : ''
             }`}
           >
+            {baseItems.length > 2 && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-7 z-10 bg-gradient-to-r from-[var(--bg-surface)] to-transparent"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-7 z-10 bg-gradient-to-l from-[var(--bg-surface)] to-transparent"
+                />
+              </>
+            )}
             {loading && baseItems.length === 0 ? (
               <div className="flex items-center gap-4 text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
                 <span>{t('loadingScores')}</span>
@@ -1159,7 +1163,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                         type="button"
                         tabIndex={dupIndex === 1 || repIdx > 0 ? -1 : 0}
                         onClick={() => onSelectMatch(match)}
-                        className="inline-flex items-center gap-2 md:gap-2.5 py-1 text-zinc-800 dark:text-zinc-100 hover:text-red-600 dark:hover:text-white transition-colors shrink-0 cursor-pointer group"
+                        className="ticker-card inline-flex items-center gap-2 md:gap-2.5 py-1 text-zinc-800 dark:text-zinc-100 hover:text-red-600 dark:hover:text-white shrink-0 cursor-pointer group"
                       >
                         {match.isHalfTime || match.isLive || match.isPlayed ? (
                           <span
@@ -1191,6 +1195,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                           <TeamLogo
                             src={match.homeLogo}
                             alt={match.homeTeam}
+                            loading="eager"
                             imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
                             shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                           />
@@ -1222,6 +1227,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
                           <TeamLogo
                             src={match.awayLogo}
                             alt={match.awayTeam}
+                            loading="eager"
                             imgClassName="w-5 h-5 rounded-full object-contain bg-white border border-zinc-200 dark:border-transparent p-0.5 shrink-0"
                             shieldClassName="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                           />

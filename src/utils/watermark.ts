@@ -749,6 +749,68 @@ async function canvasToOptimalBlob(
 }
 
 /**
+ * Progressive 2x stepped downscale helper so 4000px-6000px DSLR sources stay razor-sharp
+ * instead of suffering single-pass bilinear softness or moire.
+ */
+function drawProgressiveDownscale(
+  source: ImageBitmap | HTMLImageElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  targetCtx: CanvasRenderingContext2D,
+  targetW: number,
+  targetH: number
+): void {
+  targetCtx.imageSmoothingEnabled = true;
+  targetCtx.imageSmoothingQuality = 'high';
+
+  // Single pass if shrink ratio is <= 2x
+  if (sw <= targetW * 2 && sh <= targetH * 2) {
+    targetCtx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    return;
+  }
+
+  let curW = Math.max(targetW, Math.round(sw * 0.5));
+  let curH = Math.max(targetH, Math.round(sh * 0.5));
+
+  let workCanvas = document.createElement('canvas');
+  workCanvas.width = curW;
+  workCanvas.height = curH;
+  let workCtx = workCanvas.getContext('2d');
+  if (!workCtx) {
+    targetCtx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    return;
+  }
+  workCtx.imageSmoothingEnabled = true;
+  workCtx.imageSmoothingQuality = 'high';
+  workCtx.drawImage(source, sx, sy, sw, sh, 0, 0, curW, curH);
+
+  while (curW * 0.5 > targetW * 1.15 && curH * 0.5 > targetH * 1.15) {
+    const nextW = Math.max(targetW, Math.round(curW * 0.5));
+    const nextH = Math.max(targetH, Math.round(curH * 0.5));
+    const nextCanvas = document.createElement('canvas');
+    nextCanvas.width = nextW;
+    nextCanvas.height = nextH;
+    const nextCtx = nextCanvas.getContext('2d');
+    if (!nextCtx) break;
+    nextCtx.imageSmoothingEnabled = true;
+    nextCtx.imageSmoothingQuality = 'high';
+    nextCtx.drawImage(workCanvas, 0, 0, curW, curH, 0, 0, nextW, nextH);
+    workCanvas.width = 0;
+    workCanvas.height = 0;
+    workCanvas = nextCanvas;
+    workCtx = nextCtx;
+    curW = nextW;
+    curH = nextH;
+  }
+
+  targetCtx.drawImage(workCanvas, 0, 0, curW, curH, 0, 0, targetW, targetH);
+  workCanvas.width = 0;
+  workCanvas.height = 0;
+}
+
+/**
  * Memory-safe Canvas preprocessing for bulk R2 match album uploads:
  * 1) Scales width down to max 1200px (maintaining aspect ratio)
  * 2) Renders a horizontal+vertical tiled watermark across the entire surface at 28% opacity
@@ -800,12 +862,9 @@ export async function processMatchPhotoForR2(
   }
 
   try {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    if (bitmap) {
-      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
-    } else if (fallbackImg) {
-      ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
+    const sourceEl = bitmap ?? fallbackImg;
+    if (sourceEl) {
+      drawProgressiveDownscale(sourceEl, 0, 0, natW, natH, ctx, targetW, targetH);
     }
 
     // Release decoded source bitmap early to keep RAM flat during large batch uploads
@@ -939,13 +998,13 @@ export async function processNewsCoverForR2(
   }
 
   try {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    if (bitmap) {
-      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
-    } else if (fallbackImg) {
-      ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
+    const sourceEl = bitmap ?? fallbackImg;
+    if (sourceEl) {
+      drawProgressiveDownscale(sourceEl, 0, 0, natW, natH, ctx, targetW, targetH);
     }
+    bitmap?.close();
+    bitmap = null;
+    fallbackImg = null;
     const { blob, mimeType } = await canvasToOptimalBlob(canvas, quality, preferredMimeType);
     return { blob, width: targetW, height: targetH, mimeType };
   } finally {
@@ -956,10 +1015,10 @@ export async function processNewsCoverForR2(
 }
 
 /**
- * Dedicated 1600x840 (1.905:1) high-quality JPEG generator for Facebook / WhatsApp / X link previews.
- * - Uses upper-weighted sports framing (yBias=0.22) so players' heads are not sliced off by 1.91:1 crop.
+ * Dedicated 1200x630 (1.905:1) Facebook-native JPEG generator for link previews.
+ * - Matches Facebook's exact canonical 1200x630 OpenGraph size so Facebook does not downscale or crush bitrate.
+ * - Uses stepped 2x progressive downscaling for DSLR clarity and upper-weighted sports framing (yBias=0.22).
  * - Preserves watermark for albums (`watermarked: true`) and leaves news covers clean (`watermarked: false`).
- * - Encodes directly as high-bitrate JPEG (0.92) to avoid WebP->JPEG double compression artifacts on Facebook.
  */
 export async function createSocialShareOgJpeg(
   file: File,
@@ -971,9 +1030,9 @@ export async function createSocialShareOgJpeg(
     quality?: number;
   }
 ): Promise<{ blob: Blob; width: number; height: number; mimeType: 'image/jpeg' }> {
-  const targetW = options.targetW ?? 1600;
-  const targetH = options.targetH ?? 840;
-  const quality = options.quality ?? 0.92;
+  const targetW = options.targetW ?? 1200;
+  const targetH = options.targetH ?? 630;
+  const quality = options.quality ?? 0.9;
 
   const logoSource = options.watermarked ? await ensureWatermarkLogoLoaded() : null;
 
@@ -1023,12 +1082,9 @@ export async function createSocialShareOgJpeg(
   }
 
   try {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    if (bitmap) {
-      ctx.drawImage(bitmap, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
-    } else if (fallbackImg) {
-      ctx.drawImage(fallbackImg, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+    const sourceEl = bitmap ?? fallbackImg;
+    if (sourceEl) {
+      drawProgressiveDownscale(sourceEl, cropX, cropY, cropW, cropH, ctx, targetW, targetH);
     }
 
     bitmap?.close();
@@ -1037,11 +1093,11 @@ export async function createSocialShareOgJpeg(
 
     if (options.watermarked) {
       ctx.save();
-      ctx.globalAlpha = 0.24;
+      ctx.globalAlpha = 0.22;
       const baseUnit = Math.max(targetW, targetH);
 
       if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
-        const tileW = Math.max(138, Math.round(baseUnit * 0.135));
+        const tileW = Math.max(110, Math.round(baseUnit * 0.13));
         const tileH = Math.max(44, Math.round((tileW * logoSource.height) / logoSource.width));
         const stepX = Math.round(tileW * 1.32);
         const stepY = Math.round(tileH * 1.75);

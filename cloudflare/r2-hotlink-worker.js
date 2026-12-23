@@ -30,23 +30,39 @@ function isAllowedOriginOrReferer(rawUrl) {
   }
 }
 
+const SOCIAL_PREVIEW_UA_RE =
+  /(facebookexternalhit|Facebot|meta-externalagent|MetaInspector|WhatsApp|Instagram|Threads|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|Embedly|SkypeUriPreview|Applebot|vkShare)/i;
+
+const PUBLIC_OG_KEY_RE = /(?:^|\/)(?:og-share\.jpg|[^/]+-og\.jpg)$/i;
+
 export default {
   async fetch(request, env) {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405 });
     }
 
+    const url = new URL(request.url);
+    const key = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+    if (!key || key.includes('..')) {
+      return new Response('Not Found', { status: 404 });
+    }
+
     const referer = request.headers.get('Referer') || '';
     const origin = request.headers.get('Origin') || '';
+    const userAgent = request.headers.get('User-Agent') || '';
     const fetchSite = (request.headers.get('Sec-Fetch-Site') || '').toLowerCase();
     const fetchDest = (request.headers.get('Sec-Fetch-Dest') || '').toLowerCase();
 
-    // Başka sitelerin <img src="..."> ile fotoğrafları doğrudan gömmesini (Hotlink) engelle
+    const isSocialCrawler = SOCIAL_PREVIEW_UA_RE.test(userAgent);
+    const isPublicOgAsset = PUBLIC_OG_KEY_RE.test(key);
+
+    // Başka sitelerin <img src="..."> ile albüm fotoğraflarını doğrudan gömmesini (Hotlink) engelle,
+    // ancak sosyal medya önizleme botlarına ve OG kapaklarına izin ver
     const hasThirdPartyReferer = referer && !isAllowedOriginOrReferer(referer);
     const hasThirdPartyOrigin = origin && !isAllowedOriginOrReferer(origin);
     const isCrossSiteImageEmbed = fetchSite === 'cross-site' && fetchDest === 'image' && hasThirdPartyReferer;
 
-    if (hasThirdPartyReferer || hasThirdPartyOrigin || isCrossSiteImageEmbed) {
+    if (!isSocialCrawler && !isPublicOgAsset && (hasThirdPartyReferer || hasThirdPartyOrigin || isCrossSiteImageEmbed)) {
       return new Response('Hotlink koruması: Bu medya dosyası yalnızca cegaajansphoto.com üzerinden görüntülenebilir.', {
         status: 403,
         headers: {
@@ -55,12 +71,6 @@ export default {
           'X-Content-Type-Options': 'nosniff',
         },
       });
-    }
-
-    const url = new URL(request.url);
-    const key = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
-    if (!key || key.includes('..')) {
-      return new Response('Not Found', { status: 404 });
     }
 
     const object = await env.MEDIA_BUCKET.get(key);
@@ -74,10 +84,12 @@ export default {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('X-Robots-Tag', 'noai, noimageai');
-    headers.set('Cross-Origin-Resource-Policy', 'same-site');
-    headers.set('Vary', 'Origin, Referer');
+    headers.set('Cross-Origin-Resource-Policy', isSocialCrawler || isPublicOgAsset ? 'cross-origin' : 'same-site');
+    headers.set('Vary', 'Origin, Referer, User-Agent');
 
-    if (origin && isAllowedOriginOrReferer(origin)) {
+    if (isSocialCrawler || isPublicOgAsset) {
+      headers.set('Access-Control-Allow-Origin', '*');
+    } else if (origin && isAllowedOriginOrReferer(origin)) {
       headers.set('Access-Control-Allow-Origin', origin);
       headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
     }

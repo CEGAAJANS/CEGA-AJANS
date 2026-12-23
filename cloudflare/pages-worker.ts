@@ -8,7 +8,7 @@ const CANONICAL_ORIGIN = 'https://cegaajansphoto.com';
 const DEFAULT_TITLE = 'CEGA AJANS — KKTC Futbol Canlı Skorları ve Maç Fotoğrafları';
 const DEFAULT_DESC =
   "KKTC spor haberlerinden canlı skorlara, maç sonuçlarından güncel puan durumlarına kadar her şey CeGa Ajans'ta. Liglere özel maç fotoğraf albümleriyle heyecanı yakalayın.";
-const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/assets/aistudio/web-cega-logo-v3.jpg`;
+const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/assets/og-cegaajans-1200x630.jpg`;
 
 const BASE_SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy':
@@ -288,8 +288,8 @@ async function resolveSocialShareImage(
   if (!cleanCover) {
     return {
       url: DEFAULT_IMAGE,
-      width: '512',
-      height: '512',
+      width: '1200',
+      height: '630',
       type: 'image/jpeg',
     };
   }
@@ -298,7 +298,7 @@ async function resolveSocialShareImage(
   if (candidateUrl) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 900);
+      const timer = setTimeout(() => controller.abort(), 2400);
       const headRes = await fetch(candidateUrl, {
         method: 'HEAD',
         signal: controller.signal,
@@ -308,8 +308,8 @@ async function resolveSocialShareImage(
       if (headRes.ok && (!ctype || ctype.startsWith('image/'))) {
         return {
           url: candidateUrl,
-          width: '1600',
-          height: '840',
+          width: '1200',
+          height: '630',
           type: 'image/jpeg',
         };
       }
@@ -320,8 +320,8 @@ async function resolveSocialShareImage(
 
   return {
     url: cleanCover,
-    width: '',
-    height: '',
+    width: '1200',
+    height: '800',
     type: inferImageMimeType(cleanCover),
   };
 }
@@ -389,6 +389,11 @@ function injectOpenGraphHtml(
     out,
     /<meta\s+property=["']og:image["'][^>]*>/i,
     `<meta property="og:image" content="${safeImg}" />`
+  );
+  out = replaceTag(
+    out,
+    /<meta\s+property=["']og:image:secure_url["'][^>]*>/i,
+    `<meta property="og:image:secure_url" content="${safeImg}" />`
   );
   out = replaceTag(
     out,
