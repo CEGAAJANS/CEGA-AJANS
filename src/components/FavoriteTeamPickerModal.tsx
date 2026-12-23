@@ -6,6 +6,7 @@ import {
   normalizeFavoriteTeamName,
   type FavoriteTeamOption,
 } from '../utils/favoriteTeam';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { useLanguage } from '../lib/i18n';
 import { TeamLogo } from './TeamLogo';
 
@@ -26,6 +27,8 @@ export const FavoriteTeamPickerModal: React.FC<FavoriteTeamPickerModalProps> = (
 }) => {
   const { t } = useLanguage();
   const [query, setQuery] = useState('');
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -54,11 +57,11 @@ export const FavoriteTeamPickerModal: React.FC<FavoriteTeamPickerModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label={t('favoriteTeamPickerTitle')}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-hidden overscroll-none touch-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[88dvh] my-auto flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] overflow-hidden"
+        className="w-full max-w-md max-h-[88dvh] my-auto flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#191B22] overflow-hidden touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

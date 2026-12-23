@@ -31,6 +31,7 @@ import {
   loadSavedThemeMode,
   type ThemeMode,
 } from '../utils/themeSettings';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { useLanguage } from '../lib/i18n';
 import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
 import { LeagueLogoBadge } from './LeagueSelectDropdown';
@@ -132,6 +133,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 }) => {
   const { lang, setLang, t } = useLanguage();
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
   const megaMenuCloseTimerRef = useRef<number | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
@@ -231,6 +235,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       document.removeEventListener('mousedown', handlePointerDown);
     };
   }, [megaMenuOpen]);
+
+  useBodyScrollLock(megaMenuOpen && isMobileViewport);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia('(max-width: 1023px)');
+    const syncViewport = () => setIsMobileViewport(mql.matches);
+    syncViewport();
+    mql.addEventListener('change', syncViewport);
+    return () => mql.removeEventListener('change', syncViewport);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -344,11 +359,27 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     }
   };
 
+  const lockMobileMenuHeader = megaMenuOpen && isMobileViewport;
+
   return (
     <>
+      {lockMobileMenuHeader && (
+        <>
+          <div aria-hidden="true" className="lg:hidden h-[56px] sm:h-[64px] md:h-[72px]" />
+          <div
+            aria-hidden="true"
+            onClick={closeMegaMenuNow}
+            className="lg:hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-xs overscroll-none touch-none"
+          />
+        </>
+      )}
       <header
         ref={headerRef}
-        className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] transition-colors"
+        className={`${
+          lockMobileMenuHeader
+            ? 'fixed top-[env(safe-area-inset-top)] sm:top-0 left-0 right-0 z-50'
+            : 'sticky top-[env(safe-area-inset-top)] sm:top-0 z-40'
+        } border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] transition-colors`}
       >
         <div className="site-container h-[56px] sm:h-[64px] md:h-[72px] flex items-center justify-between gap-3 lg:gap-6">
           {/* Left Zone: Official brand logo only */}
@@ -549,7 +580,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             className="absolute left-0 right-0 top-full z-50 pt-1.5"
           >
             <div className="site-container">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden max-h-[calc(100dvh-70px)] lg:max-h-[82vh] overflow-y-auto overscroll-contain">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden max-h-[calc(100dvh-70px)] lg:max-h-[82vh] overflow-y-auto overscroll-contain touch-pan-y">
                 {activeView !== 'storefront' && (
                   <div className="xl:hidden px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70">
                     <button

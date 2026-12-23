@@ -21,6 +21,7 @@ import {
   findHeadToHeadMatches,
   type TeamFormBadge,
 } from '../utils/teamComparison';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { TeamLogo } from './TeamLogo';
 
 interface TeamCompareModalProps {
@@ -222,6 +223,8 @@ export const TeamCompareModal: React.FC<TeamCompareModalProps> = ({
     setTeamBLeague(defaultPair.bLeague);
   }, [open, defaultPair]);
 
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -365,11 +368,11 @@ export const TeamCompareModal: React.FC<TeamCompareModalProps> = ({
       aria-modal="true"
       aria-label={lang === 'en' ? 'Compare Two Teams' : 'İki Takımı Karşılaştır'}
       onClick={onClose}
-      className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-xs overflow-hidden overscroll-none touch-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90dvh] my-auto flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl overflow-hidden touch-auto"
       >
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70 flex items-center justify-between gap-3 shrink-0">
@@ -400,7 +403,7 @@ export const TeamCompareModal: React.FC<TeamCompareModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y space-y-4">
           {/* Team Selectors Row */}
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-end gap-2.5">
             <TeamPickerDropdown

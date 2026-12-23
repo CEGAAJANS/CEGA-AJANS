@@ -19,6 +19,7 @@ import {
   type ThemeMode,
 } from '../utils/themeSettings';
 import { useLanguage } from '../lib/i18n';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface ThemeSettingsModalProps {
   open: boolean;
@@ -51,6 +52,8 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
 }) => {
   const { lang, setLang, t } = useLanguage();
 
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -69,11 +72,11 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={t('settingsTitle')}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-hidden overscroll-none touch-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[90dvh] my-auto flex flex-col rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden"
+        className="w-full max-w-md max-h-[calc(100dvh-24px)] sm:max-h-[90dvh] flex flex-col rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -102,7 +105,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-5 space-y-5 overflow-y-auto overscroll-contain">
+        <div className="p-4 sm:p-5 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
           {/* 0. Install Mobile/Web App (Top of Settings) */}
           {showInstallSection && onInstallApp && (
             <div className="pb-4 border-b border-zinc-200 dark:border-zinc-700/75 space-y-2.5">

@@ -21,6 +21,7 @@ import type {
 import { findKtffTeamLogo, KTFF_LEAGUES } from '../data/ktffStaticData';
 import { getMatchSortTimestamp } from '../data/supabaseMatches';
 import { useLanguage } from '../lib/i18n';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { LeagueLogoBadge } from './LeagueSelectDropdown';
 import { TeamLogo } from './TeamLogo';
 
@@ -78,6 +79,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const { lang } = useLanguage();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -203,14 +206,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       aria-modal="true"
       aria-label={lang === 'en' ? 'Global search' : 'Küresel arama'}
       onClick={onClose}
-      className="fixed inset-0 z-[80] flex items-start justify-center p-3 sm:p-6 pt-6 sm:pt-14 bg-black/75 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-[80] flex items-start justify-center p-3 sm:p-6 pt-4 sm:pt-12 bg-black/75 backdrop-blur-xs overflow-hidden overscroll-none touch-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl overflow-hidden my-auto sm:my-0"
+        className="w-full max-w-2xl max-h-[calc(100dvh-24px)] sm:max-h-[85dvh] flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl overflow-hidden touch-auto"
       >
         {/* Top Search Input Row */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70">
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70 shrink-0">
           <Search className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
           <input
             ref={inputRef}
@@ -254,7 +257,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
         {/* Quick Search Chips & Tools */}
         {!normalizedQuery && (
-          <div className="px-4 py-3 border-b border-[var(--border-subtle)] space-y-2.5 bg-[var(--bg-page)]/40">
+          <div className="px-4 py-3 border-b border-[var(--border-subtle)] space-y-2.5 bg-[var(--bg-page)]/40 shrink-0">
             <div>
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
                 {lang === 'en' ? 'Popular Clubs & Leagues' : 'Popüler Kulüpler & Ligler'}
@@ -303,7 +306,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         )}
 
         {/* Search Results Scroll Container */}
-        <div className="max-h-[68vh] overflow-y-auto divide-y divide-[var(--border-subtle)]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y divide-y divide-[var(--border-subtle)]">
           {!hasAnyResults ? (
             <div className="px-6 py-12 text-center">
               <Search className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2 opacity-60" />
@@ -568,7 +571,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Bottom Shortcut Hint Footer */}
-        <div className="px-4 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+        <div className="px-4 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] shrink-0">
           <span>
             {lang === 'en'
               ? 'Click any item to jump straight there'
