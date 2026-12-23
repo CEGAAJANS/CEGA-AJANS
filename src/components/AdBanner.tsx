@@ -4,7 +4,7 @@ import type { AdSlot, ContactSettings } from '../types';
 
 interface AdBannerProps {
   slot: AdSlot;
-  contactSettings: ContactSettings;
+  contactSettings?: ContactSettings;
   desktopWide?: boolean;
   naturalFullWidth?: boolean;
   confirmBeforeRedirect?: boolean;
@@ -35,21 +35,15 @@ function getDisplayHost(safeUrl: string): string {
 
 export const AdBanner: React.FC<AdBannerProps> = React.memo(({
   slot,
-  contactSettings,
   desktopWide = false,
   naturalFullWidth = false,
   confirmBeforeRedirect = false,
-  priority = false,
 }) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [measuredRatio, setMeasuredRatio] = useState<string | null>(null);
 
-  const cleanPhone = (contactSettings.whatsappPhone || '905338889018').replace(/[^0-9]/g, '');
-  const inquiryUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-    `Merhaba CegaAjans Foto, "${slot.name} (${slot.sizeLabel})" reklam alanı hakkında bilgi almak istiyorum.`
-  )}`;
-
-  const hasCreative = Boolean(slot.imageUrl);
+  const imageUrl = slot.imageUrl?.trim() || '';
+  const hasCreative = Boolean(imageUrl);
   const cleanLinkUrl = getSafeExternalUrl(slot.linkUrl);
   const displayHost = cleanLinkUrl ? getDisplayHost(cleanLinkUrl) : '';
   const useNaturalFullWidth = naturalFullWidth && hasCreative;
@@ -57,16 +51,16 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
   const isRadyoFutbolMobileFit =
     useNaturalFullWidth &&
     (slot.id === 'ad-radyo-futbol' ||
-      Boolean(slot.imageUrl?.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')));
+      Boolean(imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')));
   const isAdaMobileFit =
     !useNaturalFullWidth &&
     !useDesktopWide &&
     hasCreative &&
     slot.id === 'ad-top-leaderboard' &&
-    Boolean(slot.imageUrl?.includes('CEGAAJANS_REKLAM_d70f8e86'));
-  const defaultNaturalRatio = slot.imageUrl?.includes('EMEL_REKLAM_INCE_OPT')
+    Boolean(imageUrl.includes('CEGAAJANS_REKLAM_d70f8e86'));
+  const defaultNaturalRatio = imageUrl.includes('EMEL_REKLAM_INCE_OPT')
     ? '1440 / 253'
-    : slot.imageUrl?.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')
+    : imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')
       ? '2273 / 281'
       : `${slot.width || 728} / ${slot.height || 90}`;
   const reservedNaturalRatio = measuredRatio || defaultNaturalRatio;
@@ -83,7 +77,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
 
   useEffect(() => {
     setMeasuredRatio(null);
-  }, [slot.imageUrl]);
+  }, [imageUrl]);
 
   useEffect(() => {
     if (!confirmOpen) return;
@@ -94,9 +88,13 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [confirmOpen]);
 
+  if (!hasCreative) {
+    return null;
+  }
+
   const creativeContent = (
     <img
-      src={slot.imageUrl}
+      src={imageUrl}
       alt={slot.sponsorTitle || slot.name}
       width={slot.width}
       height={slot.height}
@@ -143,11 +141,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
                 : {
                     width: `min(100%, ${slot.width}px)`,
                     aspectRatio: `${slot.width} / ${slot.height}`,
-                    minHeight: hasCreative ? undefined : `${Math.min(slot.height, 84)}px`,
-                    backgroundColor:
-                      hasCreative && slot.backgroundColor
-                        ? slot.backgroundColor
-                        : 'var(--bg-category-bar)',
+                    backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
                   }
         }
         className={`relative overflow-hidden ${
@@ -162,79 +156,55 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
               : isAdaMobileFit
                 ? 'rounded-[12px] flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
                 : 'rounded-[12px] flex items-center justify-center'
-        } ${
-          hasCreative
-            ? 'border border-[var(--border-subtle)] bg-[var(--bg-category-bar)]'
-            : 'border border-dashed border-accent/45 bg-[var(--bg-category-bar)] hover:border-accent/75'
-        }`}
+        } border border-[var(--border-subtle)] bg-[var(--bg-category-bar)]`}
       >
-        {hasCreative ? (
-          cleanLinkUrl ? (
-            confirmBeforeRedirect ? (
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(true)}
-                aria-label={`${slot.sponsorTitle || slot.name} — ${displayHost}`}
-                className={`${
-                  useNaturalFullWidth
-                    ? isRadyoFutbolMobileFit
-                      ? 'block w-full h-full'
-                      : 'block w-full'
-                    : 'flex items-center justify-center w-full h-full'
-                } group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-              >
-                {creativeContent}
-              </button>
-            ) : (
-              <a
-                href={cleanLinkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={slot.sponsorTitle || slot.name}
-                className={
-                  useNaturalFullWidth
-                    ? isRadyoFutbolMobileFit
-                      ? 'block w-full h-full group'
-                      : 'block w-full group'
-                    : 'flex items-center justify-center w-full h-full group'
-                }
-              >
-                {creativeContent}
-              </a>
-            )
-          ) : (
-            <div
-              role="img"
-              aria-label={slot.sponsorTitle || slot.name}
-              className={
+        {cleanLinkUrl ? (
+          confirmBeforeRedirect ? (
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(true)}
+              aria-label={`${slot.sponsorTitle || slot.name} — ${displayHost}`}
+              className={`${
                 useNaturalFullWidth
                   ? isRadyoFutbolMobileFit
                     ? 'block w-full h-full'
                     : 'block w-full'
                   : 'flex items-center justify-center w-full h-full'
+              } group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+            >
+              {creativeContent}
+            </button>
+          ) : (
+            <a
+              href={cleanLinkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={slot.sponsorTitle || slot.name}
+              className={
+                useNaturalFullWidth
+                  ? isRadyoFutbolMobileFit
+                    ? 'block w-full h-full group'
+                    : 'block w-full group'
+                  : 'flex items-center justify-center w-full h-full group'
               }
             >
               {creativeContent}
-            </div>
+            </a>
           )
         ) : (
-          <a
-            href={inquiryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full h-full px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-accent group"
+          <div
+            role="img"
+            aria-label={slot.sponsorTitle || slot.name}
+            className={
+              useNaturalFullWidth
+                ? isRadyoFutbolMobileFit
+                  ? 'block w-full h-full'
+                  : 'block w-full'
+                : 'flex items-center justify-center w-full h-full'
+            }
           >
-            <span className="font-mono text-xs sm:text-sm font-bold text-accent tabular-nums">
-              {slot.sizeLabel} px
-            </span>
-            <span className="text-accent/50" aria-hidden="true">
-              ·
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-accent group-hover:text-accent-hover transition-colors">
-              <span>Reklam Ver</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </span>
-          </a>
+            {creativeContent}
+          </div>
         )}
       </div>
 

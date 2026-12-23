@@ -188,7 +188,7 @@ export const AdminAdsTab: React.FC<AdminAdsTabProps> = ({
 
     const savedOk = await persistSlots(
       nextSlots,
-      `"${slot.name}" görseli kaldırıldı (ziyaretçilere boş reklam alanı olarak gösterilecek).`,
+      `"${slot.name}" görseli kaldırıldı (yeni görsel yüklenene kadar sitede gizli kalacak).`,
       slot.id
     );
 
@@ -404,7 +404,7 @@ export const AdminAdsTab: React.FC<AdminAdsTabProps> = ({
                   <div className="text-center px-3">
                     <p className="font-mono text-xs font-bold text-accent">{slot.sizeLabel} px</p>
                     <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Görsel yok — ziyaretçilere &quot;Reklam Ver&quot; kutusu görünür
+                      Görsel yok — görsel yüklenene kadar sitede gizlenir
                     </p>
                   </div>
                 )}

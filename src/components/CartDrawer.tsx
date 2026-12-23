@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -18,6 +18,37 @@ const MessengerLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4'
     <path d="M12 0C5.24 0 0 4.952 0 11.64c0 3.499 1.434 6.521 3.769 8.61.196.175.314.421.322.685l.065 2.138a.96.96 0 0 0 1.347.849l2.385-1.053a.96.96 0 0 1 .642-.046c1.097.302 2.263.464 3.47.464 6.76 0 12-4.952 12-11.64S18.76 0 12 0Zm1.192 15.675-3.055-3.258-5.963 3.258 6.559-6.963 3.13 3.258 5.888-3.258-6.559 6.963Z" />
   </svg>
 );
+
+function fallbackCopyText(text: string): boolean {
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function copyTextReliably(text: string): void {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    void navigator.clipboard.writeText(text).catch(() => {
+      fallbackCopyText(text);
+    });
+    return;
+  }
+  fallbackCopyText(text);
+}
 
 interface CartDrawerProps {
   open: boolean;
@@ -42,6 +73,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [copiedList, setCopiedList] = useState(false);
+  const [socialNotice, setSocialNotice] = useState<'instagram' | 'messenger' | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   const albumById = useMemo(() => {
     const map = new Map<string, Album>();
@@ -109,21 +150,48 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     .replace(/\/+$/, '')
     .trim();
 
-  const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`;
-  const instagramUrl = `https://www.instagram.com/${encodeURIComponent(cleanIg)}/`;
-  const messengerUrl = 'https://m.me/cegaajans';
+  const encodedMessage = encodeURIComponent(messageText);
+  const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodedMessage}`;
+  const instagramUrl = `https://ig.me/m/${encodeURIComponent(cleanIg)}`;
+  const messengerUrl = `https://m.me/cegaajans?text=${encodedMessage}`;
 
   if (!open) return null;
 
-  const handleCopyList = async () => {
-    try {
-      await navigator.clipboard.writeText(messageText);
-      setCopiedList(true);
-      setTimeout(() => setCopiedList(false), 2200);
-    } catch {
-      // Ignore clipboard failures
+  const triggerSocialReadyMessage = (channel: 'instagram' | 'messenger') => {
+    copyTextReliably(messageText);
+    setSocialNotice(channel);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
     }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSocialNotice(null);
+    }, 6500);
   };
+
+  const handleCopyList = () => {
+    copyTextReliably(messageText);
+    setCopiedList(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedList(false);
+    }, 2400);
+  };
+
+  const socialNoticeBanner = socialNotice ? (
+    <div
+      role="status"
+      className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed flex items-start gap-2 text-left"
+    >
+      <Check className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+      <span>
+        {socialNotice === 'messenger'
+          ? 'Hazır mesajınız Messenger sohbetine aktarıldı (yedek olarak panoya da kopyalandı).'
+          : 'Hazır mesajınız panoya kopyalandı! Açılan Instagram sohbet kutusuna basılı tutup "Yapıştır" diyerek hemen gönderebilirsiniz.'}
+      </span>
+    </div>
+  ) : null;
 
   return (
     <div
@@ -185,6 +253,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => triggerSocialReadyMessage('instagram')}
                   className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-sm font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors"
                 >
                   <Instagram className="w-4 h-4" />
@@ -194,11 +263,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   href={messengerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => triggerSocialReadyMessage('messenger')}
                   className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-sm font-semibold text-zinc-900 dark:text-white hover:border-[#0084FF] hover:text-[#3897F0] transition-colors"
                 >
                   <MessengerLogo className="w-4 h-4 text-[#0084FF]" />
                   <span>Facebook Messenger</span>
                 </a>
+                {socialNoticeBanner}
               </div>
             </div>
           ) : (
@@ -312,6 +383,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     href={instagramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => triggerSocialReadyMessage('instagram')}
                     className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-sm font-semibold text-zinc-900 dark:text-white hover:border-accent hover:text-accent transition-colors"
                   >
                     <Instagram className="w-4 h-4" />
@@ -322,11 +394,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     href={messengerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => triggerSocialReadyMessage('messenger')}
                     className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl border border-zinc-300 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#222530] text-sm font-semibold text-zinc-900 dark:text-white hover:border-[#0084FF] hover:text-[#3897F0] transition-colors"
                   >
                     <MessengerLogo className="w-4 h-4 text-[#0084FF]" />
                     <span>Facebook Messenger ile İletişime Geç</span>
                   </a>
+
+                  {socialNoticeBanner}
 
                   <button
                     type="button"
@@ -336,12 +411,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     {copiedList ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-accent" />
-                        <span className="text-accent">Seçili Fotoğraf Listesi Kopyalandı</span>
+                        <span className="text-accent">Hazır Mesaj Panoya Kopyalandı</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        <span>Seçili Fotoğraf Listesini Kopyala (Instagram / Messenger için)</span>
+                        <span>Hazır Mesajı Kopyala (Instagram / Messenger için)</span>
                       </>
                     )}
                   </button>

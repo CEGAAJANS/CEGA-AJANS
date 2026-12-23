@@ -2915,14 +2915,15 @@ export default function App() {
           />
         ) : (
           (() => {
-            const heroTopAd = liveAdSlots.find((s) => s.id === 'ad-hero-top');
-            const heroBottomAd = liveAdSlots.find((s) => s.id === 'ad-hero-bottom');
-            const radyoFutbolAd = liveAdSlots.find((s) => s.id === 'ad-radyo-futbol');
-            const topLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-top-leaderboard');
-            const midRect1Ad = liveAdSlots.find((s) => s.id === 'ad-mid-rect-1');
-            const midRect2Ad = liveAdSlots.find((s) => s.id === 'ad-mid-rect-2');
-            const billboardAd = liveAdSlots.find((s) => s.id === 'ad-billboard');
-            const bottomLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-bottom-leaderboard');
+            const hasAdCreative = (slot?: { imageUrl?: string }) => Boolean(slot?.imageUrl?.trim());
+            const heroTopAd = liveAdSlots.find((s) => s.id === 'ad-hero-top' && hasAdCreative(s));
+            const heroBottomAd = liveAdSlots.find((s) => s.id === 'ad-hero-bottom' && hasAdCreative(s));
+            const radyoFutbolAd = liveAdSlots.find((s) => s.id === 'ad-radyo-futbol' && hasAdCreative(s));
+            const topLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-top-leaderboard' && hasAdCreative(s));
+            const midRect1Ad = liveAdSlots.find((s) => s.id === 'ad-mid-rect-1' && hasAdCreative(s));
+            const midRect2Ad = liveAdSlots.find((s) => s.id === 'ad-mid-rect-2' && hasAdCreative(s));
+            const billboardAd = liveAdSlots.find((s) => s.id === 'ad-billboard' && hasAdCreative(s));
+            const bottomLeaderboardAd = liveAdSlots.find((s) => s.id === 'ad-bottom-leaderboard' && hasAdCreative(s));
 
             return (
               <div className="flex flex-col gap-5 sm:gap-6 py-5 sm:py-6">
@@ -3053,27 +3054,29 @@ export default function App() {
                 />
 
                 {/* Reklam Alanları 2, 3 & 4: Standart 300 × 250 Çift Dikdörtgen + 970 × 250 Billboard */}
-                <section
-                  id="reklamlar"
-                  className="perf-offscreen-section"
-                >
-                  <div className="site-container space-y-5 sm:space-y-6">
-                    {(midRect1Ad || midRect2Ad) && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-2xl mx-auto justify-items-center">
-                        {midRect1Ad && (
-                          <AdBanner slot={midRect1Ad} contactSettings={state.contactSettings} />
-                        )}
-                        {midRect2Ad && (
-                          <AdBanner slot={midRect2Ad} contactSettings={state.contactSettings} />
-                        )}
-                      </div>
-                    )}
+                {(midRect1Ad || midRect2Ad || billboardAd) && (
+                  <section
+                    id="reklamlar"
+                    className="perf-offscreen-section"
+                  >
+                    <div className="site-container space-y-5 sm:space-y-6">
+                      {(midRect1Ad || midRect2Ad) && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-2xl mx-auto justify-items-center">
+                          {midRect1Ad && (
+                            <AdBanner slot={midRect1Ad} contactSettings={state.contactSettings} />
+                          )}
+                          {midRect2Ad && (
+                            <AdBanner slot={midRect2Ad} contactSettings={state.contactSettings} />
+                          )}
+                        </div>
+                      )}
 
-                    {billboardAd && (
-                      <AdBanner slot={billboardAd} contactSettings={state.contactSettings} />
-                    )}
-                  </div>
-                </section>
+                      {billboardAd && (
+                        <AdBanner slot={billboardAd} contactSettings={state.contactSettings} />
+                      )}
+                    </div>
+                  </section>
+                )}
 
                 {/* Reklam Alanı 5: Standart 728 × 90 Alt Leaderboard */}
                 {bottomLeaderboardAd && (

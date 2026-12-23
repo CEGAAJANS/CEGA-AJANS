@@ -1609,7 +1609,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
               </h2>
               <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                 Her alan için sponsor görseli yükleyebilir veya harici görsel URL&apos;si ve hedef
-                bağlantı girebilirsiniz. Boş alanlar standart boyutlu sponsor çağrısı gösterir.
+                bağlantı girebilirsiniz. Boş reklam alanları siz bilgi girene kadar sitede gizlenir.
               </p>
             </div>
             <button
