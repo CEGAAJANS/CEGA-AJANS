@@ -7,6 +7,7 @@ interface AdBannerProps {
   contactSettings?: ContactSettings;
   desktopWide?: boolean;
   naturalFullWidth?: boolean;
+  matchRadyoSize?: boolean;
   confirmBeforeRedirect?: boolean;
   priority?: boolean;
 }
@@ -37,6 +38,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
   slot,
   desktopWide = false,
   naturalFullWidth = false,
+  matchRadyoSize = false,
   confirmBeforeRedirect = false,
 }) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -46,34 +48,50 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
   const hasCreative = Boolean(imageUrl);
   const cleanLinkUrl = getSafeExternalUrl(slot.linkUrl);
   const displayHost = cleanLinkUrl ? getDisplayHost(cleanLinkUrl) : '';
-  const useNaturalFullWidth = naturalFullWidth && hasCreative;
-  const useDesktopWide = !useNaturalFullWidth && desktopWide && hasCreative;
-  const isRadyoFutbolMobileFit =
-    useNaturalFullWidth &&
-    (slot.id === 'ad-radyo-futbol' ||
-      Boolean(imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')));
+  const useMatchRadyoSize = matchRadyoSize && hasCreative;
+  const useNaturalFullWidth = !useMatchRadyoSize && naturalFullWidth && hasCreative;
+  const useDesktopWide = !useMatchRadyoSize && !useNaturalFullWidth && desktopWide && hasCreative;
+  const isRadyoFutbolCreative =
+    slot.id === 'ad-radyo-futbol' ||
+    Boolean(imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0'));
+  const isRadyoFutbolMobileFit = (useNaturalFullWidth || useMatchRadyoSize) && isRadyoFutbolCreative;
   const isAdaMobileFit =
+    !useMatchRadyoSize &&
     !useNaturalFullWidth &&
     !useDesktopWide &&
     hasCreative &&
     slot.id === 'ad-top-leaderboard' &&
     Boolean(imageUrl.includes('CEGAAJANS_REKLAM_d70f8e86'));
-  const defaultNaturalRatio = imageUrl.includes('EMEL_REKLAM_INCE_OPT')
-    ? '1440 / 253'
-    : imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')
+  const resolvedBackgroundColor =
+    slot.backgroundColor ||
+    (imageUrl.includes('China_Bazaar')
+      ? '#FAF005'
+      : imageUrl.includes('EMEL_REKLAM')
+        ? '#003263'
+        : isRadyoFutbolCreative
+          ? '#12080A'
+          : 'var(--bg-category-bar)');
+  const defaultNaturalRatio =
+    imageUrl.includes('EMEL_REKLAM_INCE_OPT') ||
+    imageUrl.includes('China_Bazaar_Reklam_opt') ||
+    imageUrl.includes('ADA_NORTH_CYPRUS_KUZEY_KIBRIS_EHBER__8bbdc8d0')
       ? '2273 / 281'
       : `${slot.width || 728} / ${slot.height || 90}`;
   const reservedNaturalRatio = measuredRatio || defaultNaturalRatio;
 
-  const imageClassName = useNaturalFullWidth
-    ? isRadyoFutbolMobileFit
+  const imageClassName = useMatchRadyoSize
+    ? isRadyoFutbolCreative
       ? 'w-full h-full object-cover object-center block scale-[1.18] md:scale-100'
-      : 'w-full h-full object-cover block'
-    : isAdaMobileFit
-      ? 'w-full h-full object-fill sm:object-cover object-center block'
-      : `w-full h-full ${
-          slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
-        }`;
+      : 'w-full h-full object-cover object-center block'
+    : useNaturalFullWidth
+      ? isRadyoFutbolMobileFit
+        ? 'w-full h-full object-cover object-center block scale-[1.18] md:scale-100'
+        : 'w-full h-full object-cover block'
+      : isAdaMobileFit
+        ? 'w-full h-full object-fill sm:object-cover object-center block'
+        : `w-full h-full ${
+            slot.objectFit === 'contain' ? 'object-contain object-center' : 'object-cover object-center'
+          }`;
 
   useEffect(() => {
     setMeasuredRatio(null);
@@ -116,46 +134,60 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
     />
   );
 
+  const innerFrameClass = useMatchRadyoSize
+    ? 'flex items-center justify-center w-full h-full'
+    : useNaturalFullWidth
+      ? isRadyoFutbolMobileFit
+        ? 'block w-full h-full'
+        : 'block w-full'
+      : 'flex items-center justify-center w-full h-full';
+
   return (
     <div className="w-full flex flex-col items-center">
       <div
         style={
-          useNaturalFullWidth
-            ? isRadyoFutbolMobileFit
-              ? ({
-                  ['--ad-ratio' as string]: reservedNaturalRatio,
-                  backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
-                } as React.CSSProperties)
-              : {
-                  aspectRatio: reservedNaturalRatio,
-                  backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
-                }
-            : useDesktopWide
-              ? {
-                  backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
-                }
-              : isAdaMobileFit
-                ? {
-                    backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
-                  }
+          useMatchRadyoSize
+            ? {
+                backgroundColor: resolvedBackgroundColor,
+              }
+            : useNaturalFullWidth
+              ? isRadyoFutbolMobileFit
+                ? ({
+                    ['--ad-ratio' as string]: reservedNaturalRatio,
+                    backgroundColor: resolvedBackgroundColor,
+                  } as React.CSSProperties)
                 : {
-                    width: `min(100%, ${slot.width}px)`,
-                    aspectRatio: `${slot.width} / ${slot.height}`,
-                    backgroundColor: slot.backgroundColor || 'var(--bg-category-bar)',
+                    aspectRatio: reservedNaturalRatio,
+                    backgroundColor: resolvedBackgroundColor,
                   }
+              : useDesktopWide
+                ? {
+                    backgroundColor: resolvedBackgroundColor,
+                  }
+                : isAdaMobileFit
+                  ? {
+                      backgroundColor: resolvedBackgroundColor,
+                    }
+                  : {
+                      width: `min(100%, ${slot.width}px)`,
+                      aspectRatio: `${slot.width} / ${slot.height}`,
+                      backgroundColor: resolvedBackgroundColor,
+                    }
         }
         className={`relative overflow-hidden ${
-          useNaturalFullWidth
-            ? isRadyoFutbolMobileFit
-              ? 'rounded-[12px] block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
-              : 'rounded-[12px] block w-full'
-            : useDesktopWide
-              ? `rounded-[12px] flex items-center justify-center w-full max-w-[728px] h-[72px] sm:h-[90px] md:max-w-none md:h-[120px] lg:h-[138px]${
-                  slot.objectFit === 'contain' ? ' py-1.5 md:py-2' : ''
-                }`
-              : isAdaMobileFit
-                ? 'rounded-[12px] flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
-                : 'rounded-[12px] flex items-center justify-center'
+          useMatchRadyoSize
+            ? 'rounded-[12px] block w-full aspect-[1440/253] md:[aspect-ratio:2273/281]'
+            : useNaturalFullWidth
+              ? isRadyoFutbolMobileFit
+                ? 'rounded-[12px] block w-full aspect-[1440/253] md:[aspect-ratio:var(--ad-ratio)]'
+                : 'rounded-[12px] block w-full'
+              : useDesktopWide
+                ? `rounded-[12px] flex items-center justify-center w-full max-w-[728px] h-[72px] sm:h-[90px] md:max-w-none md:h-[120px] lg:h-[138px]${
+                    slot.objectFit === 'contain' ? ' py-1.5 md:py-2' : ''
+                  }`
+                : isAdaMobileFit
+                  ? 'rounded-[12px] flex items-center justify-center w-full aspect-[1440/210] sm:max-w-[728px] sm:[aspect-ratio:728/90]'
+                  : 'rounded-[12px] flex items-center justify-center'
         } border border-[var(--border-subtle)] bg-[var(--bg-category-bar)]`}
       >
         {cleanLinkUrl ? (
@@ -164,13 +196,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
               type="button"
               onClick={() => setConfirmOpen(true)}
               aria-label={`${slot.sponsorTitle || slot.name} — ${displayHost}`}
-              className={`${
-                useNaturalFullWidth
-                  ? isRadyoFutbolMobileFit
-                    ? 'block w-full h-full'
-                    : 'block w-full'
-                  : 'flex items-center justify-center w-full h-full'
-              } group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+              className={`${innerFrameClass} group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
             >
               {creativeContent}
             </button>
@@ -180,13 +206,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={slot.sponsorTitle || slot.name}
-              className={
-                useNaturalFullWidth
-                  ? isRadyoFutbolMobileFit
-                    ? 'block w-full h-full group'
-                    : 'block w-full group'
-                  : 'flex items-center justify-center w-full h-full group'
-              }
+              className={`${innerFrameClass} group`}
             >
               {creativeContent}
             </a>
@@ -195,13 +215,7 @@ export const AdBanner: React.FC<AdBannerProps> = React.memo(({
           <div
             role="img"
             aria-label={slot.sponsorTitle || slot.name}
-            className={
-              useNaturalFullWidth
-                ? isRadyoFutbolMobileFit
-                  ? 'block w-full h-full'
-                  : 'block w-full'
-                : 'flex items-center justify-center w-full h-full'
-            }
+            className={innerFrameClass}
           >
             {creativeContent}
           </div>

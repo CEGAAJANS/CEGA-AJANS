@@ -157,24 +157,18 @@ html.dark {
   width: max-content;
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   animation: ticker-scroll 48s linear infinite;
   will-change: transform;
   contain: layout style;
 }
 
-.ticker-mobile-track {
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
+.ticker-card {
   contain: layout style;
 }
 
-.ticker-card {
-  contain: layout style paint;
-}
-
-.ticker-viewport:hover .ticker-track,
-.ticker-viewport:active .ticker-track,
-.ticker-viewport:focus-within .ticker-track,
+.ticker-desktop-viewport:hover .ticker-track,
+.ticker-desktop-viewport:focus-within .ticker-track,
 .ticker-viewport.ticker-paused .ticker-track {
   animation-play-state: paused;
 }

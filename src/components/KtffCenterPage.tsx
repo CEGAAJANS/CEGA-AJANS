@@ -41,8 +41,12 @@ import { useKtffPlayersContext } from './PlayerLookupContext';
 import { resolveMatchVenueInfo } from '../utils/ktffVenues';
 import { useLanguage } from '../lib/i18n';
 
+export type CenterHubTab = 'standings' | 'fixtures' | 'scorers';
+
 interface KtffCenterPageProps {
   initialLeagueSlug?: string;
+  initialTab?: CenterHubTab;
+  initialSearchQuery?: string;
   liveData: KtffLivePayload | null;
   supabaseMatches?: KtffMatchItem[];
   supabaseLeagues?: KtffLeagueOption[];
@@ -53,13 +57,14 @@ interface KtffCenterPageProps {
   error?: string;
   onRefreshLive: () => void;
   onSelectMatch: (match: KtffMatchItem) => void;
+  onOpenTeamCompare?: () => void;
   onBackHome: () => void;
 }
 
-type CenterHubTab = 'standings' | 'fixtures' | 'scorers';
-
 export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   initialLeagueSlug,
+  initialTab = 'standings',
+  initialSearchQuery = '',
   liveData,
   supabaseMatches = [],
   supabaseLeagues = [],
@@ -70,6 +75,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   error = '',
   onRefreshLive,
   onSelectMatch,
+  onOpenTeamCompare,
   onBackHome,
 }) => {
   const { lang, t } = useLanguage();
@@ -119,9 +125,9 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
       : 'aksa-super-lig-163';
 
   const [selectedSlug, setSelectedSlug] = useState<string>(safeInitialLeagueSlug);
-  const [hubTab, setHubTab] = useState<CenterHubTab>('standings');
+  const [hubTab, setHubTab] = useState<CenterHubTab>(initialTab);
   const [selectedWeek, setSelectedWeek] = useState<number | 'all' | 'auto'>('auto');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery);
 
   useEffect(() => {
     if (typeof initialLeagueSlug === 'string' && initialLeagueSlug.trim()) {
@@ -129,6 +135,16 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
       setSelectedWeek('auto');
     }
   }, [initialLeagueSlug]);
+
+  useEffect(() => {
+    if (initialTab) {
+      setHubTab(initialTab);
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    setSearchQuery(initialSearchQuery || '');
+  }, [initialSearchQuery]);
 
   const effectiveSelectedSlug = useMemo(() => {
     if (selectedSlug === 'all') return 'all';
@@ -695,6 +711,17 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
             allFirst={false}
             className="w-full sm:w-[270px]"
           />
+
+          {onOpenTeamCompare && (
+            <button
+              type="button"
+              onClick={onOpenTeamCompare}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[12px] border border-[var(--accent)]/45 bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent-text)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+              <span>{lang === 'en' ? 'Compare Teams' : 'Takım Karşılaştır'}</span>
+            </button>
+          )}
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex items-center gap-2 w-full sm:w-auto">
             {/* Search Input */}

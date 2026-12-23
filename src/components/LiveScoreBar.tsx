@@ -93,27 +93,35 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const desktopTickerViewportRef = useRef<HTMLDivElement>(null);
   const [desktopTickerPaused, setDesktopTickerPaused] = useState(false);
+  const [mobileTickerPaused, setMobileTickerPaused] = useState(false);
   const mobileViewportRef = useRef<HTMLDivElement>(null);
   const mobileTrackRef = useRef<HTMLDivElement>(null);
   const mobileFirstSetRef = useRef<HTMLDivElement>(null);
-  const mobileSetWidthRef = useRef(0);
-  const mobileOffsetRef = useRef(0);
-  const mobileVelocityRef = useRef(0);
-  const mobileInteractingRef = useRef(false);
-  const mobileResumeAtRef = useRef(0);
   const mobileDidDragRef = useRef(false);
-  const mobileMouseDragRef = useRef<{
+  const mobileDragSessionRef = useRef<{
     active: boolean;
+    anim: Animation | null;
+    setWidth: number;
+    durationMs: number;
+    startTimeMs: number;
     startX: number;
     lastX: number;
-    lastTime: number;
-    startOffset: number;
+    lastMoveAt: number;
+    velocityPxPerSec: number;
+    inertiaRafId: number;
+    resumeTimerId: number;
   }>({
     active: false,
+    anim: null,
+    setWidth: 0,
+    durationMs: 28000,
+    startTimeMs: 0,
     startX: 0,
     lastX: 0,
-    lastTime: 0,
-    startOffset: 0,
+    lastMoveAt: 0,
+    velocityPxPerSec: 0,
+    inertiaRafId: 0,
+    resumeTimerId: 0,
   });
 
   useEffect(() => {
@@ -227,6 +235,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
       if (!seen.has(key)) {
         seen.add(key);
         list.push(m);
+        if (liveMatches.length === 0 && list.length >= 12) break;
       }
     }
     return list;
@@ -247,13 +256,18 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
   }, [liveMatches, todayMatches]);
 
   const repeatCount =
-    baseItems.length > 0 && baseItems.length < 5 ? Math.ceil(5 / baseItems.length) : 1;
-  const halfItems = Array.from({ length: repeatCount }, (_, repIdx) =>
-    baseItems.map((match) => ({ match, repIdx }))
-  ).flat();
+    baseItems.length > 0 && baseItems.length < 4 ? Math.ceil(4 / baseItems.length) : 1;
+  const halfItems = useMemo(
+    () =>
+      Array.from({ length: repeatCount }, (_, repIdx) =>
+        baseItems.map((match) => ({ match, repIdx }))
+      ).flat(),
+    [baseItems, repeatCount]
+  );
 
-  // Desktop ticker speed (smooth continuous right-to-left marquee)
-  const desktopDurationSeconds = Math.max(28, halfItems.length * 4.5);
+  // Desktop & mobile GPU-compositor ticker durations (constant calm px/s speed)
+  const desktopDurationSeconds = Math.max(26, Number((halfItems.length * 4.5).toFixed(1)));
+  const mobileDurationSeconds = Math.max(20, Number((halfItems.length * 4.85).toFixed(1)));
   const hasStartingSoonReminder =
     activeReminders.some((r) => isReminderWithinMinutesOfStarting(r, 30, nowTick)) ||
     baseItems.some(
@@ -262,51 +276,123 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
         isMatchWithinMinutesOfStarting(m, 30, nowTick)
     );
 
-  // Mobile-only 60/120fps GPU translate3d auto-scroll + bidirectional touch swipe with momentum
+  // Mobile GPU-compositor CSS marquee + WAAPI touch/mouse scrub on horizontal swipe
+  // Zero requestAnimationFrame runs during idle playback or vertical scrolling.
   useEffect(() => {
     const viewport = mobileViewportRef.current;
     const track = mobileTrackRef.current;
     const firstSet = mobileFirstSetRef.current;
-    if (!viewport || !track || !firstSet || baseItems.length <= 1) return;
+    if (!viewport || !track || !firstSet || baseItems.length <= 1) {
+      setMobileTickerPaused(false);
+      return;
+    }
 
-    mobileSetWidthRef.current = 0;
+    const durationMs = mobileDurationSeconds * 1000;
+    const session = mobileDragSessionRef.current;
+    session.durationMs = durationMs;
 
-    const wrapOffset = (val: number, width: number) => {
-      if (width <= 0) return 0;
-      return ((val % width) + width) % width;
-    };
+    const wrapTimeMs = (val: number) => ((val % durationMs) + durationMs) % durationMs;
 
-    const applyTransform = () => {
-      const width = mobileSetWidthRef.current;
-      if (width > 0) {
-        mobileOffsetRef.current = wrapOffset(mobileOffsetRef.current, width);
+    const stopPendingResume = () => {
+      if (session.inertiaRafId) {
+        cancelAnimationFrame(session.inertiaRafId);
+        session.inertiaRafId = 0;
       }
-      track.style.transform = `translate3d(${-mobileOffsetRef.current.toFixed(2)}px, 0, 0)`;
-    };
-
-    const measureWidth = () => {
-      const w = firstSet.offsetWidth;
-      if (w > 0) {
-        mobileSetWidthRef.current = w;
-        applyTransform();
+      if (session.resumeTimerId) {
+        window.clearTimeout(session.resumeTimerId);
+        session.resumeTimerId = 0;
       }
     };
 
-    measureWidth();
+    const getTrackAnim = (): Animation | null => {
+      if (typeof track.getAnimations !== 'function') return null;
+      return track.getAnimations()[0] ?? null;
+    };
 
-    const ro =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => measureWidth())
-        : null;
-    ro?.observe(firstSet);
+    const beginScrub = (clientX: number) => {
+      stopPendingResume();
+      const anim = getTrackAnim();
+      const setWidth = firstSet.offsetWidth;
+      session.anim = anim;
+      session.setWidth = setWidth;
+      session.startX = clientX;
+      session.lastX = clientX;
+      session.lastMoveAt = performance.now();
+      session.velocityPxPerSec = 0;
+      if (anim && setWidth > 0) {
+        const rawTime = typeof anim.currentTime === 'number' ? anim.currentTime : 0;
+        session.startTimeMs = wrapTimeMs(rawTime);
+        anim.pause();
+      } else {
+        session.startTimeMs = 0;
+      }
+      session.active = true;
+    };
 
-    // Native touch listeners with direction-lock so horizontal swipes glide freely without breaking vertical scroll
+    const moveScrub = (clientX: number) => {
+      if (!session.active) return;
+      const now = performance.now();
+      const dt = Math.max(1, now - session.lastMoveAt);
+      const stepDx = clientX - session.lastX;
+      const instantVelocity = (-stepDx / dt) * 1000;
+      session.velocityPxPerSec = session.velocityPxPerSec * 0.35 + instantVelocity * 0.65;
+      session.lastX = clientX;
+      session.lastMoveAt = now;
+
+      if (session.anim && session.setWidth > 0) {
+        const dx = clientX - session.startX;
+        const nextMs = session.startTimeMs - (dx / session.setWidth) * durationMs;
+        session.anim.currentTime = wrapTimeMs(nextMs);
+      }
+    };
+
+    const endScrub = () => {
+      if (!session.active) return;
+      session.active = false;
+      const anim = session.anim;
+      const setWidth = session.setWidth;
+      if (!anim || setWidth <= 0) return;
+
+      const stale = performance.now() - session.lastMoveAt > 80;
+      let vel = stale
+        ? 0
+        : Math.max(-1200, Math.min(1200, session.velocityPxPerSec));
+
+      if (Math.abs(vel) > 45) {
+        let prevTs = performance.now();
+        let curTimeMs = wrapTimeMs(
+          typeof anim.currentTime === 'number' ? anim.currentTime : 0
+        );
+        const glide = (ts: number) => {
+          session.inertiaRafId = 0;
+          const dtMs = Math.min(34, Math.max(0, ts - prevTs));
+          prevTs = ts;
+          const deltaPx = (vel * dtMs) / 1000;
+          curTimeMs = wrapTimeMs(curTimeMs + (deltaPx / setWidth) * durationMs);
+          anim.currentTime = curTimeMs;
+          vel *= Math.pow(0.9, dtMs / 16.67);
+          if (Math.abs(vel) > 20) {
+            session.inertiaRafId = requestAnimationFrame(glide);
+          } else {
+            session.resumeTimerId = window.setTimeout(() => {
+              session.resumeTimerId = 0;
+              anim.play();
+            }, 300);
+          }
+        };
+        session.inertiaRafId = requestAnimationFrame(glide);
+      } else {
+        session.resumeTimerId = window.setTimeout(() => {
+          session.resumeTimerId = 0;
+          anim.play();
+        }, 420);
+      }
+    };
+
+    // Direction-locked passive touch handlers: never block vertical scroll compositor!
     let touchLock: 'none' | 'horizontal' | 'vertical' = 'none';
     let touchStartX = 0;
     let touchStartY = 0;
-    let touchLastX = 0;
-    let touchLastTime = 0;
-    let touchStartOffset = 0;
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
@@ -314,12 +400,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
       touchLock = 'none';
       touchStartX = t.clientX;
       touchStartY = t.clientY;
-      touchLastX = t.clientX;
-      touchLastTime = performance.now();
-      touchStartOffset = mobileOffsetRef.current;
       mobileDidDragRef.current = false;
-      mobileVelocityRef.current = 0;
-      mobileInteractingRef.current = true;
     };
 
     const onTouchMove = (e: TouchEvent) => {
@@ -331,39 +412,23 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
       if (touchLock === 'none') {
         if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
           touchLock = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+          if (touchLock === 'horizontal') {
+            mobileDidDragRef.current = true;
+            beginScrub(t.clientX);
+          }
         }
-      }
-
-      if (touchLock === 'vertical') {
-        mobileInteractingRef.current = false;
         return;
       }
 
       if (touchLock === 'horizontal') {
         mobileDidDragRef.current = true;
-        const now = performance.now();
-        const dt = Math.max(1, now - touchLastTime);
-        const stepDx = t.clientX - touchLastX;
-        // Positive velocity moves offset forward (cards move left)
-        const instantVelocity = (-stepDx / dt) * 1000; // px/sec
-        mobileVelocityRef.current = mobileVelocityRef.current * 0.35 + instantVelocity * 0.65;
-        touchLastX = t.clientX;
-        touchLastTime = now;
-
-        mobileOffsetRef.current = touchStartOffset - dx;
-        applyTransform();
+        moveScrub(t.clientX);
       }
     };
 
     const onTouchEnd = () => {
-      mobileInteractingRef.current = false;
       if (touchLock === 'horizontal') {
-        if (performance.now() - touchLastTime > 80) {
-          mobileVelocityRef.current = 0;
-        } else {
-          mobileVelocityRef.current = Math.max(-1400, Math.min(1400, mobileVelocityRef.current));
-        }
-        mobileResumeAtRef.current = performance.now() + 550;
+        endScrub();
       }
       touchLock = 'none';
     };
@@ -373,89 +438,33 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
     viewport.addEventListener('touchend', onTouchEnd, { passive: true });
     viewport.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
-    let rafId = 0;
-    let lastTime = performance.now();
-    const autoSpeedPxPerSec = 56;
-    const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)') : null;
-    let isMobileViewport = mq ? mq.matches : true;
-    let isBarVisible = true;
-
-    const step = (now: number) => {
-      rafId = 0;
-      if (!isMobileViewport || !isBarVisible || document.visibilityState === 'hidden') {
-        return;
-      }
-
-      const dtMs = Math.min(40, Math.max(0, now - lastTime));
-      lastTime = now;
-
-      const setWidth = mobileSetWidthRef.current;
-      if (setWidth > 0 && !mobileInteractingRef.current) {
-        const dtSec = dtMs / 1000;
-
-        if (Math.abs(mobileVelocityRef.current) > 8) {
-          // Smooth inertia glide after finger flick
-          mobileOffsetRef.current += mobileVelocityRef.current * dtSec;
-          mobileVelocityRef.current *= Math.pow(0.92, dtMs / 16.67);
-          applyTransform();
-        } else {
-          mobileVelocityRef.current = 0;
-          if (now >= mobileResumeAtRef.current) {
-            mobileOffsetRef.current += autoSpeedPxPerSec * dtSec;
-            applyTransform();
-          }
-        }
-      }
-
-      rafId = requestAnimationFrame(step);
+    let inView = true;
+    const syncPaused = () => {
+      setMobileTickerPaused(!inView || document.visibilityState === 'hidden');
     };
-
-    const syncLoopState = () => {
-      const shouldRun =
-        isMobileViewport && isBarVisible && document.visibilityState !== 'hidden';
-      if (shouldRun && rafId === 0) {
-        lastTime = performance.now();
-        rafId = requestAnimationFrame(step);
-      } else if (!shouldRun && rafId !== 0) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    };
-
     const io =
       typeof IntersectionObserver !== 'undefined'
         ? new IntersectionObserver(
             (entries) => {
-              isBarVisible = entries.some((entry) => entry.isIntersecting);
-              syncLoopState();
+              inView = entries.some((entry) => entry.isIntersecting);
+              syncPaused();
             },
             { rootMargin: '0px' }
           )
         : null;
     io?.observe(viewport);
-
-    const onMediaChange = (ev: MediaQueryListEvent) => {
-      isMobileViewport = ev.matches;
-      if (isMobileViewport) measureWidth();
-      syncLoopState();
-    };
-    mq?.addEventListener?.('change', onMediaChange);
-    document.addEventListener('visibilitychange', syncLoopState);
-
-    syncLoopState();
+    document.addEventListener('visibilitychange', syncPaused);
 
     return () => {
-      if (rafId !== 0) cancelAnimationFrame(rafId);
+      stopPendingResume();
       io?.disconnect();
-      mq?.removeEventListener?.('change', onMediaChange);
-      document.removeEventListener('visibilitychange', syncLoopState);
-      ro?.disconnect();
+      document.removeEventListener('visibilitychange', syncPaused);
       viewport.removeEventListener('touchstart', onTouchStart);
       viewport.removeEventListener('touchmove', onTouchMove);
       viewport.removeEventListener('touchend', onTouchEnd);
       viewport.removeEventListener('touchcancel', onTouchEnd);
     };
-  }, [baseItems.length]);
+  }, [baseItems.length, mobileDurationSeconds]);
 
   // Pause desktop CSS ticker automatically when scrolled offscreen or tab hidden
   useEffect(() => {
@@ -801,69 +810,108 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
             <div
               ref={mobileViewportRef}
               onPointerDown={(e) => {
-                if (e.pointerType !== 'mouse') return;
-                mobileInteractingRef.current = true;
+                if (e.pointerType !== 'mouse' || baseItems.length <= 1) return;
+                const track = mobileTrackRef.current;
+                const firstSet = mobileFirstSetRef.current;
+                if (!track || !firstSet) return;
+                const session = mobileDragSessionRef.current;
+                if (session.inertiaRafId) {
+                  cancelAnimationFrame(session.inertiaRafId);
+                  session.inertiaRafId = 0;
+                }
+                if (session.resumeTimerId) {
+                  window.clearTimeout(session.resumeTimerId);
+                  session.resumeTimerId = 0;
+                }
+                const anim = typeof track.getAnimations === 'function' ? track.getAnimations()[0] ?? null : null;
+                const setWidth = firstSet.offsetWidth;
+                const durationMs = mobileDurationSeconds * 1000;
+                session.anim = anim;
+                session.setWidth = setWidth;
+                session.durationMs = durationMs;
+                session.startX = e.clientX;
+                session.lastX = e.clientX;
+                session.lastMoveAt = performance.now();
+                session.velocityPxPerSec = 0;
+                session.active = true;
                 mobileDidDragRef.current = false;
-                mobileVelocityRef.current = 0;
-                mobileMouseDragRef.current = {
-                  active: true,
-                  startX: e.clientX,
-                  lastX: e.clientX,
-                  lastTime: performance.now(),
-                  startOffset: mobileOffsetRef.current,
-                };
+                if (anim && setWidth > 0) {
+                  const rawTime = typeof anim.currentTime === 'number' ? anim.currentTime : 0;
+                  session.startTimeMs = ((rawTime % durationMs) + durationMs) % durationMs;
+                  anim.pause();
+                }
               }}
               onPointerMove={(e) => {
-                if (e.pointerType !== 'mouse' || !mobileMouseDragRef.current.active) return;
-                const track = mobileTrackRef.current;
-                if (!track) return;
-                const dx = e.clientX - mobileMouseDragRef.current.startX;
+                const session = mobileDragSessionRef.current;
+                if (e.pointerType !== 'mouse' || !session.active) return;
+                const dx = e.clientX - session.startX;
                 if (Math.abs(dx) > 6) {
                   mobileDidDragRef.current = true;
                 }
                 const now = performance.now();
-                const dt = Math.max(1, now - mobileMouseDragRef.current.lastTime);
-                const stepDx = e.clientX - mobileMouseDragRef.current.lastX;
+                const dt = Math.max(1, now - session.lastMoveAt);
+                const stepDx = e.clientX - session.lastX;
                 const instantVelocity = (-stepDx / dt) * 1000;
-                mobileVelocityRef.current =
-                  mobileVelocityRef.current * 0.35 + instantVelocity * 0.65;
-                mobileMouseDragRef.current.lastX = e.clientX;
-                mobileMouseDragRef.current.lastTime = now;
-
-                const width = mobileSetWidthRef.current;
-                const rawNext = mobileMouseDragRef.current.startOffset - dx;
-                mobileOffsetRef.current =
-                  width > 0 ? ((rawNext % width) + width) % width : rawNext;
-                track.style.transform = `translate3d(${-mobileOffsetRef.current.toFixed(2)}px, 0, 0)`;
+                session.velocityPxPerSec = session.velocityPxPerSec * 0.35 + instantVelocity * 0.65;
+                session.lastX = e.clientX;
+                session.lastMoveAt = now;
+                if (session.anim && session.setWidth > 0) {
+                  const durationMs = session.durationMs;
+                  const nextMs = session.startTimeMs - (dx / session.setWidth) * durationMs;
+                  session.anim.currentTime = ((nextMs % durationMs) + durationMs) % durationMs;
+                }
               }}
               onPointerUp={(e) => {
-                if (e.pointerType !== 'mouse') return;
-                mobileMouseDragRef.current.active = false;
-                mobileInteractingRef.current = false;
-                if (performance.now() - mobileMouseDragRef.current.lastTime > 80) {
-                  mobileVelocityRef.current = 0;
-                } else {
-                  mobileVelocityRef.current = Math.max(
-                    -1400,
-                    Math.min(1400, mobileVelocityRef.current)
-                  );
+                const session = mobileDragSessionRef.current;
+                if (e.pointerType !== 'mouse' || !session.active) return;
+                session.active = false;
+                const anim = session.anim;
+                if (anim) {
+                  session.resumeTimerId = window.setTimeout(() => {
+                    session.resumeTimerId = 0;
+                    anim.play();
+                  }, 380);
                 }
-                mobileResumeAtRef.current = performance.now() + 550;
               }}
               onPointerLeave={(e) => {
-                if (e.pointerType !== 'mouse' || !mobileMouseDragRef.current.active) return;
-                mobileMouseDragRef.current.active = false;
-                mobileInteractingRef.current = false;
-                mobileResumeAtRef.current = performance.now() + 550;
+                const session = mobileDragSessionRef.current;
+                if (e.pointerType !== 'mouse' || !session.active) return;
+                session.active = false;
+                const anim = session.anim;
+                if (anim) {
+                  session.resumeTimerId = window.setTimeout(() => {
+                    session.resumeTimerId = 0;
+                    anim.play();
+                  }, 380);
+                }
               }}
-              className="overflow-hidden px-2 touch-pan-y overscroll-x-contain cursor-grab active:cursor-grabbing select-none"
+              className={`ticker-viewport relative overflow-hidden px-2 touch-pan-y overscroll-x-contain cursor-grab active:cursor-grabbing select-none ${
+                mobileTickerPaused ? 'ticker-paused' : ''
+              }`}
             >
+              {baseItems.length > 1 && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-4 z-10 bg-gradient-to-r from-[var(--bg-surface)] to-transparent"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 right-0 w-4 z-10 bg-gradient-to-l from-[var(--bg-surface)] to-transparent"
+                  />
+                </>
+              )}
               <div
                 ref={mobileTrackRef}
                 className={
                   baseItems.length === 1
                     ? 'flex items-center justify-center w-full'
-                    : 'ticker-mobile-track flex items-stretch w-max will-change-transform'
+                    : 'ticker-track items-stretch'
+                }
+                style={
+                  baseItems.length === 1
+                    ? undefined
+                    : { animationDuration: `${mobileDurationSeconds}s` }
                 }
               >
                 {(baseItems.length === 1 ? [0] : [0, 1]).map((dupIndex) => (
@@ -1055,7 +1103,7 @@ export const LiveScoreBar: React.FC<LiveScoreBarProps> = React.memo(({
           {/* T1: Centered static layout when <=2 matches; flowing marquee ticker when 3+ */}
           <div
             ref={desktopTickerViewportRef}
-            className={`ticker-viewport flex-1 min-w-0 overflow-hidden relative ${
+            className={`ticker-viewport ticker-desktop-viewport flex-1 min-w-0 overflow-hidden relative ${
               desktopTickerPaused ? 'ticker-paused' : ''
             }`}
           >

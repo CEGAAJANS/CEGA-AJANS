@@ -279,20 +279,6 @@ export const MATCH_SOUND_PACKS: MatchSoundPackOption[] = [
 const SOUND_PACK_STORAGE_KEY = 'cegaajans_match_sound_pack_v1';
 
 export function loadMatchSoundPack(): MatchSoundPackId {
-  if (typeof window === 'undefined') return 'premier-goal';
-  try {
-    const saved = localStorage.getItem(SOUND_PACK_STORAGE_KEY);
-    if (
-      saved === 'premier-goal' ||
-      saved === 'mackolik-classic' ||
-      saved === 'referee-classic' ||
-      saved === 'muted'
-    ) {
-      return saved;
-    }
-  } catch {
-    // Ignore storage errors
-  }
   return 'premier-goal';
 }
 

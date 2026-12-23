@@ -9,14 +9,16 @@ import { AdminPanel } from './components/AdminPanel';
 import { AlbumDetailView } from './components/AlbumDetailView';
 import { AlbumShowcase } from './components/AlbumShowcase';
 import { CartDrawer } from './components/CartDrawer';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HeroSection } from './components/HeroSection';
 import { HomeLiveScoresSection } from './components/HomeLiveScoresSection';
-import { KtffCenterPage } from './components/KtffCenterPage';
+import { KtffCenterPage, type CenterHubTab } from './components/KtffCenterPage';
 import { KtffMatchDetailModal } from './components/KtffMatchDetailModal';
 import { KunyePage } from './components/KunyePage';
 import { LightboxModal } from './components/LightboxModal';
 import { LiveScoreBar } from './components/LiveScoreBar';
 import { MatchAlertStack } from './components/MatchAlertStack';
+import { TeamCompareModal } from './components/TeamCompareModal';
 import {
   FacebookLogo,
   InstagramLogo,
@@ -27,7 +29,6 @@ import {
 import { NewsHeroSection } from './components/NewsHeroSection';
 import { NewsPage } from './components/NewsPage';
 import { NewsSection } from './components/NewsSection';
-import { QuickPortalBar } from './components/QuickPortalBar';
 import { SectionTransitionBand } from './components/SectionTransitionBand';
 import { ShareAlbumModal } from './components/ShareAlbumModal';
 import { ShareNewsModal } from './components/ShareNewsModal';
@@ -241,6 +242,10 @@ export default function App() {
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
   const [selectedNewsSlug, setSelectedNewsSlug] = useState<string | null>(null);
   const [ktffLeagueSlug, setKtffLeagueSlug] = useState<string>('aksa-super-lig-163');
+  const [ktffInitialTab, setKtffInitialTab] = useState<CenterHubTab>('standings');
+  const [ktffInitialSearchQuery, setKtffInitialSearchQuery] = useState<string>('');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [teamCompareOpen, setTeamCompareOpen] = useState(false);
 
   // Real-time Supabase matches, leagues, standings & top scorers (SWR hydrated)
   const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>(
@@ -296,6 +301,17 @@ export default function App() {
   const [screenshotShieldActive, setScreenshotShieldActive] = useState(false);
   const [showMobileScrollTop, setShowMobileScrollTop] = useState(false);
   const skipNextAutoScrollTopRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
@@ -2611,16 +2627,21 @@ export default function App() {
     }
   }, []);
 
-  const handleOpenKtffPage = useCallback((leagueSlug?: string) => {
-    if (typeof leagueSlug === 'string' && leagueSlug.trim()) {
-      setKtffLeagueSlug(leagueSlug.trim());
-    }
-    setSelectedAlbumId(null);
-    setSelectedNewsSlug(null);
-    setActiveView('ktff');
-    window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
-    scrollPageToTopInstant();
-  }, []);
+  const handleOpenKtffPage = useCallback(
+    (leagueSlug?: string, tab: CenterHubTab = 'standings', searchQuery = '') => {
+      if (typeof leagueSlug === 'string' && leagueSlug.trim()) {
+        setKtffLeagueSlug(leagueSlug.trim());
+      }
+      setKtffInitialTab(tab);
+      setKtffInitialSearchQuery(searchQuery);
+      setSelectedAlbumId(null);
+      setSelectedNewsSlug(null);
+      setActiveView('ktff');
+      window.history.pushState({ view: 'ktff' }, '', '/?sayfa=ligler');
+      scrollPageToTopInstant();
+    },
+    []
+  );
 
   const handleOpenNewsArticle = useCallback((article: NewsArticle | null) => {
     setSelectedAlbumId(null);
@@ -2837,6 +2858,9 @@ export default function App() {
         availableFavoriteTeams={availableFavoriteTeams}
         onSelectFavoriteTeam={handleSelectFavoriteTeam}
         onToggleAllMatchNotifications={handleToggleAllMatchNotifications}
+        onOpenKtffLeague={handleOpenKtffPage}
+        onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
+        onOpenTeamCompare={() => setTeamCompareOpen(true)}
       />
 
       <main className="relative z-10 flex-1 w-full min-w-0 overflow-x-clip">
@@ -2861,6 +2885,8 @@ export default function App() {
         ) : activeView === 'ktff' ? (
           <KtffCenterPage
             initialLeagueSlug={ktffLeagueSlug}
+            initialTab={ktffInitialTab}
+            initialSearchQuery={ktffInitialSearchQuery}
             liveData={ktffLive}
             supabaseMatches={supabaseMatches}
             supabaseLeagues={supabaseLeagues}
@@ -2871,6 +2897,7 @@ export default function App() {
             error={ktffLiveError}
             onRefreshLive={fetchKtffLive}
             onSelectMatch={handleSelectKtffMatch}
+            onOpenTeamCompare={() => setTeamCompareOpen(true)}
             onBackHome={handleOpenHomeTop}
           />
         ) : activeView === 'news' ? (
@@ -2934,38 +2961,11 @@ export default function App() {
                     <AdBanner
                       slot={heroTopAd}
                       contactSettings={state.contactSettings}
-                      desktopWide
+                      matchRadyoSize
                       confirmBeforeRedirect
                     />
                   </div>
                 )}
-
-                {/* Reklam Alanı ile Hero Arası 3 Hızlı Geçiş Kartı */}
-                <QuickPortalBar
-                  albumCount={
-                    publishedAlbums.length > 0
-                      ? publishedAlbums.length
-                      : initialCachedStatsRef.current?.albumCount ?? 0
-                  }
-                  photoCount={
-                    totalSupabasePhotoCount > 0
-                      ? totalSupabasePhotoCount
-                      : initialCachedStatsRef.current?.photoCount ?? 0
-                  }
-                  newsCount={
-                    publishedNews.length > 0
-                      ? publishedNews.length
-                      : initialCachedStatsRef.current?.newsCount ?? 0
-                  }
-                  liveMatchesCount={
-                    supabaseMatchesLoaded
-                      ? ktffLive?.liveMatches?.length || 0
-                      : initialCachedStatsRef.current?.liveMatchesCount ?? 0
-                  }
-                  onOpenAlbums={handleOpenAlbumsView}
-                  onOpenNews={handleOpenNewsView}
-                  onOpenKtff={() => handleOpenKtffPage()}
-                />
 
                 {/* Büyük Ekran Görselli Albüm Vitrini */}
                 <HeroSection
@@ -2983,7 +2983,7 @@ export default function App() {
                       <AdBanner
                         slot={heroBottomAd}
                         contactSettings={state.contactSettings}
-                        naturalFullWidth
+                        matchRadyoSize
                         confirmBeforeRedirect
                       />
                     )}
@@ -2991,7 +2991,7 @@ export default function App() {
                       <AdBanner
                         slot={radyoFutbolAd}
                         contactSettings={state.contactSettings}
-                        naturalFullWidth
+                        matchRadyoSize
                         confirmBeforeRedirect
                       />
                     )}
@@ -3021,6 +3021,7 @@ export default function App() {
                   onRefresh={fetchKtffLive}
                   onSelectMatch={handleSelectKtffMatch}
                   onOpenKtffPage={handleOpenKtffPage}
+                  onOpenTeamCompare={() => setTeamCompareOpen(true)}
                 />
 
                 {/* Reklam Alanı 1: Standart 728 × 90 Üst Leaderboard */}
@@ -3224,6 +3225,33 @@ export default function App() {
         onOpenLeagueStandings={(slug) => handleOpenKtffPage(slug)}
       />
 
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        allMatches={supabaseMatches}
+        leagues={supabaseLeagues}
+        standingsByLeague={supabaseStandings}
+        albums={publishedAlbums}
+        news={publishedNews}
+        onClose={() => setGlobalSearchOpen(false)}
+        onSelectMatch={handleSelectKtffMatch}
+        onOpenLeagueStandings={(slug, tab, query) => handleOpenKtffPage(slug, tab, query)}
+        onSelectAlbum={handleSelectAlbum}
+        onSelectNews={handleOpenNewsArticle}
+        onOpenTeamCompare={() => setTeamCompareOpen(true)}
+      />
+
+      <TeamCompareModal
+        open={teamCompareOpen}
+        teams={availableFavoriteTeams}
+        allMatches={supabaseMatches}
+        standingsByLeague={supabaseStandings}
+        publishedAlbums={publishedAlbums}
+        initialTeamA={favoriteTeam}
+        onClose={() => setTeamCompareOpen(false)}
+        onSelectMatch={handleSelectKtffMatch}
+        onSelectAlbum={handleSelectAlbum}
+      />
+
       {/* Persistent Multi-Channel Live Match Alert Banner Stack */}
       <MatchAlertStack
         alerts={matchAlerts}
@@ -3270,6 +3298,8 @@ export default function App() {
         !shareAlbum &&
         !shareNewsArticle &&
         !selectedKtffMatch &&
+        !globalSearchOpen &&
+        !teamCompareOpen &&
         !screenshotShieldActive && (
           <button
             type="button"

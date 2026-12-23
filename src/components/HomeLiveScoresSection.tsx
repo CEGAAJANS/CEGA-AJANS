@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   Bell,
   BellRing,
@@ -68,6 +69,7 @@ interface HomeLiveScoresSectionProps {
   onRefresh: () => void;
   onSelectMatch: (match: KtffMatchItem) => void;
   onOpenKtffPage: (leagueSlug?: string) => void;
+  onOpenTeamCompare?: () => void;
 }
 
 type HomeScoresTab = 'leagues' | 'standings';
@@ -250,6 +252,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
   onRefresh,
   onSelectMatch,
   onOpenKtffPage,
+  onOpenTeamCompare,
 }) => {
   const { lang, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<HomeScoresTab>('leagues');
@@ -1010,6 +1013,17 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     />
                   )}
                   <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
+                </button>
+              )}
+
+              {onOpenTeamCompare && (
+                <button
+                  type="button"
+                  onClick={onOpenTeamCompare}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] hover:border-[var(--accent)]/60 text-xs font-semibold text-[var(--text-main)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                  <span>{lang === 'en' ? 'Compare' : 'Karşılaştır'}</span>
                 </button>
               )}
 

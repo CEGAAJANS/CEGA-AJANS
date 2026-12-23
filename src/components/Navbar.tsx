@@ -1,25 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
+  Award,
   ChevronDown,
-  Download,
+  ChevronRight,
   Home,
   Images,
-  Menu,
-  Moon,
+  MapPin,
   MoreVertical,
   Newspaper,
+  Search,
   Settings,
   Share,
   ShoppingBag,
   Smartphone,
   Star,
-  Sun,
-  Trophy,
   X,
 } from 'lucide-react';
 import type { ContactSettings } from '../types';
+import { findKtffTeamLogo } from '../data/ktffStaticData';
 import {
   isFavoriteTeamMatchName,
+  normalizeFavoriteTeamName,
   type FavoriteTeamOption,
 } from '../utils/favoriteTeam';
 import {
@@ -31,6 +33,7 @@ import {
 } from '../utils/themeSettings';
 import { useLanguage } from '../lib/i18n';
 import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
+import { LeagueLogoBadge } from './LeagueSelectDropdown';
 import { TeamLogo } from './TeamLogo';
 import { ThemeSettingsModal } from './ThemeSettingsModal';
 
@@ -60,7 +63,38 @@ interface NavbarProps {
   availableFavoriteTeams?: FavoriteTeamOption[];
   onSelectFavoriteTeam?: (teamName: string | null) => void;
   onToggleAllMatchNotifications?: () => void;
+  onOpenKtffLeague?: (
+    leagueSlug?: string,
+    tab?: 'standings' | 'fixtures' | 'scorers',
+    searchQuery?: string
+  ) => void;
+  onOpenGlobalSearch?: () => void;
+  onOpenTeamCompare?: () => void;
 }
+
+const MEGA_MENU_POPULAR_LEAGUES = [
+  { slug: 'aksa-super-lig-163', name: 'AKSA Süper Lig', enName: 'AKSA Super League' },
+  { slug: 'aksa-1lig-164', name: 'AKSA 1. Lig', enName: 'AKSA 1st League' },
+  { slug: 'kibris-kupasi', name: 'Kıbrıs Kupası', enName: 'Cyprus Cup' },
+  {
+    slug: 'digiturk-kibris-btm-1lig-kirmizi-grup',
+    name: 'BTM 1. Lig',
+    enName: 'BTM 1st League',
+  },
+  { slug: 'aksa-a2-super-lig-165', name: 'AKSA A2 Süper Lig', enName: 'AKSA A2 Super League' },
+  { slug: 'u17-elit-lig-245', name: 'U17 Elit Lig', enName: 'U17 Elite League' },
+];
+
+const FEATURED_CLUB_NAMES = [
+  'Mağusa Türk Gücü',
+  'Doğan Türk Birliği',
+  'Çetinkaya TSK',
+  'Lefke TSK',
+  'Yenicami AK',
+  'Göçmenköy İYSK',
+  'Cihangir GSK',
+  'Dumlupınar TSK',
+];
 
 export const WhatsAppLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -80,23 +114,6 @@ export const FacebookLogo: React.FC<{ className?: string }> = ({ className = 'w-
   </svg>
 );
 
-const SoccerBallGlyph: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.9"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className={className}
-  >
-    <circle cx="12" cy="12" r="9.5" />
-    <polygon points="12 7.5 15.8 10.3 14.3 14.8 9.7 14.8 8.2 10.3" fill="currentColor" stroke="none" />
-    <path d="M12 2.5v5M21.1 9l-5.3 1.3M17.6 19.7l-3.3-4.9M6.4 19.7l3.3-4.9M2.9 9l5.3 1.3" />
-  </svg>
-);
-
 export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeView,
   onNavigateView,
@@ -109,9 +126,14 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   availableFavoriteTeams = [],
   onSelectFavoriteTeam,
   onToggleAllMatchNotifications,
+  onOpenKtffLeague,
+  onOpenGlobalSearch,
+  onOpenTeamCompare,
 }) => {
   const { lang, setLang, t } = useLanguage();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [megaMenuOpen, setMegaMenuOpen] = useState(false);
+  const megaMenuCloseTimerRef = useRef<number | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
     typeof window !== 'undefined' ? window.__deferredPwaInstallPrompt ?? null : null
   );
@@ -128,6 +150,95 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   const selectedFavoriteOption = favoriteTeam
     ? availableFavoriteTeams.find((item) => isFavoriteTeamMatchName(item.name, favoriteTeam))
     : undefined;
+
+  const featuredTeams = useMemo<FavoriteTeamOption[]>(() => {
+    const picked: FavoriteTeamOption[] = [];
+    const seen = new Set<string>();
+
+    for (const targetName of FEATURED_CLUB_NAMES) {
+      const targetNorm = normalizeFavoriteTeamName(targetName);
+      const found = availableFavoriteTeams.find(
+        (item) => normalizeFavoriteTeamName(item.name) === targetNorm
+      );
+      if (found && !seen.has(targetNorm)) {
+        seen.add(targetNorm);
+        picked.push(found);
+      } else if (!found && !seen.has(targetNorm) && availableFavoriteTeams.length === 0) {
+        seen.add(targetNorm);
+        picked.push({
+          name: targetName,
+          logoUrl: findKtffTeamLogo(targetName),
+          leagueSlug: 'aksa-super-lig-163',
+          leagueName: 'AKSA Süper Lig',
+        });
+      }
+      if (picked.length >= 6) break;
+    }
+
+    if (picked.length < 6) {
+      for (const item of availableFavoriteTeams) {
+        const key = normalizeFavoriteTeamName(item.name);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        picked.push(item);
+        if (picked.length >= 6) break;
+      }
+    }
+
+    return picked;
+  }, [availableFavoriteTeams]);
+
+  const openMegaMenuNow = () => {
+    if (megaMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(megaMenuCloseTimerRef.current);
+      megaMenuCloseTimerRef.current = null;
+    }
+    setMegaMenuOpen(true);
+  };
+
+  const scheduleCloseMegaMenu = () => {
+    if (megaMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(megaMenuCloseTimerRef.current);
+    }
+    megaMenuCloseTimerRef.current = window.setTimeout(() => {
+      setMegaMenuOpen(false);
+      megaMenuCloseTimerRef.current = null;
+    }, 160);
+  };
+
+  const closeMegaMenuNow = () => {
+    if (megaMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(megaMenuCloseTimerRef.current);
+      megaMenuCloseTimerRef.current = null;
+    }
+    setMegaMenuOpen(false);
+  };
+
+  useEffect(() => {
+    if (!megaMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeMegaMenuNow();
+    };
+    const handlePointerDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        closeMegaMenuNow();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [megaMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (megaMenuCloseTimerRef.current !== null) {
+        window.clearTimeout(megaMenuCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const savedMode = loadSavedThemeMode();
@@ -195,7 +306,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   };
 
   const handleInstallClick = async () => {
-    setMobileOpen(false);
+    closeMegaMenuNow();
     const activePrompt = deferredPrompt || window.__deferredPwaInstallPrompt || null;
     if (activePrompt) {
       try {
@@ -216,77 +327,154 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   };
 
   const handleLink = (view: ActiveSection, anchor?: string) => {
-    setMobileOpen(false);
+    closeMegaMenuNow();
     onNavigateView(view, anchor);
+  };
+
+  const handleOpenLeagueTarget = (
+    slug?: string,
+    tab?: 'standings' | 'fixtures' | 'scorers',
+    query?: string
+  ) => {
+    closeMegaMenuNow();
+    if (onOpenKtffLeague) {
+      onOpenKtffLeague(slug, tab, query);
+    } else {
+      onNavigateView('ktff');
+    }
   };
 
   return (
     <>
-      <header className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] transition-colors">
-        <div className="site-container h-[54px] sm:h-[62px] md:h-[72px] flex items-center justify-between gap-2 sm:gap-5">
-          {/* Zone 1: Official brand logo anchored strictly on the left */}
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              handleLink('storefront', 'top');
-            }}
-            aria-label={`CegaAjans Photography ${t('navHome')}`}
-            className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <img
-              src="/assets/cegaajans-logo-2026.webp"
-              alt="CegaAjans Photography"
-              width={512}
-              height={172}
-              loading="eager"
-              fetchPriority="high"
-              decoding="sync"
-              className="relative z-10 block h-7 w-[84px] sm:w-auto sm:h-10 md:h-12 lg:h-13 object-contain transform-gpu"
-            />
-          </a>
+      <header
+        ref={headerRef}
+        className="sticky top-[env(safe-area-inset-top)] sm:top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)] transition-colors"
+      >
+        <div className="site-container h-[56px] sm:h-[64px] md:h-[72px] flex items-center justify-between gap-3 lg:gap-6">
+          {/* Left Zone: Official brand logo only */}
+          <div className="flex items-center shrink-0">
+            <a
+              href="#top"
+              onClick={(e) => {
+                e.preventDefault();
+                handleLink('storefront', 'top');
+              }}
+              aria-label={`CegaAjans Photography ${t('navHome')}`}
+              className="inline-flex items-center shrink-0 rounded-xl bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <img
+                src="/assets/cegaajans-logo-2026.webp"
+                alt="CegaAjans Photography"
+                width={512}
+                height={172}
+                loading="eager"
+                fetchPriority="high"
+                decoding="sync"
+                className="relative z-10 block h-7 w-[76px] sm:w-auto sm:h-10 md:h-11 lg:h-12 object-contain transform-gpu"
+              />
+            </a>
+          </div>
 
-          {/* Zone 2 & 3: Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-2.5 shrink-0">
-            {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+          {/* Right Zone: Hızlı Menü -> TR/EN -> Settings -> Search Bar -> Cart (away from Logo, near Search) */}
+          <div className="flex flex-1 min-w-0 items-center justify-end gap-1.5 sm:gap-2">
+            {/* Unified Hızlı Menü Trigger (Desktop + Mobile, text + chevron only — no left icon) */}
+            <nav
+              aria-label={lang === 'en' ? 'Quick menu navigation' : 'Hızlı menü'}
+              className="flex items-center shrink-0"
+            >
+              <div
+                onMouseEnter={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                    openMegaMenuNow();
+                  }
+                }}
+                onMouseLeave={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                    scheduleCloseMegaMenu();
+                  }
+                }}
+                className="relative flex items-center shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-expanded={megaMenuOpen}
+                  aria-haspopup="true"
+                  onClick={() => setMegaMenuOpen((prev) => !prev)}
+                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 sm:h-9 lg:h-10 px-3 sm:px-3.5 lg:px-4 rounded-xl border text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    megaMenuOpen || activeView !== 'storefront'
+                      ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]'
+                  }`}
+                >
+                  <span className="lg:hidden">{lang === 'en' ? 'Menu' : 'Menü'}</span>
+                  <span className="hidden lg:inline">{lang === 'en' ? 'Quick Menu' : 'Hızlı Menü'}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-150 ${
+                      megaMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+            </nav>
+
+            {activeView !== 'storefront' && (
               <button
                 type="button"
-                onClick={() => setFavoritePickerOpen(true)}
-                aria-label={
-                  favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
-                }
-                title={
-                  favoriteTeam ? `${t('favoriteTeam')}: ${favoriteTeam}` : t('selectFavoriteTeam')
-                }
-                className={`group inline-flex items-center justify-center gap-1.5 sm:gap-2 h-8 w-8 sm:w-auto sm:h-9 md:h-10 sm:px-2.5 md:px-3 rounded-xl border text-xs md:text-[13px] font-semibold transition-colors duration-150 touch-manipulation select-none shrink-0 cursor-pointer ${
-                  favoriteTeam
-                    ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)]/60'
-                }`}
+                onClick={() => handleLink('storefront', 'top')}
+                className="hidden xl:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] whitespace-nowrap shrink-0 transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] cursor-pointer"
               >
-                {favoriteTeam ? (
-                  <span className="w-5 h-5 md:w-6 md:h-6 rounded-full bg-white border border-amber-400/50 p-0.5 flex items-center justify-center shrink-0">
-                    <TeamLogo
-                      src={selectedFavoriteOption?.logoUrl}
-                      alt={favoriteTeam}
-                      imgClassName="w-full h-full rounded-full object-contain shrink-0"
-                      shieldClassName="w-3.5 h-3.5 text-amber-500 shrink-0"
-                    />
-                  </span>
-                ) : (
-                  <Star className="w-4 h-4 text-amber-500 shrink-0" />
-                )}
-                <span className="hidden sm:inline md:hidden lg:inline max-w-[110px] lg:max-w-[160px] xl:max-w-[190px] truncate">
-                  {favoriteTeam || (lang === 'en' ? 'Pick Team' : 'Takım Seç')}
-                </span>
-                <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                <Home className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('navHome')}</span>
               </button>
             )}
 
+            {onOpenGlobalSearch && (
+              <>
+                {/* Desktop Search Box */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMegaMenuNow();
+                    onOpenGlobalSearch();
+                  }}
+                  aria-label={lang === 'en' ? 'Global search (Ctrl+K)' : 'Küresel arama (Ctrl+K)'}
+                  title={lang === 'en' ? 'Search (Ctrl+K)' : 'Ara (Ctrl+K)'}
+                  className="hidden lg:inline-flex w-60 xl:w-80 items-center justify-between gap-2.5 h-10 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/60 text-[13px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Search className="w-4 h-4 shrink-0 text-[var(--accent)]" />
+                    <span className="truncate">
+                      {lang === 'en'
+                        ? 'Search team, league, album...'
+                        : 'Takım, lig, albüm veya haber ara...'}
+                    </span>
+                  </span>
+                  <kbd className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[var(--bg-category-bar)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                    Ctrl K
+                  </kbd>
+                </button>
+
+                {/* Mobile Search Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMegaMenuNow();
+                    onOpenGlobalSearch();
+                  }}
+                  aria-label={lang === 'en' ? 'Search' : 'Ara'}
+                  title={lang === 'en' ? 'Search' : 'Ara'}
+                  className="lg:hidden inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/60 text-[var(--text-main)] transition-colors shrink-0 cursor-pointer"
+                >
+                  <Search className="w-4 h-4 shrink-0" />
+                </button>
+              </>
+            )}
+
+            {/* Desktop TR/EN toggle placed directly to the left of Settings (on mobile kept inside Settings) */}
             <div
               role="group"
               aria-label={t('settingsLanguageTitle')}
-              className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-8 sm:h-9 md:h-10 shrink-0"
+              className="hidden lg:inline-flex items-center gap-1 p-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-10 shrink-0"
             >
               <button
                 type="button"
@@ -294,7 +482,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="Türkçe"
                 title="Türkçe"
                 aria-pressed={lang === 'tr'}
-                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'tr'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -308,7 +496,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="English"
                 title="English"
                 aria-pressed={lang === 'en'}
-                className={`px-2 md:px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
+                className={`px-2.5 h-full rounded-lg text-[11px] font-bold tracking-tight flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'en'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -317,58 +505,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 EN
               </button>
             </div>
-            <div
-              role="group"
-              aria-label={lang === 'en' ? 'Theme mode' : 'Tema modu'}
-              className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-8 sm:h-9 md:h-10 shrink-0"
-            >
-              <button
-                type="button"
-                onClick={() => handleChangeThemeMode('light')}
-                aria-label={t('settingsLightMode')}
-                title={t('settingsLightMode')}
-                aria-pressed={!isDark}
-                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
-                  !isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                    : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                }`}
-              >
-                <Sun className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeThemeMode('dark')}
-                aria-label={t('settingsDarkMode')}
-                title={t('settingsDarkMode')}
-                aria-pressed={isDark}
-                className={`w-7 sm:w-8 md:w-9 h-full rounded-lg flex items-center justify-center transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
-                  isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                    : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                }`}
-              >
-                <Moon className="w-4 h-4" />
-              </button>
-            </div>
 
-            {activeView !== 'storefront' && (
-              <button
-                type="button"
-                onClick={() => handleLink('storefront', 'top')}
-                className="hidden md:inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] whitespace-nowrap shrink-0 transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] cursor-pointer"
-              >
-                <Home className="w-4 h-4 shrink-0" />
-                <span>{t('navHome')}</span>
-              </button>
-            )}
-
+            {/* Settings Button (Desktop + Mobile; Light/Dark mode & language inside Settings) */}
             <button
               type="button"
-              onClick={() => setSettingsModalOpen(true)}
+              onClick={() => {
+                closeMegaMenuNow();
+                setSettingsModalOpen(true);
+              }}
               aria-label={t('navSettings')}
               title={t('navSettings')}
-              className="hidden sm:flex w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)] transition-colors touch-manipulation select-none shrink-0 cursor-pointer"
+              className="flex w-8 h-8 sm:w-9 sm:h-9 lg:w-10 lg:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)] transition-colors touch-manipulation select-none shrink-0 cursor-pointer"
             >
               <Settings className="w-4 h-4 shrink-0" />
             </button>
@@ -376,112 +523,284 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenCart}
-              className="inline-flex items-center gap-1.5 md:gap-2 h-8 sm:h-9 md:h-10 px-2.5 sm:px-4 md:px-4 rounded-xl bg-[var(--accent)] text-[#141820] text-[11px] sm:text-xs md:text-[13px] font-bold tracking-tight hover:opacity-90 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex items-center gap-1.5 sm:gap-2 h-8 sm:h-9 lg:h-10 px-2.5 sm:px-3.5 lg:px-4 rounded-xl bg-[var(--accent)] text-[#141820] text-[11px] sm:text-xs lg:text-[13px] font-bold tracking-tight hover:opacity-90 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <ShoppingBag className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+              <ShoppingBag className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
               <span className="tabular-nums">
                 <span className="hidden sm:inline">{t('navMyCart')} </span>({cartCount})
               </span>
             </button>
-
-            <button
-              type="button"
-              aria-label={mobileOpen ? t('navCloseMenu') : t('navOpenMenu')}
-              onClick={() => setMobileOpen((prev) => !prev)}
-              className="md:hidden w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shrink-0 cursor-pointer"
-            >
-              {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
           </div>
         </div>
 
-        {/* Clean full-width mobile drawer */}
-        {mobileOpen && (
-          <div className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleLink('storefront', 'top')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
-            >
-              <Home className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>{t('navHome')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLink('albums')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
-            >
-              <Images className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>{t('navAlbumsPage')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLink('news')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
-            >
-              <Newspaper className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>{t('navNews')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLink('ktff')}
-              className="py-2 inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent-text)] text-left cursor-pointer"
-            >
-              <Trophy className="w-4 h-4 text-red-500" />
-              <span>{t('navLeaguesStandingsFull')}</span>
-            </button>
+        {/* Unified "Hızlı Menü" Panel for BOTH Desktop (hover/click) & Mobile (tap) */}
+        {megaMenuOpen && (
+          <div
+            onMouseEnter={() => {
+              if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                openMegaMenuNow();
+              }
+            }}
+            onMouseLeave={() => {
+              if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                scheduleCloseMegaMenu();
+              }
+            }}
+            className="absolute left-0 right-0 top-full z-50 pt-1.5"
+          >
+            <div className="site-container">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden max-h-[calc(100dvh-70px)] lg:max-h-[82vh] overflow-y-auto overscroll-contain">
+                {activeView !== 'storefront' && (
+                  <div className="xl:hidden px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70">
+                    <button
+                      type="button"
+                      onClick={() => handleLink('storefront', 'top')}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:text-[var(--accent-text)] cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Home className="w-3.5 h-3.5 text-[var(--accent)]" />
+                        <span>{t('navHome')}</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    </button>
+                  </div>
+                )}
 
-            <div className="my-1 border-t border-[var(--border-subtle)] pt-2 space-y-1">
-              {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    setFavoritePickerOpen(true);
-                  }}
-                  className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-[var(--text-main)] hover:text-[var(--accent)] text-left cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2.5 min-w-0">
-                    {favoriteTeam ? (
-                      <TeamLogo
-                        src={selectedFavoriteOption?.logoUrl}
-                        alt={favoriteTeam}
-                        imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-amber-400/50 p-0.5 shrink-0"
-                        shieldClassName="w-4 h-4 text-amber-500 shrink-0"
-                      />
-                    ) : (
-                      <SoccerBallGlyph className="w-4 h-4 text-amber-500 shrink-0" />
-                    )}
-                    <span className="truncate">{favoriteTeam || t('favoriteTeam')}</span>
-                  </span>
-                  <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
-                    {favoriteTeam ? t('changeFavoriteTeam') : t('selectFavoriteTeam')}
-                  </span>
-                </button>
-              )}
+                <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]">
+                  {/* Column 1: Ligler & Puan Durumu */}
+                  <div className="lg:col-span-4 p-4 sm:p-5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2.5 sm:mb-3">
+                      {lang === 'en' ? 'Leagues & Standings' : 'Ligler & Puan Durumu'}
+                    </p>
+                    <div className="grid grid-cols-2 lg:grid-cols-1 gap-1">
+                      {MEGA_MENU_POPULAR_LEAGUES.map((league) => (
+                        <button
+                          key={league.slug}
+                          type="button"
+                          onClick={() => handleOpenLeagueTarget(league.slug, 'standings')}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs sm:text-[13px] font-semibold text-[var(--text-main)] hover:bg-[var(--bg-category-bar)] hover:text-[var(--accent-text)] transition-colors group cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <LeagueLogoBadge
+                              slug={league.slug}
+                              name={league.name}
+                              sizeClassName="w-5 h-5 sm:w-6 sm:h-6"
+                            />
+                            <span className="truncate">
+                              {lang === 'en' ? league.enName : league.name}
+                            </span>
+                          </span>
+                          <ChevronRight className="hidden lg:block w-3.5 h-3.5 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  setSettingsModalOpen(true);
-                }}
-                className="w-full py-2 inline-flex items-center justify-between gap-2.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-accent text-left cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2.5">
-                  <Settings className="w-4 h-4 text-accent" />
-                  <span>{t('navSettings')}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-[10px] font-bold uppercase">
-                    {lang}
-                  </span>
-                  <span
-                    className="w-3 h-3 rounded-full border border-black/20 dark:border-white/25"
-                    style={{ backgroundColor: accentColor }}
-                  />
-                </span>
-              </button>
+                  {/* Column 2: Öne Çıkan Takımlar */}
+                  <div className="lg:col-span-4 p-4 sm:p-5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2.5 sm:mb-3">
+                      {lang === 'en' ? 'Featured Clubs' : 'Öne Çıkan Takımlar'}
+                    </p>
+                    <div className="grid grid-cols-2 lg:grid-cols-1 gap-1">
+                      {featuredTeams.map((team) => (
+                        <button
+                          key={team.name}
+                          type="button"
+                          onClick={() =>
+                            handleOpenLeagueTarget(
+                              team.leagueSlug || 'aksa-super-lig-163',
+                              'standings',
+                              team.name
+                            )
+                          }
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left hover:bg-[var(--bg-category-bar)] transition-colors group cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white border border-[var(--border-subtle)] p-0.5 flex items-center justify-center shrink-0">
+                              <TeamLogo
+                                src={team.logoUrl}
+                                alt={team.name}
+                                imgClassName="w-full h-full object-contain rounded-full"
+                                shieldClassName="w-3.5 h-3.5 text-zinc-400"
+                              />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-xs sm:text-[13px] font-semibold text-[var(--text-main)] group-hover:text-[var(--accent-text)] truncate">
+                                {team.name}
+                              </span>
+                              {team.leagueName && (
+                                <span className="hidden sm:block text-[10.5px] text-[var(--text-muted)] truncate">
+                                  {team.leagueName}
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                          <ChevronRight className="hidden lg:block w-3.5 h-3.5 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Column 3: Albümler, Haberler, Araçlar + Favori Takımım */}
+                  <div className="lg:col-span-4 p-4 sm:p-5 bg-[var(--bg-category-bar)]/45 flex flex-col justify-between">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2.5 sm:mb-3">
+                        {lang === 'en' ? 'Media, News & Tools' : 'Albümler, Haberler & Araçlar'}
+                      </p>
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleLink('albums')}
+                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--bg-surface)] text-left transition-colors cursor-pointer"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                            <Images className="w-4 h-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-semibold text-[var(--text-main)]">
+                              {t('navAlbumsPage')}
+                            </span>
+                            <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                              {lang === 'en'
+                                ? 'Match photo galleries & archive'
+                                : 'Saha kenarından tüm maç albümleri'}
+                            </span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleLink('news')}
+                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--bg-surface)] text-left transition-colors cursor-pointer"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-emerald-500 flex items-center justify-center shrink-0">
+                            <Newspaper className="w-4 h-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-semibold text-[var(--text-main)]">
+                              {t('navNews')}
+                            </span>
+                            <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                              {lang === 'en'
+                                ? 'Latest KKTC football coverage'
+                                : 'Kıbrıs futbolundan güncel spor haberleri'}
+                            </span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenLeagueTarget('aksa-super-lig-163', 'scorers')}
+                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--bg-surface)] text-left transition-colors cursor-pointer"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-amber-500 flex items-center justify-center shrink-0">
+                            <Award className="w-4 h-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-semibold text-[var(--text-main)]">
+                              {lang === 'en' ? 'Top Scorers' : 'Gol Krallığı'}
+                            </span>
+                            <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                              {lang === 'en'
+                                ? 'Season goal leaders across leagues'
+                                : 'Liglerin güncel gol krallığı tablosu'}
+                            </span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenLeagueTarget('aksa-super-lig-163', 'fixtures')}
+                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--bg-surface)] text-left transition-colors cursor-pointer"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-red-500 flex items-center justify-center shrink-0">
+                            <MapPin className="w-4 h-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-semibold text-[var(--text-main)]">
+                              {lang === 'en' ? 'Stadiums & Fixtures' : 'Saha Konumları & Fikstür'}
+                            </span>
+                            <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                              {lang === 'en'
+                                ? 'Match schedule & pitch map links'
+                                : 'Haftalık fikstür ve saha konumları'}
+                            </span>
+                          </span>
+                        </button>
+
+                        {onOpenTeamCompare && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeMegaMenuNow();
+                              onOpenTeamCompare();
+                            }}
+                            className="mt-1 w-full flex items-center gap-3 p-2.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] hover:border-[var(--accent)] text-left transition-colors cursor-pointer"
+                          >
+                            <span className="w-8 h-8 rounded-lg bg-[var(--accent)] text-[#141820] flex items-center justify-center shrink-0">
+                              <ArrowLeftRight className="w-4 h-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[13px] font-bold text-[var(--accent-text)]">
+                                {lang === 'en' ? 'Compare Two Teams' : 'Takım Karşılaştır'}
+                              </span>
+                              <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                                {lang === 'en'
+                                  ? 'Form, rank & H2H history'
+                                  : 'İstediğin iki takımı yan yana kıyasla'}
+                              </span>
+                            </span>
+                          </button>
+                        )}
+
+                        {/* Compact Favorite Team button placed directly below Compare Teams on both Desktop & Mobile */}
+                        {onSelectFavoriteTeam && availableFavoriteTeams.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeMegaMenuNow();
+                              setFavoritePickerOpen(true);
+                            }}
+                            className="w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 hover:border-amber-400 text-left transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              {favoriteTeam ? (
+                                <span className="w-8 h-8 rounded-lg bg-white border border-amber-400/50 p-1 flex items-center justify-center shrink-0">
+                                  <TeamLogo
+                                    src={selectedFavoriteOption?.logoUrl}
+                                    alt={favoriteTeam}
+                                    imgClassName="w-full h-full object-contain rounded-full"
+                                    shieldClassName="w-4 h-4 text-amber-500"
+                                  />
+                                </span>
+                              ) : (
+                                <span className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
+                                  <Star className="w-4 h-4 text-amber-500" />
+                                </span>
+                              )}
+                              <span className="min-w-0">
+                                <span className="block text-[13px] font-bold text-[var(--text-main)] truncate">
+                                  {favoriteTeam || t('favoriteTeam')}
+                                </span>
+                                <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                                  {favoriteTeam
+                                    ? lang === 'en'
+                                      ? 'Your pinned club · Change'
+                                      : 'Favori kulübünüz · Değiştir'
+                                    : lang === 'en'
+                                      ? 'Pin club scores & alerts'
+                                      : 'Skorları ve bildirimleri öne al'}
+                                </span>
+                              </span>
+                            </span>
+                            <ChevronRight className="w-4 h-4 text-amber-500 shrink-0" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -494,9 +813,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         allMatchNotificationsEnabled={allMatchNotificationsEnabled}
         activeReminderCount={activeReminderCount}
         totalTrackableMatchesCount={totalTrackableMatchesCount}
-        favoriteTeam={favoriteTeam}
-        availableFavoriteTeams={availableFavoriteTeams}
-        onSelectFavoriteTeam={onSelectFavoriteTeam}
         onSelectColor={handleSelectAccentColor}
         onChangeThemeMode={handleChangeThemeMode}
         onToggleAllMatchNotifications={onToggleAllMatchNotifications}
