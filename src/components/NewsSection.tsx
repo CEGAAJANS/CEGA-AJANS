@@ -67,10 +67,6 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
             <h2 className="mt-1.5 font-display text-[1.15rem] font-bold text-[var(--text-main)] tracking-tight text-balance">
               {t('navNews')}
             </h2>
-            <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-              {t('lastMonthNewsNote')}
-              {recentNews.length > 0 ? ` · ${recentNews.length}` : ''}
-            </p>
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">

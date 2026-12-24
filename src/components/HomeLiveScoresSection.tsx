@@ -959,13 +959,17 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
               </div>
             )}
 
-            <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-[10px]">
+            <div
+              className={`grid ${
+                activeTab === 'leagues' ? 'grid-cols-3' : 'grid-cols-2'
+              } w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-[10px]`}
+            >
               {activeTab === 'leagues' && (
                 <button
                   type="button"
                   aria-pressed={onlyReminders}
                   onClick={() => setOnlyReminders((prev) => !prev)}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[38px] sm:min-h-[40px] min-w-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-[14px] py-[7px] sm:py-[8px] rounded-[12px] border text-[11px] sm:text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                     onlyReminders
                       ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] hover:border-red-500/45'
@@ -976,7 +980,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                   ) : (
                     <Bell className="w-3.5 h-3.5 text-red-500 shrink-0" />
                   )}
-                  <span className="tabular-nums">
+                  <span className="tabular-nums truncate">
                     {t('reminders')}
                     {totalReminderCount > 0 ? ` (${totalReminderCount})` : ''}
                   </span>
@@ -990,9 +994,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <button
                   type="button"
                   onClick={() => setFavoritePickerOpen(true)}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer sm:max-w-[195px] ${
-                    activeTab === 'standings' ? 'col-span-2 sm:col-span-1' : ''
-                  } ${
+                  className={`min-h-[38px] sm:min-h-[40px] min-w-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-[14px] py-[7px] sm:py-[8px] rounded-[12px] border text-[11px] sm:text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer sm:max-w-[195px] ${
                     favoriteTeam
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] hover:border-[var(--accent)]'
@@ -1002,7 +1004,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     <TeamLogo
                       src={selectedFavoriteOption.logoUrl}
                       alt={favoriteTeam}
-                      imgClassName="w-4 h-4 rounded-full object-contain bg-white border border-[var(--border-subtle)] p-0.5 shrink-0"
+                      imgClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full object-contain bg-white border border-[var(--border-subtle)] p-0.5 shrink-0"
                       shieldClassName="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0"
                     />
                   ) : (
@@ -1020,10 +1022,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 <button
                   type="button"
                   onClick={onOpenTeamCompare}
-                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] hover:border-[var(--accent)]/60 text-xs font-semibold text-[var(--text-main)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[38px] sm:min-h-[40px] min-w-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-[14px] py-[7px] sm:py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-page)] hover:border-[var(--accent)]/60 text-[11px] sm:text-xs font-semibold text-[var(--text-main)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap cursor-pointer"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                  <span>{lang === 'en' ? 'Compare' : 'Karşılaştır'}</span>
+                  <span className="truncate">{lang === 'en' ? 'Compare' : 'Karşılaştır'}</span>
                 </button>
               )}
 
@@ -1529,12 +1531,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
 
               {effectiveTimeFilter === 'finished' &&
                 totalSeasonFinishedCount > finishedLastWeekMatches.length && (
-                  <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                    <span>
-                      {lang === 'en'
-                        ? `Showing last 7 days (${displayMatches.length} matches)`
-                        : `Son 7 günde tamamlanan karşılaşmalar (${displayMatches.length} maç)`}
-                    </span>
+                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                     <button
                       type="button"
                       onClick={() =>

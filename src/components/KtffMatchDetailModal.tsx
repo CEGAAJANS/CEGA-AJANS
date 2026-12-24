@@ -60,7 +60,6 @@ interface KtffMatchDetailModalProps {
 }
 
 type DetailTab = 'summary' | 'events' | 'lineups' | 'info';
-type EventFilterType = 'all' | 'goal' | 'yellow' | 'red' | 'sub';
 
 interface TeamFormEntry {
   result: 'G' | 'B' | 'M' | '-';
@@ -408,19 +407,18 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-[75] overflow-hidden overscroll-none flex items-end sm:items-center justify-center sm:p-5 bg-black/80"
+      className="fixed inset-0 z-[75] overflow-hidden overscroll-none flex items-stretch sm:items-center justify-center sm:p-5 bg-white dark:bg-[#1E2430] sm:bg-black/80"
       role="dialog"
       aria-modal="true"
       aria-label={`${homeTeam} - ${awayTeam} Maç Detayı`}
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1E2430] text-zinc-950 dark:text-[#E7EAF0] border-t sm:border border-zinc-200/90 dark:border-[#353F52] shadow-2xl overflow-hidden overscroll-contain"
+        className="w-full h-[100dvh] sm:h-auto sm:max-w-2xl max-h-none sm:max-h-[88dvh] flex flex-col rounded-none sm:rounded-3xl bg-white dark:bg-[#1E2430] text-zinc-950 dark:text-[#E7EAF0] border-0 sm:border sm:border-zinc-200/90 dark:sm:border-[#353F52] sm:shadow-2xl overflow-hidden overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Sheet Handle + Quiet Utility Bar */}
-        <div className="shrink-0 pt-2.5 sm:pt-4 pb-2 px-5 bg-white dark:bg-[#181D27]">
-          <div className="w-9 h-1 rounded-full bg-zinc-200 dark:bg-[#353F52] mx-auto mb-2.5 sm:hidden" />
+        {/* Top Utility Bar (Mobile edge-to-edge full-screen header + Desktop modal bar) */}
+        <div className="shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-4 pb-2 px-4 sm:px-5 bg-white dark:bg-[#181D27]">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] font-medium text-zinc-500 dark:text-[#9BA5B7] truncate">
               {detail?.leagueLabel || match.leagueName || 'Karşılaşma Merkezi'}
@@ -432,7 +430,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                   onClick={() => fetchMatchDetail(resolvedMatchId)}
                   title="Verileri yenile"
                   aria-label="Maç verilerini yenile"
-                  className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-[#262E3D] text-zinc-600 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#323C4F] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-zinc-100 dark:bg-[#262E3D] text-zinc-600 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#323C4F] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 </button>
@@ -441,7 +439,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Kapat"
-                className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-[#262E3D] text-zinc-600 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#323C4F] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-zinc-100 dark:bg-[#262E3D] text-zinc-600 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#323C4F] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -450,7 +448,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Airy Swiss Scoreboard Header */}
-        <div className="shrink-0 px-5 pt-2 pb-4 bg-white dark:bg-[#181D27] border-b border-zinc-100 dark:border-[#353F52]">
+        <div className="shrink-0 px-4 sm:px-5 pt-2 bg-white dark:bg-[#181D27] border-b border-zinc-200/80 dark:border-[#353F52]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
             {/* Home Team */}
             <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
@@ -612,15 +610,15 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             </div>
           )}
 
-          {/* Crisp Layered Segmented Control */}
-          <div className="mt-4 p-1 rounded-xl bg-[#EAEFF5] dark:bg-[#12161F] border border-zinc-200/70 dark:border-[#2D3648] grid grid-cols-2 sm:grid-cols-4 gap-1">
+          {/* Design 01: Clean Underline Tab Strip */}
+          <div className="mt-4 -mx-4 sm:-mx-5 px-2 sm:px-5 border-t border-zinc-100 dark:border-[#2D3648] grid grid-cols-2 sm:grid-cols-4">
             <button
               type="button"
               onClick={() => setActiveTab('summary')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
+              className={`py-2.5 px-2 text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border-b-2 -mb-px ${
                 activeTab === 'summary'
-                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
-                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
+                  ? 'border-[#C98A00] dark:border-[var(--accent)] text-[#9E6800] dark:text-[var(--accent)]'
+                  : 'border-transparent text-zinc-500 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {lang === 'en' ? 'Overview' : 'Genel Özet'}
@@ -628,10 +626,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('events')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
+              className={`py-2.5 px-2 text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border-b-2 -mb-px ${
                 activeTab === 'events'
-                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
-                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
+                  ? 'border-[#C98A00] dark:border-[var(--accent)] text-[#9E6800] dark:text-[var(--accent)]'
+                  : 'border-transparent text-zinc-500 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {t('matchEvents')}
@@ -640,10 +638,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('lineups')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
+              className={`py-2.5 px-2 text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border-b-2 -mb-px ${
                 activeTab === 'lineups'
-                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
-                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
+                  ? 'border-[#C98A00] dark:border-[var(--accent)] text-[#9E6800] dark:text-[var(--accent)]'
+                  : 'border-transparent text-zinc-500 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {t('lineups')}
@@ -652,10 +650,10 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('info')}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border ${
+              className={`py-2.5 px-2 text-xs font-semibold transition-colors duration-150 whitespace-nowrap truncate cursor-pointer border-b-2 -mb-px ${
                 activeTab === 'info'
-                  ? 'bg-white dark:bg-[#2A3346] text-zinc-950 dark:text-white border-zinc-200/80 dark:border-[#495773] shadow-xs'
-                  : 'border-transparent text-zinc-600 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
+                  ? 'border-[#C98A00] dark:border-[var(--accent)] text-[#9E6800] dark:text-[var(--accent)]'
+                  : 'border-transparent text-zinc-500 dark:text-[#9BA5B7] hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {t('venueAndReferees')}
@@ -665,7 +663,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
         </div>
 
         {/* Scrollable Content Canvas */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] px-5 py-4 sm:py-5 bg-white dark:bg-[#1E2430]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] px-4 sm:px-5 py-4 sm:py-5 bg-white dark:bg-[#1E2430]">
           {loading && !detail ? (
             <div className="space-y-3 py-2">
               {[1, 2, 3, 4, 5].map((n) => (
@@ -745,6 +743,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               stadium={resolvedStadium}
               city={resolvedCity}
               capacity={resolvedVenue?.capacity}
+              lat={resolvedVenue?.lat}
+              lng={resolvedVenue?.lng}
               googleMapsUrl={resolvedVenue?.googleMapsUrl}
               isConfirmedFixtureVenue={resolvedVenue?.isConfirmedFixtureVenue ?? true}
               dateTimeLabel={dateLine}
@@ -755,12 +755,13 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           )}
         </div>
 
-        {/* Clean Minimal Footer */}
-        <div className="shrink-0 px-5 py-3 border-t border-zinc-100 dark:border-[#353F52] bg-zinc-50/60 dark:bg-[#161B24] flex flex-wrap items-center justify-between gap-2.5 text-xs">
-          <span className="text-[11px] text-zinc-400 dark:text-[#9BA5B7]">
-            {t('liveMatchDataNote')}
-          </span>
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
+        {/* Clean Minimal Footer with safe bottom padding on mobile (only shown when actions exist) */}
+        {((!isPlayed &&
+          onToggleReminder &&
+          !isReminderDisabledLeague(match.leagueSlug, match.leagueName)) ||
+          (isPlayed && !isLive && !isHalfTime) ||
+          (match.leagueSlug && onOpenLeagueStandings)) && (
+          <div className="shrink-0 px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-zinc-100 dark:border-[#353F52] bg-zinc-50/60 dark:bg-[#161B24] flex flex-wrap items-center justify-end gap-2 text-xs">
             {!isPlayed &&
               onToggleReminder &&
               !isReminderDisabledLeague(match.leagueSlug, match.leagueName) && (
@@ -835,7 +836,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               </button>
             )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -904,7 +905,7 @@ const TeamFormStrip: React.FC<{ entries: TeamFormEntry[]; lang: 'tr' | 'en' }> =
 };
 
 /* ----------------------------------------------------------------------------
- * Swiss Vertical Thread Match Timeline (Tasarım 5 Signature)
+ * Design 01 — Merkez Eksen Klasik (Home Left / Away Right Split Timeline)
  * ---------------------------------------------------------------------------- */
 const SwissMatchTimeline: React.FC<{
   events: KtffMatchTimelineEvent[];
@@ -914,7 +915,6 @@ const SwissMatchTimeline: React.FC<{
 }> = ({ events, homeTeam, awayTeam, penaltyScoreText }) => {
   const { lang, t } = useLanguage();
   const { openPlayerCard } = useKtffPlayersContext();
-  const [filter, setFilter] = useState<EventFilterType>('all');
 
   const inPlayEvents = useMemo(
     () => events.filter((e) => !isShootoutEvent(e)),
@@ -925,36 +925,8 @@ const SwissMatchTimeline: React.FC<{
     [events]
   );
 
-  const shootoutGoalEvents = useMemo(
-    () => shootoutEvents.filter((e) => !isShootoutMissedEvent(e)),
-    [shootoutEvents]
-  );
-
-  const inPlayGoalCount = inPlayEvents.filter((e) => e.type === 'goal').length;
-  const goalCount = inPlayGoalCount + shootoutGoalEvents.length;
-  const yellowCount = inPlayEvents.filter((e) => e.type === 'yellow-card').length;
-  const redCount = inPlayEvents.filter(
-    (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
-  ).length;
-  const subCount = inPlayEvents.filter((e) => e.type === 'substitution').length;
-  const nonStatusCount =
-    inPlayEvents.filter((e) => e.type !== 'status').length + shootoutEvents.length;
-
-  const filteredEvents = useMemo(() => {
-    const base =
-      filter === 'all'
-        ? inPlayEvents
-        : filter === 'goal'
-          ? inPlayEvents.filter((e) => e.type === 'goal')
-          : filter === 'yellow'
-            ? inPlayEvents.filter((e) => e.type === 'yellow-card')
-            : filter === 'red'
-              ? inPlayEvents.filter(
-                  (e) => e.type === 'red-card' || e.type === 'yellow-red-card'
-                )
-              : inPlayEvents.filter((e) => e.type === 'substitution');
-
-    if (filter !== 'all') return base;
+  const composedEvents = useMemo(() => {
+    const base = inPlayEvents;
 
     const hasExplicitHalfTime = base.some(
       (ev) =>
@@ -1014,15 +986,7 @@ const SwissMatchTimeline: React.FC<{
     composed.push(...extraTimeEvents);
 
     return composed;
-  }, [inPlayEvents, filter, t]);
-
-  const filterItems: Array<{ id: EventFilterType; label: string; count: number }> = [
-    { id: 'all', label: t('filterAllEvents'), count: nonStatusCount || events.length },
-    { id: 'goal', label: t('filterGoals'), count: goalCount },
-    { id: 'yellow', label: t('filterYellowCards'), count: yellowCount },
-    { id: 'red', label: t('filterRedCards'), count: redCount },
-    { id: 'sub', label: t('filterSubstitutions'), count: subCount },
-  ];
+  }, [inPlayEvents, t]);
 
   const localizeEventDetail = (ev: KtffMatchTimelineEvent): string | undefined => {
     const raw = ev.detail;
@@ -1048,275 +1012,205 @@ const SwissMatchTimeline: React.FC<{
     return raw;
   };
 
-  const hasVisibleShootoutInAll = filter === 'all' && shootoutEvents.length > 0;
-  const hasVisibleShootoutGoals = filter === 'goal' && shootoutGoalEvents.length > 0;
+  const hasVisibleShootout = shootoutEvents.length > 0;
+
+  const renderEventSideContent = (ev: KtffMatchTimelineEvent, align: 'left' | 'right') => {
+    const isRightAligned = align === 'right';
+    const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
+    const isPenalty = (ev.detail || '').toLowerCase().includes('penalt');
+    const isOwnGoal = /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b|\bog\b|own[\s_-]*goal/i.test(
+      ev.detail || ''
+    );
+    const localizedNote = localizeEventDetail(ev);
+
+    const iconNode =
+      ev.type === 'goal' ? (
+        <SoccerBallIcon className={`w-3.5 h-3.5 shrink-0 ${isOwnGoal ? 'text-rose-500' : ''}`} />
+      ) : ev.type === 'yellow-card' ? (
+        <MiniCardIcon color="yellow" />
+      ) : ev.type === 'red-card' ? (
+        <MiniCardIcon color="red" />
+      ) : ev.type === 'yellow-red-card' ? (
+        <DualCardIcon />
+      ) : ev.type === 'substitution' ? (
+        <SubArrowIcon />
+      ) : null;
+
+    if (ev.type === 'substitution') {
+      const playerName = ev.playerIn || ev.player;
+      return (
+        <div className={`min-w-0 flex flex-col ${isRightAligned ? 'items-end text-right' : 'items-start text-left'}`}>
+          <div
+            className={`flex items-center gap-1.5 min-w-0 max-w-full ${
+              isRightAligned ? 'flex-row-reverse' : 'flex-row'
+            }`}
+          >
+            {iconNode}
+            {playerName ? (
+              <button
+                type="button"
+                onClick={() => openPlayerCard(playerName, teamLabel)}
+                title="Oyuncu Lisans & Transfer Kartını Aç"
+                className={`text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 leading-snug break-words cursor-pointer ${
+                  isRightAligned ? 'text-right' : 'text-left'
+                }`}
+              >
+                {playerName}
+              </button>
+            ) : (
+              <span className="text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 leading-snug break-words">
+                {localizedNote}
+              </span>
+            )}
+          </div>
+          {ev.playerOut && (
+            <p className="text-[10.5px] sm:text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5 leading-snug break-words max-w-full">
+              {lang === 'en' ? 'Out: ' : 'Çıkan: '}
+              <button
+                type="button"
+                onClick={() => openPlayerCard(ev.playerOut || '', teamLabel)}
+                title="Oyuncu Lisans & Transfer Kartını Aç"
+                className="hover:text-[var(--accent-text)] hover:underline underline-offset-2 cursor-pointer"
+              >
+                {ev.playerOut}
+              </button>
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    const goalMetaParts: string[] = [];
+    if (ev.type === 'goal') {
+      goalMetaParts.push(t('goalLabel'));
+      if (isPenalty) goalMetaParts.push('(P)');
+      if (isOwnGoal) goalMetaParts.push(`(${lang === 'en' ? 'OG' : 'KK'})`);
+      if (isExtraTimeGoalMinute(ev.minute)) goalMetaParts.push(`[${t('extraTimeBadge')}]`);
+    }
+
+    return (
+      <div className={`min-w-0 flex flex-col ${isRightAligned ? 'items-end text-right' : 'items-start text-left'}`}>
+        <div
+          className={`flex items-center gap-1.5 min-w-0 max-w-full ${
+            isRightAligned ? 'flex-row-reverse' : 'flex-row'
+          }`}
+        >
+          {iconNode}
+          {ev.player ? (
+            <button
+              type="button"
+              onClick={() => openPlayerCard(ev.player || '', teamLabel)}
+              title="Oyuncu Lisans & Transfer Kartını Aç"
+              className={`text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 leading-snug break-words cursor-pointer ${
+                isRightAligned ? 'text-right' : 'text-left'
+              }`}
+            >
+              {ev.player}
+            </button>
+          ) : (
+            <span className="text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 leading-snug break-words">
+              {localizedNote}
+            </span>
+          )}
+        </div>
+
+        {ev.type === 'goal' ? (
+          <div
+            className={`mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] ${
+              isRightAligned ? 'justify-end' : 'justify-start'
+            }`}
+          >
+            {ev.scoreSnapshot && (
+              <span className="font-mono font-bold text-zinc-900 dark:text-white tabular-nums">
+                {ev.scoreSnapshot}
+              </span>
+            )}
+            <span
+              className={`font-semibold ${
+                isOwnGoal
+                  ? 'text-rose-500'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {goalMetaParts.join(' · ')}
+            </span>
+          </div>
+        ) : (
+          localizedNote && (
+            <p className="text-[10.5px] sm:text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5 leading-snug break-words">
+              {localizedNote}
+            </p>
+          )
+        )}
+      </div>
+    );
+  };
 
   return (
     <div>
-      {/* Quiet Unboxed Interactive Filter Strip */}
-      <div className="flex items-center gap-4 pb-3 mb-4 border-b border-zinc-100 dark:border-[#353F52] overflow-x-auto no-scrollbar text-xs">
-        {filterItems.map((btn) => {
-          const isActive = filter === btn.id;
-          return (
-            <button
-              key={btn.id}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => setFilter(btn.id)}
-              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors py-0.5 ${
-                isActive
-                  ? 'text-[#B57C00] dark:text-accent font-bold'
-                  : 'text-zinc-500 dark:text-[#9BA5B7] hover:text-zinc-800 dark:hover:text-white font-medium'
-              }`}
-            >
-              {btn.label} ({btn.count})
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Vertical Thread Timeline */}
-      {filteredEvents.length === 0 && !hasVisibleShootoutInAll && !hasVisibleShootoutGoals ? (
+      {/* Centered Spine Left-Right Split Timeline */}
+      {composedEvents.length === 0 && !hasVisibleShootout ? (
         <div className="py-8 text-center text-xs text-zinc-500 dark:text-[#9BA5B7]">
           {t('noFilteredEvents')}
         </div>
       ) : (
         <>
-          {filteredEvents.length > 0 && (
-            <div className="relative pl-12 space-y-4">
+          {composedEvents.length > 0 && (
+            <div className="relative space-y-4 py-1">
+              {/* Centered vertical axis */}
               <div
                 aria-hidden="true"
-                className="absolute left-[38px] top-2 bottom-2 w-px bg-zinc-200 dark:bg-[#353F52]"
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-2 bottom-2 w-px bg-zinc-200 dark:bg-[#353F52]"
               />
 
-              {filteredEvents.map((ev, idx) => {
+              {composedEvents.map((ev, idx) => {
                 if (ev.side === 'neutral') {
                   return (
                     <div
                       key={`div-${ev.minute}-${idx}`}
-                      className="relative -ml-12 py-1.5 flex items-center gap-3"
+                      className="relative z-10 py-1.5 flex items-center gap-3 bg-white dark:bg-[#1E2430]"
                     >
-                      <div className="h-px flex-1 bg-zinc-100 dark:bg-[#353F52]" />
-                      <span className="px-2.5 bg-white dark:bg-[#1E2430] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-[#B4BED0] shrink-0">
+                      <div className="h-px flex-1 bg-zinc-200/80 dark:bg-[#353F52]" />
+                      <span className="px-2 text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-zinc-500 dark:text-[#B4BED0] shrink-0">
                         {ev.minute ? `${ev.minute} · ` : ''}
                         {ev.detail}
                       </span>
-                      <div className="h-px flex-1 bg-zinc-100 dark:bg-[#353F52]" />
+                      <div className="h-px flex-1 bg-zinc-200/80 dark:bg-[#353F52]" />
                     </div>
                   );
                 }
 
-                const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
-                const isPenalty = (ev.detail || '').toLowerCase().includes('penalt');
-                const isOwnGoal =
-                  /kendi\s*kalesi|\(k\.?k\.?\)|\bkk\b|\bog\b|own[\s_-]*goal/i.test(
-                    ev.detail || ''
-                  );
-                const dotColor =
-                  ev.type === 'goal'
-                    ? isOwnGoal
-                      ? 'bg-rose-500'
-                      : 'bg-emerald-500'
-                    : ev.type === 'yellow-card'
-                      ? 'bg-amber-400'
-                      : ev.type === 'red-card' || ev.type === 'yellow-red-card'
-                        ? 'bg-rose-500'
-                        : ev.type === 'substitution'
-                          ? 'bg-sky-500'
-                          : 'bg-zinc-400';
-
-                const localizedNote = localizeEventDetail(ev);
-                const showNote =
-                  ev.type === 'goal'
-                    ? isPenalty || isOwnGoal
-                    : Boolean(localizedNote && ev.type !== 'substitution');
+                const isHomeSide = ev.side !== 'away';
 
                 return (
                   <div
                     key={`ev-${ev.minute}-${ev.type}-${idx}`}
-                    className="relative flex items-start justify-between gap-3"
+                    className="relative grid grid-cols-[minmax(0,1fr)_44px_minmax(0,1fr)] items-start gap-2"
                   >
-                    {/* Tabular Minute */}
-                    <span className="absolute -left-12 top-0.5 w-8 text-right font-mono text-[11px] font-semibold text-zinc-500 dark:text-[#B4BED0] tabular-nums">
-                      {ev.minute || '·'}
-                    </span>
-
-                    {/* Thread Node */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute -left-[15.5px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#1E2430] border border-zinc-200 dark:border-[#495773] flex items-center justify-center"
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-                    </span>
-
-                    {/* Event Content */}
-                    <div className="min-w-0 flex-1 pl-2">
-                      {ev.type === 'substitution' ? (
-                        <>
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <SubArrowIcon />
-                            {ev.playerIn || ev.player ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openPlayerCard(ev.playerIn || ev.player || '', teamLabel)
-                                }
-                                title="Oyuncu Lisans & Transfer Kartını Aç"
-                                className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left"
-                              >
-                                {ev.playerIn || ev.player}
-                              </button>
-                            ) : (
-                              <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                                {localizeEventDetail(ev)}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5 truncate">
-                            {teamLabel}
-                            {ev.playerOut ? (
-                              <>
-                                {' · Çıkan: '}
-                                <button
-                                  type="button"
-                                  onClick={() => openPlayerCard(ev.playerOut || '', teamLabel)}
-                                  title="Oyuncu Lisans & Transfer Kartını Aç"
-                                  className="hover:text-[var(--accent-text)] hover:underline underline-offset-2 cursor-pointer"
-                                >
-                                  {ev.playerOut}
-                                </button>
-                              </>
-                            ) : null}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {ev.type === 'goal' && (
-                              <SoccerBallIcon
-                                className={`w-3.5 h-3.5 ${isOwnGoal ? 'text-rose-500' : ''}`}
-                              />
-                            )}
-                            {ev.type === 'yellow-card' && <MiniCardIcon color="yellow" />}
-                            {ev.type === 'red-card' && <MiniCardIcon color="red" />}
-                            {ev.type === 'yellow-red-card' && <DualCardIcon />}
-                            {ev.player ? (
-                              <button
-                                type="button"
-                                onClick={() => openPlayerCard(ev.player || '', teamLabel)}
-                                title="Oyuncu Lisans & Transfer Kartını Aç"
-                                className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left"
-                              >
-                                {ev.player}
-                              </button>
-                            ) : (
-                              <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                                {localizedNote}
-                              </span>
-                            )}
-                            {ev.type === 'goal' && isPenalty && (
-                              <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                (P)
-                              </span>
-                            )}
-                            {ev.type === 'goal' && isOwnGoal && (
-                              <span className="font-mono text-[10px] font-bold text-rose-500 shrink-0">
-                                ({lang === 'en' ? 'OG' : 'KK'})
-                              </span>
-                            )}
-                            {ev.type === 'goal' && isExtraTimeGoalMinute(ev.minute) && (
-                              <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-accent shrink-0">
-                                [{t('extraTimeBadge')}]
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5 truncate">
-                            {teamLabel}
-                            {showNote && localizedNote ? ` · ${localizedNote}` : ''}
-                          </p>
-                        </>
-                      )}
+                    {/* Left Wing: Home Team Events */}
+                    <div className="col-start-1 min-w-0 flex justify-end">
+                      {isHomeSide ? renderEventSideContent(ev, 'right') : null}
                     </div>
 
-                    {/* Right-aligned Running Score (Goals only) */}
-                    {ev.scoreSnapshot && (
-                      <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0 pt-0.5">
-                        {ev.scoreSnapshot}
+                    {/* Center Minute Node */}
+                    <div className="col-start-2 flex justify-center relative z-10 pt-0.5">
+                      <span className="px-1.5 bg-white dark:bg-[#1E2430] font-mono text-[11px] font-bold text-zinc-500 dark:text-[#B4BED0] tabular-nums whitespace-nowrap">
+                        {ev.minute || '·'}
                       </span>
-                    )}
+                    </div>
+
+                    {/* Right Wing: Away Team Events */}
+                    <div className="col-start-3 min-w-0 flex justify-start">
+                      {!isHomeSide ? renderEventSideContent(ev, 'left') : null}
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
 
-          {/* Penalty Shootout Scored Goals inside Goller tab under "Penaltılar" heading */}
-          {hasVisibleShootoutGoals && (
-            <div
-              className={
-                filteredEvents.length > 0
-                  ? 'mt-6 pt-5 border-t border-zinc-100 dark:border-white/[0.07]'
-                  : ''
-              }
-            >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
-                  {lang === 'en' ? 'Penalties' : 'Penaltılar'}
-                </span>
-                {penaltyScoreText && (
-                  <span className="font-mono text-xs font-extrabold text-zinc-900 dark:text-white tabular-nums">
-                    {penaltyScoreText}
-                  </span>
-                )}
-              </div>
-
-              <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
-                {shootoutGoalEvents.map((ev, idx) => {
-                  const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
-                  return (
-                    <div
-                      key={`pen-goal-${ev.minute}-${idx}`}
-                      className="py-2.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-7 font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
-                          {ev.minute || 'P'}
-                        </span>
-                        <SoccerBallIcon className="w-3.5 h-3.5" />
-                        <div className="min-w-0">
-                          {ev.player ? (
-                            <button
-                              type="button"
-                              onClick={() => openPlayerCard(ev.player || '', teamLabel)}
-                              title="Oyuncu Lisans & Transfer Kartını Aç"
-                              className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left block max-w-full"
-                            >
-                              {ev.player}
-                            </button>
-                          ) : (
-                            <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                              {t('scoredPenaltyLabel')}
-                            </p>
-                          )}
-                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
-                            {teamLabel} · {t('scoredPenaltyLabel')}
-                          </p>
-                        </div>
-                      </div>
-                      {ev.scoreSnapshot && (
-                        <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0">
-                          {ev.scoreSnapshot}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Full Penalty Shootout Section (All Events tab) */}
-          {hasVisibleShootoutInAll && (
+          {/* Penalty Shootout Section (Mirrored Left / Right around Center Spine) */}
+          {hasVisibleShootout && (
             <div className="mt-6 pt-5 border-t border-zinc-100 dark:border-white/[0.07]">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
@@ -1371,49 +1265,78 @@ const SwissMatchTimeline: React.FC<{
                 );
               })()}
 
-              <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
+              <div className="relative space-y-3.5 py-1">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-2 bottom-2 w-px bg-zinc-200 dark:bg-[#353F52]"
+                />
                 {shootoutEvents.map((ev, idx) => {
                   const missed = isShootoutMissedEvent(ev);
                   const teamLabel = ev.side === 'home' ? homeTeam : awayTeam;
-                  return (
+                  const isHomeKick = ev.side !== 'away';
+
+                  const kickNode = (
                     <div
-                      key={`pen-${ev.minute}-${idx}`}
-                      className="py-2.5 flex items-center justify-between gap-3"
+                      className={`min-w-0 flex flex-col ${
+                        isHomeKick ? 'items-end text-right' : 'items-start text-left'
+                      }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-7 font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
-                          {ev.minute || 'P'}
-                        </span>
+                      <div
+                        className={`flex items-center gap-1.5 min-w-0 max-w-full ${
+                          isHomeKick ? 'flex-row-reverse' : 'flex-row'
+                        }`}
+                      >
                         {missed ? (
                           <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                         ) : (
-                          <SoccerBallIcon className="w-3.5 h-3.5" />
+                          <SoccerBallIcon className="w-3.5 h-3.5 shrink-0" />
                         )}
-                        <div className="min-w-0">
-                          {ev.player ? (
-                            <button
-                              type="button"
-                              onClick={() => openPlayerCard(ev.player || '', teamLabel)}
-                              title="Oyuncu Lisans & Transfer Kartını Aç"
-                              className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 truncate cursor-pointer text-left block max-w-full"
-                            >
-                              {ev.player}
-                            </button>
-                          ) : (
-                            <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                              {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
-                            </p>
-                          )}
-                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
-                            {teamLabel} · {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
-                          </p>
-                        </div>
+                        {ev.player ? (
+                          <button
+                            type="button"
+                            onClick={() => openPlayerCard(ev.player || '', teamLabel)}
+                            title="Oyuncu Lisans & Transfer Kartını Aç"
+                            className={`text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 hover:text-[var(--accent-text)] hover:underline underline-offset-2 leading-snug break-words cursor-pointer ${
+                              isHomeKick ? 'text-right' : 'text-left'
+                            }`}
+                          >
+                            {ev.player}
+                          </button>
+                        ) : (
+                          <span className="text-[12.5px] sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 leading-snug break-words">
+                            {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
+                          </span>
+                        )}
                       </div>
-                      {ev.scoreSnapshot && (
-                        <span className="font-mono text-xs font-bold text-zinc-900 dark:text-white tabular-nums shrink-0">
-                          {ev.scoreSnapshot}
+                      <p className="text-[10.5px] sm:text-[11px] text-zinc-500 dark:text-[#9BA5B7] mt-0.5">
+                        {ev.scoreSnapshot ? (
+                          <span className="font-mono font-bold text-zinc-900 dark:text-white tabular-nums mr-1.5">
+                            {ev.scoreSnapshot}
+                          </span>
+                        ) : null}
+                        <span className={missed ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}>
+                          {missed ? t('missedPenaltyLabel') : t('scoredPenaltyLabel')}
                         </span>
-                      )}
+                      </p>
+                    </div>
+                  );
+
+                  return (
+                    <div
+                      key={`pen-${ev.minute}-${idx}`}
+                      className="relative grid grid-cols-[minmax(0,1fr)_44px_minmax(0,1fr)] items-start gap-2"
+                    >
+                      <div className="col-start-1 min-w-0 flex justify-end">
+                        {isHomeKick ? kickNode : null}
+                      </div>
+                      <div className="col-start-2 flex justify-center relative z-10 pt-0.5">
+                        <span className="px-1.5 bg-white dark:bg-[#1E2430] font-mono text-[11px] font-bold text-zinc-500 dark:text-[#B4BED0] tabular-nums whitespace-nowrap">
+                          {ev.minute || 'P'}
+                        </span>
+                      </div>
+                      <div className="col-start-3 min-w-0 flex justify-start">
+                        {!isHomeKick ? kickNode : null}
+                      </div>
                     </div>
                   );
                 })}
@@ -1750,12 +1673,158 @@ const InlinePlayerEvents: React.FC<{ badges: string[] }> = ({ badges }) => {
 };
 
 /* ----------------------------------------------------------------------------
+ * Dynamic Stadium Coordinate Mini-Map Preview
+ * ---------------------------------------------------------------------------- */
+const VenueMiniMapTileView: React.FC<{
+  lat?: number;
+  lng?: number;
+  stadium: string;
+  googleMapsUrl?: string;
+}> = ({ lat, lng, stadium, googleMapsUrl }) => {
+  const [failedTiles, setFailedTiles] = useState(0);
+
+  useEffect(() => {
+    setFailedTiles(0);
+  }, [lat, lng, stadium]);
+
+  const hasExactCoords =
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng);
+
+  const targetLat = hasExactCoords ? lat : 35.245;
+  const targetLng = hasExactCoords ? lng : 33.36;
+  const zoom = hasExactCoords ? 15 : 10;
+
+  const { tiles, pinX, pinY } = useMemo(() => {
+    const n = Math.pow(2, zoom);
+    const xFloat = ((targetLng + 180) / 360) * n;
+    const latRad = (targetLat * Math.PI) / 180;
+    const yFloat =
+      ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+    const cx = Math.floor(xFloat);
+    const cy = Math.floor(yFloat);
+    const fx = xFloat - cx;
+    const fy = yFloat - cy;
+
+    const list: Array<{ key: string; url: string; col: number; row: number }> = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = ((cx + dx) % n + n) % n;
+        const ty = Math.max(0, Math.min(n - 1, cy + dy));
+        list.push({
+          key: `${zoom}-${ty}-${tx}`,
+          url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`,
+          col: dx + 1,
+          row: dy + 1,
+        });
+      }
+    }
+
+    return {
+      tiles: list,
+      pinX: (1 + fx) * 256,
+      pinY: (1 + fy) * 256,
+    };
+  }, [targetLat, targetLng, zoom]);
+
+  const mapContent = (
+    <div className="relative w-full h-full min-h-[158px] sm:min-h-[184px] overflow-hidden bg-[#1D2838] group">
+      {/* Subtle architectural map grid backdrop shown while satellite tiles load or if offline */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 300 200"
+        preserveAspectRatio="none"
+        className="absolute inset-0 w-full h-full text-sky-300/15 pointer-events-none"
+      >
+        <path
+          d="M0 40 L300 65 M0 115 L300 85 M0 165 L300 140 M60 0 L95 200 M165 0 L135 200 M240 0 L265 200"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          fill="none"
+        />
+      </svg>
+
+      {/* Realistic true-color aerial satellite tiles mathematically centered on stadium coordinates */}
+      {failedTiles < 6 && (
+        <div
+          aria-hidden="true"
+          className="absolute left-1/2 top-1/2 w-[768px] h-[768px] pointer-events-none select-none transition-transform duration-300 brightness-[0.96] contrast-[1.06] saturate-[1.08]"
+          style={{
+            transform: `translate3d(${-pinX}px, ${-pinY}px, 0)`,
+          }}
+        >
+          {tiles.map((tile) => (
+            <img
+              key={tile.key}
+              src={tile.url}
+              alt=""
+              loading="eager"
+              decoding="async"
+              draggable={false}
+              onError={() => setFailedTiles((c) => c + 1)}
+              className="absolute w-[256px] h-[256px] max-w-none block"
+              style={{
+                left: `${tile.col * 256}px`,
+                top: `${tile.row * 256}px`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Subtle natural edge vignette so the amber stadium pin stands out cleanly */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/15"
+      />
+
+      {/* Glowing Amber Stadium Pin Marker centered on exact coordinates */}
+      <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full flex flex-col items-center">
+        <span className="absolute -bottom-1.5 w-6 h-6 rounded-full bg-amber-400/35 blur-[4px]" />
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 28 36"
+          className="relative w-7 h-9 drop-shadow-[0_4px_10px_rgba(245,158,11,0.55)] transition-transform duration-200 group-hover:-translate-y-0.5"
+        >
+          <path
+            d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z"
+            fill="#F5B700"
+            stroke="#FFF7D6"
+            strokeWidth="1.5"
+          />
+          <circle cx="14" cy="13" r="4.2" fill="#1E2430" />
+        </svg>
+      </div>
+    </div>
+  );
+
+  if (!googleMapsUrl) return mapContent;
+
+  return (
+    <a
+      href={googleMapsUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${stadium} — Google Maps`}
+      title={stadium}
+      className="block w-full h-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {mapContent}
+    </a>
+  );
+};
+
+/* ----------------------------------------------------------------------------
  * Swiss Key-Value Venue & Referees Ledger
  * ---------------------------------------------------------------------------- */
 const SwissMatchInfoView: React.FC<{
   stadium: string;
   city?: string;
   capacity?: string;
+  lat?: number;
+  lng?: number;
   googleMapsUrl?: string;
   isConfirmedFixtureVenue?: boolean;
   dateTimeLabel?: string;
@@ -1766,6 +1835,8 @@ const SwissMatchInfoView: React.FC<{
   stadium,
   city,
   capacity,
+  lat,
+  lng,
   googleMapsUrl,
   isConfirmedFixtureVenue = true,
   dateTimeLabel,
@@ -1778,49 +1849,65 @@ const SwissMatchInfoView: React.FC<{
   return (
     <div className="space-y-6">
       {stadium && (
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-[#353F52] bg-zinc-50/80 dark:bg-[#141820] p-4 sm:p-5 flex flex-col items-center text-center">
-          <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1E2430] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center mb-3">
-            <MapPin className="w-5 h-5 text-[var(--accent-text)]" />
-          </div>
-          <p className="text-sm sm:text-base font-extrabold text-zinc-900 dark:text-white leading-snug">
-            {stadium}
-          </p>
-          <p className="mt-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-zinc-500 dark:text-[#9BA5B7]">
-            {isConfirmedFixtureVenue
-              ? lang === 'en'
-                ? 'MATCH VENUE'
-                : 'MAÇIN OYNANDIĞI SAHA'
-              : lang === 'en'
-                ? 'REGISTERED HOME VENUE'
-                : 'EV SAHİBİ KULÜP SAHASI'}
-          </p>
-          {(city || capacity) && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              {city && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                  <span>{city.toLocaleUpperCase('tr-TR')}</span>
-                </span>
-              )}
-              {capacity && (
-                <span className="text-zinc-500 dark:text-[#9BA5B7] font-mono text-[11px]">
-                  {lang === 'en' ? 'Capacity:' : 'Kapasite:'} {capacity}
-                </span>
+        <div className="rounded-2xl border border-zinc-200 dark:border-[#3B475E] bg-zinc-50 dark:bg-[#252E3E] overflow-hidden grid grid-cols-1 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] shadow-sm">
+          {/* Left Column: Venue Headline, City/Capacity & CTA */}
+          <div className="p-4 sm:p-5 flex flex-col justify-between gap-3.5 min-w-0">
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-zinc-500 dark:text-[#9BA5B7]">
+                {isConfirmedFixtureVenue
+                  ? lang === 'en'
+                    ? 'MATCH VENUE'
+                    : 'MAÇIN OYNANDIĞI SAHA'
+                  : lang === 'en'
+                    ? 'REGISTERED HOME VENUE'
+                    : 'EV SAHİBİ KULÜP SAHASI'}
+              </p>
+              <p className="mt-1.5 text-base sm:text-[18px] font-extrabold text-zinc-900 dark:text-white leading-snug break-words">
+                {stadium}
+              </p>
+
+              {(city || capacity) && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                  {city && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      <span>{city.toLocaleUpperCase('tr-TR')}</span>
+                    </span>
+                  )}
+                  {city && capacity && <span className="text-zinc-400 dark:text-zinc-500">·</span>}
+                  {capacity && (
+                    <span className="text-zinc-600 dark:text-[#C5CEDD] font-medium">
+                      {lang === 'en' ? 'Capacity:' : 'Kapasite:'} {capacity}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
-          )}
-          {googleMapsUrl && (
-            <a
-              href={googleMapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3.5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors"
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>{lang === 'en' ? 'Venue Location (Google Maps)' : 'Sahanın Konumu'}</span>
-              <ExternalLink className="w-3 h-3 opacity-80" />
-            </a>
-          )}
+
+            {googleMapsUrl && (
+              <div>
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-extrabold hover:bg-accent-hover transition-colors"
+                >
+                  <span>{lang === 'en' ? 'Venue Location' : 'Sahanın Konumu'}</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column: Real Dynamic Mini-Map Centered on Stadium Coordinates */}
+          <div className="border-t sm:border-t-0 sm:border-l border-zinc-200 dark:border-[#3B475E]">
+            <VenueMiniMapTileView
+              lat={lat}
+              lng={lng}
+              stadium={stadium}
+              googleMapsUrl={googleMapsUrl}
+            />
+          </div>
         </div>
       )}
 

@@ -91,8 +91,124 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;700;800&subset=latin-ext&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html, body {
+        background-color: #05070a;
+        margin: 0;
+        padding: 0;
+      }
+      #cega-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 45%, #121722 0%, #05070a 65%, #000000 100%);
+        perspective: 1100px;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s ease;
+        pointer-events: all;
+      }
+      #cega-boot-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .cega-splash-stage {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        transform-style: preserve-3d;
+      }
+      .cega-splash-aura {
+        position: absolute;
+        width: clamp(220px, 52vw, 340px);
+        height: clamp(110px, 26vw, 170px);
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(245, 184, 46, 0.24) 0%, rgba(245, 184, 46, 0) 70%);
+        filter: blur(22px);
+        pointer-events: none;
+      }
+      .cega-splash-logo {
+        position: relative;
+        width: clamp(190px, 46vw, 280px);
+        height: auto;
+        transform-style: preserve-3d;
+        will-change: transform;
+        filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 22px rgba(245, 184, 46, 0.34));
+        animation: cega-logo-spin-3d 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      .cega-splash-shadow {
+        margin-top: 22px;
+        width: clamp(110px, 28vw, 165px);
+        height: 12px;
+        border-radius: 9999px;
+        background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85) 0%, rgba(245, 184, 46, 0.14) 45%, rgba(0, 0, 0, 0) 75%);
+        filter: blur(4px);
+        animation: cega-shadow-pulse 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      @keyframes cega-logo-spin-3d {
+        0% {
+          transform: rotateY(0deg) rotateX(6deg) scale(1);
+        }
+        50% {
+          transform: rotateY(180deg) rotateX(-6deg) scale(1.04);
+        }
+        100% {
+          transform: rotateY(360deg) rotateX(6deg) scale(1);
+        }
+      }
+      @keyframes cega-shadow-pulse {
+        0%, 100% {
+          transform: scaleX(1);
+          opacity: 0.9;
+        }
+        50% {
+          transform: scaleX(0.68);
+          opacity: 0.55;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cega-splash-logo,
+        .cega-splash-shadow {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body class="bg-[var(--bg-page)] text-[var(--text-main)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--accent)]">
+    <div id="cega-boot-splash" aria-hidden="true">
+      <div class="cega-splash-stage">
+        <div class="cega-splash-aura"></div>
+        <img
+          src="/assets/cegaajans-logo-2026.webp"
+          alt="CegaAjans"
+          width="512"
+          height="172"
+          fetchpriority="high"
+          decoding="sync"
+          class="cega-splash-logo"
+        />
+        <div class="cega-splash-shadow"></div>
+      </div>
+    </div>
+    <script>
+      window.__cegaSplashStartMs = Date.now();
+      window.__cegaDismissSplash = function () {
+        var el = document.getElementById('cega-boot-splash');
+        if (!el || el.classList.contains('is-hidden')) return;
+        el.classList.add('is-hidden');
+        window.setTimeout(function () {
+          if (el && el.parentNode) el.parentNode.removeChild(el);
+        }, 480);
+      };
+      window.setTimeout(window.__cegaDismissSplash, 4500);
+    </script>
     <div id="root"></div>
     <script>
       window.__deferredPwaInstallPrompt = null;

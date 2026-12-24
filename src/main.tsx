@@ -20,3 +20,17 @@ createRoot(document.getElementById('root')!).render(
     </KtffPlayersProvider>
   </LanguageProvider>
 );
+
+if (typeof window !== 'undefined') {
+  const win = window as unknown as {
+    __cegaSplashStartMs?: number;
+    __cegaDismissSplash?: () => void;
+  };
+  const elapsed = Date.now() - (win.__cegaSplashStartMs ?? Date.now());
+  const remaining = Math.max(0, 750 - elapsed);
+  window.setTimeout(() => {
+    requestAnimationFrame(() => {
+      win.__cegaDismissSplash?.();
+    });
+  }, remaining);
+}

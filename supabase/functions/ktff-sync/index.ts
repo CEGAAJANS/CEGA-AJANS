@@ -2893,12 +2893,15 @@ Deno.serve(async (req) => {
 
       const nowCheckMs = Date.now();
       const sevenDaysAgoIso = new Date(nowCheckMs - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const threeHoursAheadIso = new Date(nowCheckMs + 3 * 60 * 60 * 1000).toISOString();
       const { data: candidateRows, error: candErr } = await supabase
         .from('matches')
         .select(
           'id, league, league_slug, home_team, away_team, home_score, away_score, status, match_time, match_url, stadium, events, referees, lineups, updated_at'
         )
-        .or(`match_time.gte.${sevenDaysAgoIso},status.ilike.Canlı%,status.ilike.%Devre Arası%`)
+        .or(
+          `and(match_time.gte.${sevenDaysAgoIso},match_time.lte.${threeHoursAheadIso}),status.ilike.Canlı%,status.ilike.%Devre Arası%`
+        )
         .order('match_time', { ascending: false })
         .limit(200);
 
@@ -2980,10 +2983,11 @@ Deno.serve(async (req) => {
           ? (nowCheckMs - kickoffMs) / 3_600_000
           : 999;
         const missingNonGoalEvents =
-          isLiveLeague &&
           ageHours >= 0.2 &&
-          ((ageHours <= 48 && nonGoalEventsCount === 0) ||
-            (ageHours <= 12 && cardEventsCount === 0));
+          (isLiveLeague
+            ? (ageHours <= 48 && nonGoalEventsCount === 0) ||
+              (ageHours <= 12 && cardEventsCount === 0)
+            : ageHours <= 24 && nonGoalEventsCount === 0);
         const needEvents =
           (isLive && homeScore + awayScore > 0) ||
           (homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
@@ -2998,11 +3002,15 @@ Deno.serve(async (req) => {
 
         if (
           isPlayed &&
-          isLiveLeague &&
           ageHours >= 0 &&
-          ageHours <= 36 &&
-          ((homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
-            nonGoalEventsCount === 0)
+          ((isLiveLeague &&
+            ageHours <= 36 &&
+            ((homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
+              nonGoalEventsCount === 0)) ||
+            (!isLiveLeague &&
+              ageHours <= 18 &&
+              homeScore + awayScore > 0 &&
+              goalEventsCount < homeScore + awayScore))
         ) {
           urgentBacklogCount += 1;
         }
@@ -5078,8 +5086,8 @@ Deno.serve(async (req) => {
       let needsUrgentWake = false;
       let needsBacklogWake = false;
       for (const m of allScrapedMatches) {
-        if (!isLiveTrackedLeague(m.league_slug, m.league)) continue;
-        if (m._isLive) {
+        const isTopLiveLeague = isLiveTrackedLeague(m.league_slug, m.league);
+        if (isTopLiveLeague && m._isLive) {
           const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
           const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
           const missingLineups = !hasCompleteLineups(m.lineups);
@@ -5088,7 +5096,7 @@ Deno.serve(async (req) => {
           }
           continue;
         }
-        if (!m._isPlayed && m.match_time && !isCyprusMidnightIso(m.match_time)) {
+        if (isTopLiveLeague && !m._isPlayed && m.match_time && !isCyprusMidnightIso(m.match_time)) {
           const kMs = Date.parse(m.match_time);
           if (Number.isFinite(kMs)) {
             const diffMin = (kMs - nowMs) / 60_000;
@@ -5105,9 +5113,13 @@ Deno.serve(async (req) => {
             const totalGoals = Math.max(0, m.home_score) + Math.max(0, m.away_score);
             const missingGoals = totalGoals > 0 && countGoalEvents(m.events) < totalGoals;
             const missingCardsOrSubs = !m.events.some((e) => e.type !== 'goal');
-            if (ageHours >= 0 && ageHours <= 6 && (missingGoals || missingCardsOrSubs)) {
-              needsUrgentWake = true;
-            } else if (ageHours > 6 && ageHours <= 48 && (missingGoals || missingCardsOrSubs)) {
+            if (isTopLiveLeague) {
+              if (ageHours >= 0 && ageHours <= 6 && (missingGoals || missingCardsOrSubs)) {
+                needsUrgentWake = true;
+              } else if (ageHours > 6 && ageHours <= 48 && (missingGoals || missingCardsOrSubs)) {
+                needsBacklogWake = true;
+              }
+            } else if (ageHours >= 0 && ageHours <= 12 && (missingGoals || missingCardsOrSubs)) {
               needsBacklogWake = true;
             }
           }
