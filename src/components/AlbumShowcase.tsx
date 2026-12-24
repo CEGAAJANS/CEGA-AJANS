@@ -69,7 +69,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
   onInspectPhoto,
   onAddPhotoToCart,
 }) => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const leagueMenuRef = useRef<HTMLDivElement>(null);
@@ -298,155 +298,157 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-        <div>
-          <h2 className="font-display text-[1.15rem] font-bold text-[var(--text-main)] tracking-tight text-balance">
-            {isDedicatedPage ? t('allPhotoAlbums') : t('matchAlbums')}
-          </h2>
-          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-            {t('albumSearchSubtitlePrefix')}
-            <span className="font-mono text-[var(--accent-text)] font-semibold">#0425</span>
-            {t('albumSearchSubtitleSuffix')}
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setShowAllMatchedPhotos(false);
-              }}
-              placeholder={t('albumSearchPlaceholder')}
-              aria-label={t('albumSearchPlaceholder')}
-              className="w-full pl-10 pr-9 py-2.5 rounded-[12px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
-            />
-            {isSearching && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setShowAllMatchedPhotos(false);
-                }}
-                aria-label={t('close')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+      <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-category-bar)] px-3 sm:px-4 py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-2.5">
+        <h2 className="order-1 h-9 sm:h-[42px] inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 rounded-[9px] bg-[var(--accent)] text-[#090B10] font-display text-[13px] sm:text-[1.02rem] xl:text-[1.08rem] font-extrabold uppercase tracking-[0.04em] shadow-xs shrink-0">
+          <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="sm:hidden">
+            {t('navAlbums').toLocaleUpperCase(lang === 'en' ? 'en-US' : 'tr-TR')}
+          </span>
+          <span className="hidden sm:inline">
+            {(isDedicatedPage ? t('allPhotoAlbums') : t('matchAlbums')).toLocaleUpperCase(
+              lang === 'en' ? 'en-US' : 'tr-TR'
             )}
-          </div>
+          </span>
+        </h2>
 
-          {!isDedicatedPage && onOpenAlbumsPage && (
+        <div className="order-2 relative flex-1 min-w-0 sm:flex-none sm:w-56 md:w-64 xl:w-72 lg:ml-auto">
+          <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--text-muted)] absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setShowAllMatchedPhotos(false);
+            }}
+            placeholder={t('albumSearchPlaceholder')}
+            aria-label={t('albumSearchPlaceholder')}
+            className="w-full h-9 sm:h-[42px] py-0 pl-8 sm:pl-10 pr-7 sm:pr-9 rounded-[9px] sm:rounded-[12px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm placeholder:text-[12.5px] sm:placeholder:text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
+          />
+          {isSearching && (
             <button
               type="button"
-              onClick={onOpenAlbumsPage}
-              className="inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => {
+                setSearchQuery('');
+                setShowAllMatchedPhotos(false);
+              }}
+              aria-label={t('close')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
             >
-              <span>{t('allAlbums')}</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
+
+        {/* League category dropdown */}
+        <div
+          ref={leagueMenuRef}
+          className="order-3 relative flex-1 min-w-0 sm:flex-none sm:w-[230px] xl:w-[255px] shrink-0"
+        >
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={leagueMenuOpen}
+            onClick={() => setLeagueMenuOpen((prev) => !prev)}
+            className={`w-full h-9 sm:h-[42px] flex items-center justify-between gap-2 px-2.5 sm:px-3.5 rounded-[9px] sm:rounded-[12px] bg-[var(--bg-surface)] border text-left transition-colors duration-150 cursor-pointer ${
+              leagueMenuOpen
+                ? 'border-[var(--accent)] ring-2 ring-accent/15'
+                : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <LeagueLogoBadge
+                slug={resolveLeagueSlug(selectedCategory)}
+                name={selectedCategory}
+                sizeClassName="w-5 h-5 sm:w-6 sm:h-6"
+              />
+              <span className="hidden sm:inline text-xs font-medium text-[var(--text-muted)] shrink-0">
+                Lig:
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-[var(--text-main)] truncate">
+                {selectedCategory}
+              </span>
+              <span className="font-mono text-[10.5px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-[var(--bg-category-bar)] text-[var(--text-main)] tabular-nums shrink-0">
+                {albumCountByCategory.get(selectedCategory.toLowerCase()) || 0}
+              </span>
+            </span>
+            <span className="flex items-center gap-1 shrink-0">
+              <span className="hidden xl:inline text-[11px] font-medium text-[var(--text-muted)]">
+                {leagueMenuOpen ? 'Kapat' : 'Tüm Ligler'}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-200 ${
+                  leagueMenuOpen ? 'rotate-180 text-[var(--accent)]' : ''
+                }`}
+              />
+            </span>
+          </button>
+
+          {leagueMenuOpen && (
+            <div
+              role="listbox"
+              aria-label="Lig seçimi"
+              className="absolute left-0 top-full mt-2 w-[min(92vw,340px)] sm:w-[340px] max-h-80 overflow-y-auto z-40 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 flex flex-col gap-[10px] shadow-xl"
+            >
+              {categories.map((category) => {
+                const active = selectedCategory === category;
+                const catCount = albumCountByCategory.get(category.toLowerCase()) || 0;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => {
+                      setSelectedCategory(category);
+                      setLeagueMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-lg text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
+                        : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <LeagueLogoBadge
+                        slug={resolveLeagueSlug(category)}
+                        name={category}
+                        sizeClassName="w-6 h-6"
+                      />
+                      <span className="truncate">{category}</span>
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`font-mono text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
+                          active
+                            ? 'bg-[var(--bg-surface)]/80 text-[var(--accent-text)]'
+                            : 'bg-[var(--bg-category-bar)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {catCount}
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {!isDedicatedPage && onOpenAlbumsPage && (
+          <button
+            type="button"
+            onClick={onOpenAlbumsPage}
+            className="order-4 h-9 sm:h-[42px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-[14px] rounded-[9px] sm:rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>{t('allAlbums')}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      {/* League category dropdown bar */}
-      <div className="mt-5 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-[10px] rounded-[12px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] px-3.5 py-2.5">
-          <div ref={leagueMenuRef} className="relative w-full sm:w-auto sm:min-w-[320px] max-w-md">
-            <button
-              type="button"
-              aria-haspopup="listbox"
-              aria-expanded={leagueMenuOpen}
-              onClick={() => setLeagueMenuOpen((prev) => !prev)}
-              className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-[12px] bg-[var(--bg-surface)] border text-left transition-colors duration-150 cursor-pointer ${
-                leagueMenuOpen
-                  ? 'border-[var(--accent)] ring-2 ring-accent/15'
-                  : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <LeagueLogoBadge
-                  slug={resolveLeagueSlug(selectedCategory)}
-                  name={selectedCategory}
-                  sizeClassName="w-6 h-6"
-                />
-                <span className="text-xs font-medium text-[var(--text-muted)] shrink-0">
-                  Lig:
-                </span>
-                <span className="text-sm font-bold text-[var(--text-main)] truncate">
-                  {selectedCategory}
-                </span>
-                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--bg-category-bar)] text-[var(--text-main)] tabular-nums shrink-0">
-                  {albumCountByCategory.get(selectedCategory.toLowerCase()) || 0}
-                </span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className="hidden sm:inline text-[11px] font-medium text-[var(--text-muted)]">
-                  {leagueMenuOpen ? 'Kapat' : 'Tüm Ligler'}
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-200 ${
-                    leagueMenuOpen ? 'rotate-180 text-[var(--accent)]' : ''
-                  }`}
-                />
-              </span>
-            </button>
-
-            {leagueMenuOpen && (
-              <div
-                role="listbox"
-                aria-label="Lig seçimi"
-                className="absolute left-0 top-full mt-2 w-full sm:w-[360px] max-h-80 overflow-y-auto z-30 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 flex flex-col gap-[10px]"
-              >
-                {categories.map((category) => {
-                  const active = selectedCategory === category;
-                  const catCount = albumCountByCategory.get(category.toLowerCase()) || 0;
-                  return (
-                    <button
-                      key={category}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onClick={() => {
-                        setSelectedCategory(category);
-                        setLeagueMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-lg text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
-                          : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <LeagueLogoBadge
-                          slug={resolveLeagueSlug(category)}
-                          name={category}
-                          sizeClassName="w-6 h-6"
-                        />
-                        <span className="truncate">{category}</span>
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`font-mono text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
-                            active
-                              ? 'bg-[var(--bg-surface)]/80 text-[var(--accent-text)]'
-                              : 'bg-[var(--bg-category-bar)] text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {catCount}
-                        </span>
-                        {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
+      {(selectedCategory !== 'Tümü' || isSearching) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
           {selectedCategory !== 'Tümü' && (
             <button
               type="button"
@@ -454,33 +456,32 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                 setSelectedCategory('Tümü');
                 setLeagueMenuOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-transparent text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Tüm Ligleri Göster</span>
             </button>
           )}
+          {isSearching && (
+            <div className="text-xs text-zinc-600 dark:text-zinc-300">
+              {searchingRemote ? (
+                <span>Aranıyor...</span>
+              ) : (
+                <>
+                  <span className="font-mono font-bold text-amber-700 dark:text-accent">
+                    {matchedPhotos.length}
+                  </span>{' '}
+                  fotoğraf ·{' '}
+                  <span className="font-mono font-bold text-zinc-950 dark:text-white">
+                    {filteredAlbums.length}
+                  </span>{' '}
+                  albüm bulundu
+                </>
+              )}
+            </div>
+          )}
         </div>
-
-        {isSearching && (
-          <div className="text-xs text-zinc-600 dark:text-zinc-300">
-            {searchingRemote ? (
-              <span>Aranıyor...</span>
-            ) : (
-              <>
-                <span className="font-mono font-bold text-amber-700 dark:text-accent">
-                  {matchedPhotos.length}
-                </span>{' '}
-                fotoğraf ·{' '}
-                <span className="font-mono font-bold text-zinc-950 dark:text-white">
-                  {filteredAlbums.length}
-                </span>{' '}
-                albüm bulundu
-              </>
-            )}
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Matched Photos by Global Code / Filename */}
       {isSearching && matchedPhotos.length > 0 && (
@@ -668,48 +669,43 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
             </h3>
           )}
 
-          {!isDedicatedPage && (
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-[12.5px] sm:text-[13px] text-[var(--text-muted)]">
-                <Calendar className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                <span>
-                  {isSearching
-                    ? `${filteredAlbums.length} albüm eşleşti`
-                    : `${t('lastMonthAlbumsNote')} · ${filteredAlbums.length}`}
-                </span>
-              </div>
-
-              {filteredAlbums.length > 1 && (
-                <div className="hidden sm:flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => scrollCarousel(-1)}
-                    aria-label="Önceki albümler"
-                    className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors duration-150 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollCarousel(1)}
-                    aria-label="Sonraki albümler"
-                    className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700/85 bg-white dark:bg-[#181A22] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-accent/60 hover:text-accent transition-colors duration-150 cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
+          {!isDedicatedPage && isSearching && (
+            <div className="mb-4 flex items-center gap-2 text-[12.5px] sm:text-[13px] text-[var(--text-muted)]">
+              <Calendar className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+              <span>{`${filteredAlbums.length} albüm eşleşti`}</span>
             </div>
           )}
 
-          <div
-            ref={carouselRef}
-            className={
-              isDedicatedPage
-                ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6'
-                : 'flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar'
-            }
-          >
+          <div className={isDedicatedPage ? undefined : 'relative'}>
+            {!isDedicatedPage && filteredAlbums.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => scrollCarousel(-1)}
+                  aria-label="Önceki albümler"
+                  className="flex items-center justify-center absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-md border border-white/20 text-white shadow-lg transition-all duration-150 hover:scale-105 hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollCarousel(1)}
+                  aria-label="Sonraki albümler"
+                  className="flex items-center justify-center absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-md border border-white/20 text-white shadow-lg transition-all duration-150 hover:scale-105 hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            <div
+              ref={carouselRef}
+              className={
+                isDedicatedPage
+                  ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6'
+                  : 'flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar'
+              }
+            >
             {filteredAlbums.map((album) => {
               const count = photoCountByAlbum.get(album.id) ?? album.photoCount ?? 0;
               const firstPhoto = photos.find((p) => p.albumId === album.id);
@@ -867,6 +863,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
                 </article>
               );
             })}
+            </div>
           </div>
         </div>
       )}

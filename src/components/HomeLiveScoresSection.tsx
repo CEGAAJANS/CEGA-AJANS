@@ -776,16 +776,18 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
         {/* SINGLE UNIFIED PANEL */}
         <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
           {/* Primary Header / Category Bar */}
-          <div className="-mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-4 mb-4 rounded-t-[11px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+          <div className="-mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-4 mb-4 rounded-t-[11px] bg-[var(--bg-category-bar)] border-b border-[var(--border-subtle)] flex flex-col xl:flex-row xl:items-center justify-between gap-3 xl:gap-2.5">
             {/* Title + Live Indicator */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Trophy className="w-5 h-5 text-red-500 shrink-0" />
-                <h2 className="font-display text-[1.15rem] font-bold text-[var(--text-main)] tracking-tight truncate">
-                  {t('liveScoreCenter')}
+            <div className="flex items-center justify-between gap-2.5 sm:gap-3 min-w-0 shrink-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-none">
+                <h2 className="inline-flex items-center justify-center sm:justify-start gap-2 px-3.5 xl:px-3 py-2 rounded-[9px] bg-[var(--accent)] text-[#090B10] font-display text-[1rem] sm:text-[1.05rem] xl:text-[0.95rem] font-extrabold uppercase tracking-[0.04em] shadow-xs min-w-0 flex-1 sm:flex-none max-w-full">
+                  <Trophy className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    {t('liveScoreCenter').toLocaleUpperCase(lang === 'en' ? 'en-US' : 'tr-TR')}
+                  </span>
                 </h2>
                 {visibleLiveCount > 0 && activeTab === 'leagues' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[11px] font-mono font-bold text-red-600 dark:text-red-400 shrink-0">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[11px] font-mono font-bold text-red-600 dark:text-red-400 shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                     <span>
                       {visibleLiveCount} {t('liveBadge')}
@@ -807,12 +809,12 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
             </div>
 
             {/* Right Controls: Time Segmented Control + Single League Select + Standings Toggle */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-[10px] w-full xl:w-auto">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap xl:flex-nowrap items-stretch sm:items-center gap-[10px] xl:gap-1.5 w-full xl:w-auto xl:min-w-0">
               {activeTab === 'leagues' && (
                 <div
                   role="tablist"
                   aria-label="Maç zaman filtresi"
-                  className="grid grid-cols-3 sm:inline-flex items-center gap-[10px] w-full sm:w-auto shrink-0"
+                  className="grid grid-cols-3 sm:inline-flex items-center gap-[10px] xl:gap-1 w-full sm:w-auto shrink-0"
                 >
                   {(
                     [
@@ -829,7 +831,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                         role="tab"
                         aria-selected={active}
                         onClick={() => setUserTimeFilter(tab.id)}
-                        className={`px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 whitespace-nowrap text-center cursor-pointer ${
+                        className={`px-[14px] xl:px-2.5 py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 whitespace-nowrap text-center cursor-pointer ${
                           active
                             ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                             : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -857,10 +859,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                 allOptionLabel={t('allLeagues')}
                 allCount={activeTab === 'leagues' ? baseTimePool.length : undefined}
                 allFirst
-                className="w-full sm:w-[250px] xl:w-[268px]"
+                className="w-full sm:w-[230px] xl:w-[210px] shrink-0"
               />
 
-              <div className="grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-[10px]">
+              <div className="grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-[10px] xl:gap-1.5 shrink-0">
                 {/* Switch Inline Between Match Cards & Standings Table */}
                 <button
                   type="button"
@@ -877,7 +879,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                       setActiveTab('leagues');
                     }
                   }}
-                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] border text-xs font-bold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[44px] xl:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-[14px] xl:px-3 py-[8px] rounded-[12px] border text-xs font-bold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'standings'
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent-text)]'
@@ -908,7 +910,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                           : leagueFilter
                     )
                   }
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-[14px] py-[8px] rounded-[12px] bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] xl:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-[14px] xl:px-3 py-[8px] rounded-[12px] bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{t('fixturesAndResults')}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" />

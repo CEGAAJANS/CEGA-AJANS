@@ -22,7 +22,7 @@ const FORMAT_DIMENSIONS: Record<CardAspectFormat, { width: number; height: numbe
   story: { width: 1080, height: 1920, label: '1080×1920 (Hikâye)' },
 };
 
-const BRAND_LOGO_URL = '/assets/aistudio/LOGO_ORJ_G_LGEL__4e3e3a94.png';
+const BRAND_LOGO_URL = '/assets/aistudio/CegaWeb_Logo_Yeni_cf1618aa.png';
 
 interface TeamDualColors {
   homePrimary: string;

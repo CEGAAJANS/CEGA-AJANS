@@ -39,7 +39,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
   onShareArticle,
   onOpenAllNews,
 }) => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const carouselRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef<{ startX: number; scrollLeft: number; dragged: boolean } | null>(null);
 
@@ -58,43 +58,19 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
       className="perf-offscreen-section"
     >
       <div className="site-container">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
-              <Newspaper className="w-3.5 h-3.5" />
-              <span>{t('newsBrandLabel')}</span>
-            </div>
-            <h2 className="mt-1.5 font-display text-[1.15rem] font-bold text-[var(--text-main)] tracking-tight text-balance">
-              {t('navNews')}
+        <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-category-bar)] px-3 sm:px-4 py-3 flex flex-row items-center justify-between gap-2.5 sm:gap-3.5">
+          <div className="flex items-center min-w-0">
+            <h2 className="inline-flex items-center gap-2 sm:gap-2.5 px-3 sm:px-4 py-2 rounded-[9px] bg-[var(--accent)] text-[#090B10] font-display text-[0.95rem] sm:text-[1.12rem] font-extrabold uppercase tracking-[0.04em] shadow-xs text-balance shrink-0">
+              <Newspaper className="w-4 h-4 shrink-0" />
+              <span>{t('navNews').toLocaleUpperCase(lang === 'en' ? 'en-US' : 'tr-TR')}</span>
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            {recentNews.length > 1 && (
-              <div className="hidden sm:flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => scrollCarousel(-1)}
-                  aria-label="Önceki haberler"
-                  className="w-9 h-9 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollCarousel(1)}
-                  aria-label="Sonraki haberler"
-                  className="w-9 h-9 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenAllNews}
-              className="inline-flex items-center gap-2 px-[14px] py-[8px] rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-[14px] py-[8px] rounded-[10px] sm:rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t('allNews')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -145,40 +121,61 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
             )}
           </div>
         ) : (
-          <div
-            ref={carouselRef}
-            onPointerDown={(e) => {
-              if (e.pointerType !== 'mouse' || e.button !== 0 || !carouselRef.current) return;
-              dragStateRef.current = {
-                startX: e.clientX,
-                scrollLeft: carouselRef.current.scrollLeft,
-                dragged: false,
-              };
-            }}
-            onPointerMove={(e) => {
-              const st = dragStateRef.current;
-              if (!st || e.pointerType !== 'mouse' || !carouselRef.current) return;
-              const dx = e.clientX - st.startX;
-              if (Math.abs(dx) > 6) st.dragged = true;
-              carouselRef.current.scrollLeft = st.scrollLeft - dx;
-            }}
-            onPointerUp={() => {
-              window.setTimeout(() => {
+          <div className="relative mt-7">
+            {recentNews.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => scrollCarousel(-1)}
+                  aria-label="Önceki haberler"
+                  className="flex items-center justify-center absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-md border border-white/20 text-white shadow-lg transition-all duration-150 hover:scale-105 hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollCarousel(1)}
+                  aria-label="Sonraki haberler"
+                  className="flex items-center justify-center absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-md border border-white/20 text-white shadow-lg transition-all duration-150 hover:scale-105 hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+            <div
+              ref={carouselRef}
+              onPointerDown={(e) => {
+                if (e.pointerType !== 'mouse' || e.button !== 0 || !carouselRef.current) return;
+                dragStateRef.current = {
+                  startX: e.clientX,
+                  scrollLeft: carouselRef.current.scrollLeft,
+                  dragged: false,
+                };
+              }}
+              onPointerMove={(e) => {
+                const st = dragStateRef.current;
+                if (!st || e.pointerType !== 'mouse' || !carouselRef.current) return;
+                const dx = e.clientX - st.startX;
+                if (Math.abs(dx) > 6) st.dragged = true;
+                carouselRef.current.scrollLeft = st.scrollLeft - dx;
+              }}
+              onPointerUp={() => {
+                window.setTimeout(() => {
+                  dragStateRef.current = null;
+                }, 0);
+              }}
+              onPointerCancel={() => {
                 dragStateRef.current = null;
-              }, 0);
-            }}
-            onPointerCancel={() => {
-              dragStateRef.current = null;
-            }}
-            onClickCapture={(e) => {
-              if (dragStateRef.current?.dragged) {
-                e.preventDefault();
-                e.stopPropagation();
-                dragStateRef.current.dragged = false;
-              }
-            }}
-            className="mt-7 flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar select-none"
-          >
+              }}
+              onClickCapture={(e) => {
+                if (dragStateRef.current?.dragged) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dragStateRef.current.dragged = false;
+                }
+              }}
+              className="flex items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 no-scrollbar select-none"
+            >
             {recentNews.map((article) => (
               <article
                 key={article.id}
@@ -247,6 +244,7 @@ export const NewsSection: React.FC<NewsSectionProps> = React.memo(({
                 </div>
               </article>
             ))}
+            </div>
           </div>
         )}
       </div>

@@ -85,7 +85,7 @@
     <link
       rel="preload"
       as="image"
-      href="/assets/cegaajans-logo-2026.webp"
+      href="/assets/aistudio/CegaWeb_Logo_Yeni_cf1618aa.png"
       fetchpriority="high"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -96,7 +96,7 @@
     />
     <style>
       html, body {
-        background-color: #05070a;
+        background-color: #090b10;
         margin: 0;
         padding: 0;
       }
@@ -108,7 +108,8 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: radial-gradient(circle at 50% 45%, #121722 0%, #05070a 65%, #000000 100%);
+        background-color: #090b10;
+        background-image: radial-gradient(62% 46% at 50% 50%, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 100%);
         perspective: 1100px;
         opacity: 1;
         visibility: visible;
@@ -128,32 +129,27 @@
         justify-content: center;
         transform-style: preserve-3d;
       }
-      .cega-splash-aura {
-        position: absolute;
-        width: clamp(220px, 52vw, 340px);
-        height: clamp(110px, 26vw, 170px);
-        border-radius: 9999px;
-        background: radial-gradient(circle, rgba(250, 204, 21, 0.24) 0%, rgba(250, 204, 21, 0) 70%);
-        filter: blur(22px);
-        pointer-events: none;
-      }
-      .cega-splash-logo {
+      .cega-splash-logo-frame {
         position: relative;
-        width: clamp(190px, 46vw, 280px);
-        height: auto;
+        width: clamp(220px, 56vw, 330px);
+        aspect-ratio: 1474 / 464;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         transform-style: preserve-3d;
         will-change: transform;
-        filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 22px rgba(250, 204, 21, 0.34));
+        filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.52));
         animation: cega-logo-spin-3d 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
       }
-      .cega-splash-shadow {
-        margin-top: 22px;
-        width: clamp(110px, 28vw, 165px);
-        height: 12px;
-        border-radius: 9999px;
-        background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85) 0%, rgba(250, 204, 21, 0.14) 45%, rgba(0, 0, 0, 0) 75%);
-        filter: blur(4px);
-        animation: cega-shadow-pulse 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      .cega-splash-logo-img {
+        width: 102%;
+        max-width: none;
+        height: auto;
+        display: block;
+        transform: translateY(-1.8%);
+        pointer-events: none;
+        user-select: none;
       }
       @keyframes cega-logo-spin-3d {
         0% {
@@ -166,19 +162,8 @@
           transform: rotateY(360deg) rotateX(6deg) scale(1);
         }
       }
-      @keyframes cega-shadow-pulse {
-        0%, 100% {
-          transform: scaleX(1);
-          opacity: 0.9;
-        }
-        50% {
-          transform: scaleX(0.68);
-          opacity: 0.55;
-        }
-      }
       @media (prefers-reduced-motion: reduce) {
-        .cega-splash-logo,
-        .cega-splash-shadow {
+        .cega-splash-logo-frame {
           animation: none;
         }
       }
@@ -187,17 +172,17 @@
   <body class="bg-[var(--bg-page)] text-[var(--text-main)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--accent)]">
     <div id="cega-boot-splash" aria-hidden="true">
       <div class="cega-splash-stage">
-        <div class="cega-splash-aura"></div>
-        <img
-          src="/assets/cegaajans-logo-2026.webp"
-          alt="CegaAjans"
-          width="512"
-          height="172"
-          fetchpriority="high"
-          decoding="sync"
-          class="cega-splash-logo"
-        />
-        <div class="cega-splash-shadow"></div>
+        <div class="cega-splash-logo-frame">
+          <img
+            src="/assets/aistudio/CegaWeb_Logo_Yeni_cf1618aa.png"
+            alt="CegaAjans"
+            width="1500"
+            height="1500"
+            fetchpriority="high"
+            decoding="sync"
+            class="cega-splash-logo-img"
+          />
+        </div>
       </div>
     </div>
     <script>

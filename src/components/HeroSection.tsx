@@ -181,23 +181,29 @@ export const HeroSection: React.FC<HeroSectionProps> = React.memo(({
                   {t('heroDesc')}
                 </p>
 
-                <div className="mt-5 flex flex-wrap items-center gap-3">
+                <div
+                  className={
+                    activeSlide
+                      ? 'mt-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3'
+                      : 'mt-5 flex items-center'
+                  }
+                >
                   <button
                     type="button"
                     onClick={onExploreAlbums}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 sm:h-auto px-2 sm:px-5 py-2.5 rounded-xl bg-accent text-accent-fg text-[12px] sm:text-sm font-bold hover:bg-accent-hover transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
-                    <span>{t('exploreAlbums')}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <span className="truncate">{t('exploreAlbums')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                   </button>
 
                   {activeSlide && (
                     <button
                       type="button"
                       onClick={() => onSelectAlbum(activeSlide.album)}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 sm:h-auto px-2 sm:px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-[12px] sm:text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
-                      <span>{t('inspectSelectedAlbum')}</span>
+                      <span className="truncate">{t('inspectSelectedAlbum')}</span>
                     </button>
                   )}
                 </div>
