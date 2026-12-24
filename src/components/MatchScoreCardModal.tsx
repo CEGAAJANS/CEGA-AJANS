@@ -599,7 +599,7 @@ function computeHeaderMetrics(
   brandImg: HTMLImageElement | null,
   match: KtffMatchItem
 ): HeaderLayoutMetrics {
-  const topY = isStory ? 62 : 40;
+  const topY = isStory ? 120 : 84;
   const processedBrand = buildProcessedBrandCanvas(brandImg);
 
   let brandDrawW = 0;
@@ -607,14 +607,14 @@ function computeHeaderMetrics(
   let textStartY = topY;
 
   if (processedBrand) {
-    const maxW = isStory ? 470 : 390;
-    const maxH = isStory ? 148 : 118;
+    const maxW = isStory ? 470 : 380;
+    const maxH = isStory ? 148 : 110;
     const scale = Math.min(maxW / processedBrand.width, maxH / processedBrand.height);
     brandDrawW = processedBrand.width * scale;
     brandDrawH = processedBrand.height * scale;
-    textStartY = topY + brandDrawH + (isStory ? 26 : 16);
+    textStartY = topY + brandDrawH + (isStory ? 24 : 14);
   } else {
-    textStartY = topY + (isStory ? 60 : 50);
+    textStartY = topY + (isStory ? 60 : 48);
   }
 
   const leagueTitle = (match.leagueName || 'CEGAAJANS').toLocaleUpperCase('tr-TR');
@@ -782,8 +782,8 @@ function computeStoryCardBox(
   const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
   const maxGoalRows = Math.max(homeGoals.length, awayGoals.length);
 
-  const footerReserve = 158;
-  const stageTop = headerBottomY + 26;
+  const footerReserve = 216;
+  const stageTop = headerBottomY + 24;
   const stageBottom = height - footerReserve;
   const availableH = stageBottom - stageTop;
 
@@ -791,9 +791,9 @@ function computeStoryCardBox(
   const scorersGap = hasGoals ? 28 : 0;
 
   const maxCardH = availableH - scorersCardH - scorersGap;
-  const cardH = Math.min(890, Math.max(760, maxCardH));
+  const cardH = Math.min(880, Math.max(750, maxCardH));
   const combinedH = cardH + scorersGap + scorersCardH;
-  const cardY = Math.max(stageTop, stageTop + (availableH - combinedH) * 0.45);
+  const cardY = Math.max(stageTop, stageTop + (availableH - combinedH) * 0.48);
   return { cardY, cardH };
 }
 
@@ -1047,12 +1047,12 @@ function renderStoryVerticalBody(
   if (match.stadium) {
     ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
     ctx.font = '600 24px "Inter", sans-serif';
-    ctx.fillText(match.stadium, cx, height - 102);
+    ctx.fillText(match.stadium, cx, height - 166);
   }
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 25px "Inter", sans-serif';
-  ctx.fillText('www.cegaajansphoto.com', cx, height - 56);
+  ctx.fillText('www.cegaajansphoto.com', cx, height - 118);
   ctx.restore();
 }
 
@@ -1067,15 +1067,15 @@ function computeSquareCardBox(
   const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
   const maxGoalRows = Math.max(homeGoals.length, awayGoals.length);
 
-  const footerReserve = 128;
-  const cardH = 374;
+  const footerReserve = 160;
+  const cardH = 362;
   const scorersCardH = hasGoals ? 34 + maxGoalRows * 31 : 0;
-  const scorersGap = hasGoals ? 22 : 0;
+  const scorersGap = hasGoals ? 20 : 0;
 
-  const stageTop = headerBottomY + 18;
+  const stageTop = headerBottomY + 14;
   const stageBottom = height - footerReserve;
   const combinedH = cardH + scorersGap + scorersCardH;
-  const cardY = Math.max(stageTop, stageTop + (stageBottom - stageTop - combinedH) * 0.46);
+  const cardY = Math.max(stageTop, stageTop + (stageBottom - stageTop - combinedH) * 0.48);
   return { cardY, cardH };
 }
 
@@ -1291,12 +1291,12 @@ function renderSquareHorizontalBody(
   if (match.stadium) {
     ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
     ctx.font = '600 21px "Inter", sans-serif';
-    ctx.fillText(match.stadium, width / 2, height - 92);
+    ctx.fillText(match.stadium, width / 2, height - 130);
   }
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 23px "Inter", sans-serif';
-  ctx.fillText('www.cegaajansphoto.com', width / 2, height - 52);
+  ctx.fillText('www.cegaajansphoto.com', width / 2, height - 92);
   ctx.restore();
 }
 
