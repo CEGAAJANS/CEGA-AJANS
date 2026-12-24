@@ -11,9 +11,9 @@
   --border-strip: #B6C0D2;
   --text-main: #1C2129;
   --text-muted: #555E6D;
-  --accent: #C98A00;
-  --accent-text: #9E6800;
-  --accent-soft: #F9EBC2;
+  --accent: #FACC15;
+  --accent-text: #A16207;
+  --accent-soft: #FEF3C7;
 }
 
 [data-theme="dark"],
@@ -27,9 +27,9 @@ html.dark {
   --border-strip: #424E66;
   --text-main: #E7EAF0;
   --text-muted: #9BA5B7;
-  --accent: #F5B82E;
-  --accent-text: #F5B82E;
-  --accent-soft: #362D18;
+  --accent: #FACC15;
+  --accent-text: #FACC15;
+  --accent-soft: #383012;
 }
 
 @theme {
@@ -37,7 +37,7 @@ html.dark {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-accent: var(--accent);
-  --color-accent-hover: #F5B82E;
+  --color-accent-hover: #FDE047;
   --color-accent-fg: #141820;
 }
 
@@ -52,7 +52,7 @@ html.dark {
     overflow-anchor: none;
     overflow-x: clip;
     overscroll-behavior-x: none;
-    touch-action: pan-y pinch-zoom;
+    touch-action: pan-y;
     width: 100%;
     max-width: 100%;
     -webkit-user-select: none;
@@ -85,6 +85,12 @@ html.dark {
   input, textarea, select {
     -webkit-user-select: text;
     user-select: text;
+  }
+
+  @media (max-width: 1023px) {
+    input, textarea, select {
+      font-size: 16px !important;
+    }
   }
 
   img, canvas, .protected-photo-surface {

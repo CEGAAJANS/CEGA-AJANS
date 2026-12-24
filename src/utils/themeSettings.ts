@@ -1,5 +1,5 @@
 export const THEME_ACCENT_STORAGE_KEY = 'cegaajans_accent_color';
-export const DEFAULT_ACCENT_COLOR = '#F5B82E';
+export const DEFAULT_ACCENT_COLOR = '#FACC15';
 
 export const THEME_MODE_STORAGE_KEY = 'cegaajans_theme_mode';
 export type ThemeMode = 'dark' | 'light';
@@ -16,9 +16,9 @@ export interface AccentPreset {
 export const ACCENT_PRESETS: AccentPreset[] = [
   {
     id: 'gold',
-    name: 'Cega Altını (Varsayılan)',
-    hex: '#F5B82E',
-    hoverHex: '#FAD05A',
+    name: 'Cega Sarısı (Varsayılan)',
+    hex: '#FACC15',
+    hoverHex: '#FDE047',
     fgHex: '#141820',
   },
   {
@@ -161,47 +161,25 @@ export function computeForegroundHex(hex: string): string {
 }
 
 export function loadSavedAccentColor(): string {
-  if (typeof window === 'undefined') return DEFAULT_ACCENT_COLOR;
-  try {
-    const saved = localStorage.getItem(THEME_ACCENT_STORAGE_KEY);
-    if (!saved || saved.trim().toUpperCase() === '#FACC15') {
-      return DEFAULT_ACCENT_COLOR;
-    }
-    return normalizeHexColor(saved);
-  } catch {
-    return DEFAULT_ACCENT_COLOR;
-  }
+  return DEFAULT_ACCENT_COLOR;
 }
 
-export function applyAndSaveAccentColor(hex: string): string {
-  const normalized = normalizeHexColor(hex);
-  const isDefaultGold =
-    normalized === DEFAULT_ACCENT_COLOR || normalized === '#FACC15' || normalized === '#C98A00';
-  const hoverHex = computeHoverHex(normalized);
-  const fgHex = computeForegroundHex(normalized);
-
+export function applyAndSaveAccentColor(_hex?: string): string {
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
-    if (isDefaultGold) {
-      root.style.removeProperty('--accent');
-      root.style.removeProperty('--color-accent');
-      root.style.removeProperty('--color-accent-hover');
-      root.style.removeProperty('--color-accent-fg');
-    } else {
-      root.style.setProperty('--accent', normalized);
-      root.style.setProperty('--color-accent', normalized);
-      root.style.setProperty('--color-accent-hover', hoverHex);
-      root.style.setProperty('--color-accent-fg', fgHex);
-    }
+    root.style.removeProperty('--accent');
+    root.style.removeProperty('--color-accent');
+    root.style.removeProperty('--color-accent-hover');
+    root.style.removeProperty('--color-accent-fg');
   }
 
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(THEME_ACCENT_STORAGE_KEY, normalized);
+      localStorage.setItem(THEME_ACCENT_STORAGE_KEY, DEFAULT_ACCENT_COLOR);
     } catch {
       // Ignore storage errors
     }
   }
 
-  return normalized;
+  return DEFAULT_ACCENT_COLOR;
 }

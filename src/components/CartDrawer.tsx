@@ -12,6 +12,7 @@ import type { Album, CartItem, ContactSettings } from '../types';
 import { ProtectedPhoto } from './ProtectedPhoto';
 import { useLanguage } from '../lib/i18n';
 import { formatAlbumDateTr } from '../data/supabaseCms';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 const MessengerLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -76,6 +77,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [socialNotice, setSocialNotice] = useState<'instagram' | 'messenger' | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+
+  useBodyScrollLock(open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   useEffect(() => {
     return () => {
@@ -198,15 +213,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Sepetim"
-      className="fixed inset-0 z-50 bg-black/80 flex justify-end"
+      className="fixed inset-0 z-50 bg-black/80 flex justify-end overflow-hidden overscroll-none"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md h-full bg-white dark:bg-[#181A22] border-l border-zinc-200 dark:border-zinc-700/85 flex flex-col"
+        className="w-full h-dvh sm:h-full sm:max-w-md bg-white dark:bg-[#181A22] sm:border-l border-zinc-200 dark:border-zinc-700/85 flex flex-col pt-[env(safe-area-inset-top)] sm:pt-0 pb-[env(safe-area-inset-bottom)] sm:pb-0"
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#1E212B] flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#1E212B] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-accent" />
             <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
@@ -224,7 +239,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6">
           {items.length === 0 ? (
             <div className="py-12 text-center space-y-5">
               <ShoppingBag className="w-10 h-10 text-zinc-300 dark:text-zinc-700 mx-auto" />
@@ -351,7 +366,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Örn: Ahmet Yılmaz"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#111319] border border-zinc-300 dark:border-zinc-700/85 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#111319] border border-zinc-300 dark:border-zinc-700/85 text-base sm:text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent"
                   />
                 </div>
 
@@ -364,7 +379,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={customerNote}
                     onChange={(e) => setCustomerNote(e.target.value)}
                     placeholder="Örn: Maç fotoğraflarını orijinal boyutta rica ederim"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#111319] border border-zinc-300 dark:border-zinc-700/85 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#111319] border border-zinc-300 dark:border-zinc-700/85 text-base sm:text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-400 focus:outline-none focus:border-accent"
                   />
                 </div>
 

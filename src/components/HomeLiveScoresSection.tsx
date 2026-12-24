@@ -50,6 +50,7 @@ import {
 import { resolveMatchVenueInfo, type ResolvedKtffVenue } from '../utils/ktffVenues';
 import { FavoriteTeamPickerModal } from './FavoriteTeamPickerModal';
 import { MatchScoreCardModal } from './MatchScoreCardModal';
+import type { SelectedTeamStatsTarget } from './TeamSeasonStatsModal';
 import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { LeagueLogoBadge, LeagueSelectDropdown } from './LeagueSelectDropdown';
@@ -68,6 +69,7 @@ interface HomeLiveScoresSectionProps {
   onToggleReminder: (match: KtffMatchItem, minutesBefore?: number) => void;
   onRefresh: () => void;
   onSelectMatch: (match: KtffMatchItem) => void;
+  onSelectTeamStats?: (target: SelectedTeamStatsTarget) => void;
   onOpenKtffPage: (leagueSlug?: string) => void;
   onOpenTeamCompare?: () => void;
 }
@@ -251,6 +253,7 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
   onToggleReminder,
   onRefresh,
   onSelectMatch,
+  onSelectTeamStats,
   onOpenKtffPage,
   onOpenTeamCompare,
 }) => {
@@ -1204,13 +1207,41 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                     <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700/60 text-[11px] sm:text-sm">
                       {activeStandingsResult.rows.map((row) => {
                         const isFavRow = isFavoriteTeamMatchName(row.team, favoriteTeam);
+                        const openTeamStats = () => {
+                          if (!onSelectTeamStats) return;
+                          onSelectTeamStats({
+                            teamName: row.team,
+                            leagueSlug: activeStandingsLeague?.slug || standingsLeagueSlug,
+                            leagueName: activeStandingsLeague?.name,
+                            logoUrl: row.logoUrl,
+                          });
+                        };
                         return (
                           <tr
                             key={row.team}
-                            className={`transition-colors ${
+                            role={onSelectTeamStats ? 'button' : undefined}
+                            tabIndex={onSelectTeamStats ? 0 : undefined}
+                            onClick={openTeamStats}
+                            onKeyDown={(e) => {
+                              if (!onSelectTeamStats) return;
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openTeamStats();
+                              }
+                            }}
+                            title={
+                              onSelectTeamStats
+                                ? lang === 'en'
+                                  ? `${row.team} — View season stats`
+                                  : `${row.team} — Sezon istatistiklerini gör`
+                                : undefined
+                            }
+                            className={`group transition-colors ${
+                              onSelectTeamStats ? 'cursor-pointer' : ''
+                            } ${
                               isFavRow
-                                ? 'bg-amber-500/10 dark:bg-amber-500/12'
-                                : 'hover:bg-zinc-100/80 dark:hover:bg-white/[0.03]'
+                                ? 'bg-amber-500/10 dark:bg-amber-500/12 hover:bg-amber-500/16'
+                                : 'hover:bg-zinc-100/80 dark:hover:bg-white/[0.04]'
                             }`}
                           >
                             <td className="py-2 sm:py-2.5 pl-2.5 pr-0.5 sm:px-5 font-mono font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
@@ -1238,10 +1269,10 @@ export const HomeLiveScoresSection: React.FC<HomeLiveScoresSectionProps> = React
                                   shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                                 />
                                 <span
-                                  className={`truncate sm:max-w-none ${
+                                  className={`truncate sm:max-w-none transition-colors ${
                                     isFavRow
                                       ? 'font-bold text-amber-800 dark:text-amber-300'
-                                      : 'font-semibold text-zinc-950 dark:text-white'
+                                      : 'font-semibold text-zinc-950 dark:text-white group-hover:text-[var(--accent-text)]'
                                   }`}
                                 >
                                   {row.team}

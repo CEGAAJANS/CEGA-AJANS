@@ -5,7 +5,8 @@ import type { KtffMatchItem } from '../types';
 import { findKtffTeamLogo } from '../data/ktffStaticData';
 import {
   adjustHexLuminance,
-  mixHexColors,
+  colorDistance,
+  hexToRgb,
   resolveMatchSplitColors,
 } from '../utils/teamColorExtractor';
 
@@ -207,367 +208,372 @@ function buildProcessedBrandCanvas(brandImg: HTMLImageElement | null): HTMLCanva
   }
 }
 
-/**
- * Strips any contiguous outer white canvas around a club crest via edge flood-fill
- * while preserving 100% of the club's true original colors and internal white stars/stripes.
- */
-function buildOriginalWingCrestCanvas(crestImg: HTMLImageElement | null): HTMLCanvasElement | null {
-  if (!crestImg || typeof document === 'undefined') return null;
-  try {
-    const size = 512;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-
-    const pad = 6;
-    const innerMax = size - pad * 2;
-    const imgW = crestImg.naturalWidth || crestImg.width || innerMax;
-    const imgH = crestImg.naturalHeight || crestImg.height || innerMax;
-    const scale = Math.min(innerMax / imgW, innerMax / imgH);
-    const drawW = imgW * scale;
-    const drawH = imgH * scale;
-    ctx.drawImage(crestImg, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
-
-    // Check if the original image has opaque white corners (e.g. square white box)
-    // rather than an already-transparent PNG background.
-    const imgData = ctx.getImageData(0, 0, size, size);
-    const data = imgData.data;
-
-    const checkOpaqueWhite = (x: number, y: number): boolean => {
-      const p = (y * size + x) * 4;
-      const a = data[p + 3];
-      if (a < 200) return false;
-      const r = data[p];
-      const g = data[p + 1];
-      const b = data[p + 2];
-      return Math.min(r, g, b) > 225 && Math.max(r, g, b) - Math.min(r, g, b) < 28;
-    };
-
-    const inset = pad + 2;
-    const hasWhiteBoxBg =
-      checkOpaqueWhite(inset, inset) ||
-      checkOpaqueWhite(size - 1 - inset, inset) ||
-      checkOpaqueWhite(inset, size - 1 - inset) ||
-      checkOpaqueWhite(size - 1 - inset, size - 1 - inset);
-
-    if (!hasWhiteBoxBg) {
-      return canvas;
-    }
-
-    const total = size * size;
-    const visited = new Uint8Array(total);
-    const queue = new Int32Array(total);
-    let head = 0;
-    let tail = 0;
-
-    const isOuterBgPixel = (idx: number): boolean => {
-      const p = idx * 4;
-      const a = data[p + 3];
-      if (a < 24) return true;
-      const r = data[p];
-      const g = data[p + 1];
-      const b = data[p + 2];
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      return min > 228 && max - min < 26;
-    };
-
-    const enqueue = (idx: number) => {
-      if (idx < 0 || idx >= total || visited[idx]) return;
-      if (!isOuterBgPixel(idx)) return;
-      visited[idx] = 1;
-      queue[tail++] = idx;
-    };
-
-    for (let x = 0; x < size; x += 1) {
-      enqueue(x);
-      enqueue((size - 1) * size + x);
-    }
-    for (let y = 1; y < size - 1; y += 1) {
-      enqueue(y * size);
-      enqueue(y * size + (size - 1));
-    }
-
-    while (head < tail) {
-      const curr = queue[head++];
-      data[curr * 4 + 3] = 0;
-      const cx = curr % size;
-      const cy = (curr - cx) / size;
-      if (cx > 0) enqueue(curr - 1);
-      if (cx + 1 < size) enqueue(curr + 1);
-      if (cy > 0) enqueue(curr - size);
-      if (cy + 1 < size) enqueue(curr + size);
-    }
-
-    ctx.putImageData(imgData, 0, 0);
-    return canvas;
-  } catch {
-    return null;
-  }
-}
-
-function drawDiagonalWatermarkTextFallback(
-  ctx: CanvasRenderingContext2D,
-  teamName: string,
-  cx: number,
-  cy: number,
-  radius: number
-) {
-  ctx.save();
-  ctx.globalAlpha = 0.18;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
-  ctx.shadowBlur = 12;
-  ctx.strokeStyle = '#F8FAFC';
-  ctx.fillStyle = '#F8FAFC';
-  ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.font = `900 ${Math.round(radius * 0.65)}px "Plus Jakarta Sans", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(getTeamInitials(teamName), cx, cy + 6);
-  ctx.restore();
+function hexToRgba(hex: string, alpha: number): string {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /**
- * Draws a wide, soft shaded blend band centered right on the dividing seam line
- * so the two clubs' dual-color halves transition smoothly with depth instead of clashing.
+ * Builds an offscreen silky Gaussian-blurred mist layer in club colors along opposite
+ * flanks so the gradient transitions smoothly without hard circles or muddy clashing.
  */
-function drawFeatheredSeamBlend(
-  ctx: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  bandWidth: number
-) {
-  const mx = (x1 + x2) / 2;
-  const my = (y1 + y2) / 2;
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  // Unit perpendicular normal to seam line
-  const nx = -dy / len;
-  const ny = dx / len;
-  const half = bandWidth / 2;
-
-  ctx.save();
-  const seamShadowGrad = ctx.createLinearGradient(
-    mx - nx * half,
-    my - ny * half,
-    mx + nx * half,
-    my + ny * half
-  );
-  seamShadowGrad.addColorStop(0, 'rgba(6, 9, 15, 0)');
-  seamShadowGrad.addColorStop(0.28, 'rgba(6, 9, 15, 0.24)');
-  seamShadowGrad.addColorStop(0.5, 'rgba(6, 9, 15, 0.56)');
-  seamShadowGrad.addColorStop(0.72, 'rgba(6, 9, 15, 0.24)');
-  seamShadowGrad.addColorStop(1, 'rgba(6, 9, 15, 0)');
-
-  ctx.strokeStyle = seamShadowGrad;
-  ctx.lineWidth = bandWidth;
-  ctx.lineCap = 'butt';
-  ctx.beginPath();
-  ctx.moveTo(x1 - (dx / len) * 240, y1 - (dy / len) * 240);
-  ctx.lineTo(x2 + (dx / len) * 240, y2 + (dy / len) * 240);
-  ctx.stroke();
-
-  // Whisper-thin center glint
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-/**
- * Tiles the club's real original full-color crest in a staggered, gently angled
- * editorial sports pattern across that club's dual-color background half.
- */
-function drawRepeatedCrestMosaic(
-  ctx: CanvasRenderingContext2D,
+function buildSilkyFlankMistLayer(
   width: number,
   height: number,
   isStory: boolean,
-  wingCrest: HTMLCanvasElement | null,
-  teamName: string
-) {
-  const logoSize = isStory ? 112 : 104;
-  const stepX = isStory ? 236 : 218;
-  const stepY = isStory ? 210 : 196;
-  const half = logoSize / 2;
-  const margin = 360;
-
-  ctx.save();
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate((-10 * Math.PI) / 180);
-  ctx.translate(-width / 2, -height / 2);
-
-  if (wingCrest) {
-    ctx.globalAlpha = 0.17;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
-    ctx.shadowBlur = 8;
-  } else {
-    ctx.globalAlpha = 0.10;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.lineWidth = 3.5;
-    ctx.font = `900 ${Math.round(logoSize * 0.36)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-  }
-
-  let row = 0;
-  for (let y = -margin; y <= height + margin; y += stepY) {
-    const rowOffset = row % 2 === 1 ? stepX * 0.5 : 0;
-    for (let x = -margin + rowOffset; x <= width + margin; x += stepX) {
-      if (wingCrest) {
-        ctx.drawImage(wingCrest, x - half, y - half, logoSize, logoSize);
-      } else {
-        ctx.beginPath();
-        ctx.arc(x, y, logoSize * 0.42, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillText(getTeamInitials(teamName), x, y + 2);
-      }
-    }
-    row += 1;
-  }
-
-  ctx.restore();
-}
-
-function drawDesign07Backdrop(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  isStory: boolean,
-  colors: TeamDualColors,
-  homeImg: HTMLImageElement | null,
-  awayImg: HTMLImageElement | null,
-  homeTeam: string,
-  awayTeam: string
-) {
+  colors: TeamDualColors
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
   const { homePrimary, homeSecondary, awayPrimary, awaySecondary } = colors;
-  const homeMid = mixHexColors(homePrimary, homeSecondary, 0.48);
-  const awayMid = mixHexColors(awayPrimary, awaySecondary, 0.48);
 
-  // Seam coordinates:
-  // Story (1080x1920): gentle slanted horizontal split matching vertical Home-top / Away-bottom layout
-  // Square (1080x1080): diagonal split matching horizontal Home-left / Away-right layout
-  const sX1 = isStory ? 0 : width * 0.72;
-  const sY1 = isStory ? height * 0.555 : 0;
-  const sX2 = isStory ? width : width * 0.28;
-  const sY2 = isStory ? height * 0.445 : height;
+  const scale = 0.25;
+  const mw = Math.max(120, Math.round(width * scale));
+  const mh = Math.max(120, Math.round(height * scale));
+  const mistCanvas = document.createElement('canvas');
+  mistCanvas.width = mw;
+  mistCanvas.height = mh;
+  const mctx = mistCanvas.getContext('2d');
+  if (!mctx) return null;
 
-  // 1. Home Half (Dual-Color Shaded Gradient + Repeated Original Home Crests)
-  ctx.save();
-  ctx.beginPath();
-  if (isStory) {
-    ctx.moveTo(0, 0);
-    ctx.lineTo(width, 0);
-    ctx.lineTo(sX2, sY2);
-    ctx.lineTo(sX1, sY1);
-  } else {
-    ctx.moveTo(0, 0);
-    ctx.lineTo(sX1, sY1);
-    ctx.lineTo(sX2, sY2);
-    ctx.lineTo(0, height);
+  const homeBright = adjustHexLuminance(homePrimary, +0.20);
+  const awayBright = adjustHexLuminance(awayPrimary, +0.20);
+  const useHomeSec =
+    colorDistance(homeSecondary, awayPrimary) >= 145 &&
+    colorDistance(homeSecondary, homePrimary) >= 75;
+  const useAwaySec =
+    colorDistance(awaySecondary, homePrimary) >= 145 &&
+    colorDistance(awaySecondary, awayPrimary) >= 75;
+
+  const drawLobe = (
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    rotation: number,
+    hex: string,
+    alpha: number
+  ) => {
+    mctx.save();
+    mctx.translate(cx * scale, cy * scale);
+    mctx.rotate(rotation);
+    mctx.scale(1, ry / Math.max(1, rx));
+    const r = rx * scale;
+    const g = mctx.createRadialGradient(0, 0, r * 0.04, 0, 0, r);
+    g.addColorStop(0, hexToRgba(hex, alpha));
+    g.addColorStop(0.5, hexToRgba(hex, alpha * 0.45));
+    g.addColorStop(1, hexToRgba(hex, 0));
+    mctx.fillStyle = g;
+    mctx.beginPath();
+    mctx.arc(0, 0, r, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.restore();
+  };
+
+  mctx.save();
+  if ('filter' in mctx) {
+    mctx.filter = 'blur(26px)';
   }
-  ctx.closePath();
-  ctx.clip();
 
-  const homeGrad = isStory
-    ? ctx.createLinearGradient(width * 0.14, 0, width * 0.86, height * 0.56)
-    : ctx.createLinearGradient(0, 0, width * 0.64, height * 0.86);
-  homeGrad.addColorStop(0, homePrimary);
-  homeGrad.addColorStop(0.52, homeMid);
-  homeGrad.addColorStop(1, homeSecondary);
-  ctx.fillStyle = homeGrad;
-  ctx.fillRect(0, 0, width, height);
+  if (isStory) {
+    // Upper flank mist (Home)
+    drawLobe(width * 0.16, height * 0.25, width * 0.56, height * 0.24, -0.25, homePrimary, 0.78);
+    drawLobe(width * 0.36, height * 0.32, width * 0.44, height * 0.18, 0.2, homeBright, 0.48);
+    if (useHomeSec) {
+      drawLobe(width * 0.78, height * 0.19, width * 0.42, height * 0.16, -0.18, homeSecondary, 0.46);
+    }
 
-  const homeSpot = ctx.createRadialGradient(
-    width * 0.24,
-    isStory ? height * 0.21 : height * 0.25,
-    24,
-    width * 0.24,
-    isStory ? height * 0.21 : height * 0.25,
-    width * 0.72
-  );
-  homeSpot.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
-  homeSpot.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = homeSpot;
-  ctx.fillRect(0, 0, width, height);
+    // Lower flank mist (Away)
+    drawLobe(width * 0.84, height * 0.75, width * 0.56, height * 0.24, -0.25, awayPrimary, 0.78);
+    drawLobe(width * 0.64, height * 0.68, width * 0.44, height * 0.18, 0.2, awayBright, 0.48);
+    if (useAwaySec) {
+      drawLobe(width * 0.22, height * 0.81, width * 0.42, height * 0.16, -0.18, awaySecondary, 0.46);
+    }
+  } else {
+    // Left flank mist (Home)
+    drawLobe(width * 0.08, height * 0.50, width * 0.44, height * 0.56, -0.18, homePrimary, 0.84);
+    drawLobe(width * 0.24, height * 0.38, width * 0.34, height * 0.42, 0.24, homeBright, 0.50);
+    if (useHomeSec) {
+      drawLobe(width * 0.14, height * 0.82, width * 0.34, height * 0.34, -0.15, homeSecondary, 0.48);
+    }
 
-  const homeWingCrest = buildOriginalWingCrestCanvas(homeImg);
-  drawRepeatedCrestMosaic(ctx, width, height, isStory, homeWingCrest, homeTeam);
+    // Right flank mist (Away)
+    drawLobe(width * 0.92, height * 0.50, width * 0.44, height * 0.56, -0.18, awayPrimary, 0.84);
+    drawLobe(width * 0.76, height * 0.62, width * 0.34, height * 0.42, 0.24, awayBright, 0.50);
+    if (useAwaySec) {
+      drawLobe(width * 0.86, height * 0.18, width * 0.34, height * 0.34, -0.15, awaySecondary, 0.48);
+    }
+  }
+  mctx.restore();
+
+  return mistCanvas;
+}
+
+/**
+ * Renders crisp architectural tactical football pitch blueprint markings
+ * (outer touchlines, halfway line, center circle, 18-yard & 6-yard penalty boxes,
+ * penalty arcs, spots, and corner quarter-arcs) across the dark slate canvas.
+ */
+function drawTacticalPitchBlueprint(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  isStory: boolean
+) {
+  const padX = isStory ? 56 : 52;
+  const padY = isStory ? 66 : 62;
+  const px = padX;
+  const py = padY;
+  const pw = width - padX * 2;
+  const ph = height - padY * 2;
+  const midX = px + pw / 2;
+  const midY = py + ph / 2;
+
+  // Faint geometric turf stripes aligned with the blueprint
+  ctx.save();
+  const stripeCount = isStory ? 10 : 8;
+  for (let i = 0; i < stripeCount; i += 2) {
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.018)';
+    if (isStory) {
+      const sh = ph / stripeCount;
+      ctx.fillRect(px, py + i * sh, pw, sh);
+    } else {
+      const sw = pw / stripeCount;
+      ctx.fillRect(px + i * sw, py, sw, ph);
+    }
+  }
   ctx.restore();
 
-  // 2. Away Half (Dual-Color Shaded Gradient + Repeated Original Away Crests)
+  // Subtle translucent tactical guidelines
   ctx.save();
-  ctx.beginPath();
-  if (isStory) {
-    ctx.moveTo(sX1, sY1);
-    ctx.lineTo(sX2, sY2);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
-  } else {
-    ctx.moveTo(sX1, sY1);
-    ctx.lineTo(width, 0);
-    ctx.lineTo(width, height);
-    ctx.lineTo(sX2, sY2);
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.30)';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.22)';
+  ctx.shadowBlur = 10;
+
+  // Outer pitch touchlines & goal lines
+  ctx.strokeRect(px, py, pw, ph);
+
+  const cornerR = isStory ? 34 : 30;
+  // 4 Corner quarter-arcs
+  const corners: Array<[number, number, number, number]> = [
+    [px, py, 0, Math.PI * 0.5],
+    [px + pw, py, Math.PI * 0.5, Math.PI],
+    [px + pw, py + ph, Math.PI, Math.PI * 1.5],
+    [px, py + ph, Math.PI * 1.5, Math.PI * 2],
+  ];
+  for (const [cx, cy, a0, a1] of corners) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, cornerR, a0, a1);
+    ctx.stroke();
   }
-  ctx.closePath();
-  ctx.clip();
 
-  const awayGrad = isStory
-    ? ctx.createLinearGradient(width * 0.14, height * 0.45, width * 0.88, height)
-    : ctx.createLinearGradient(width * 0.34, height * 0.14, width, height);
-  awayGrad.addColorStop(0, awaySecondary);
-  awayGrad.addColorStop(0.48, awayMid);
-  awayGrad.addColorStop(1, awayPrimary);
-  ctx.fillStyle = awayGrad;
-  ctx.fillRect(0, 0, width, height);
+  if (isStory) {
+    // Horizontal halfway line + center circle + spot
+    ctx.beginPath();
+    ctx.moveTo(px, midY);
+    ctx.lineTo(px + pw, midY);
+    ctx.stroke();
 
-  const awaySpot = ctx.createRadialGradient(
-    width * 0.76,
-    isStory ? height * 0.77 : height * 0.75,
-    24,
-    width * 0.76,
-    isStory ? height * 0.77 : height * 0.75,
-    width * 0.72
+    const centerR = 162;
+    ctx.beginPath();
+    ctx.arc(midX, midY, centerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(midX, midY, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Penalty boxes top & bottom
+    const boxW = pw * 0.54;
+    const boxH = 228;
+    const goalBoxW = pw * 0.26;
+    const goalBoxH = 86;
+    const penDist = 154;
+    const arcR = 112;
+
+    // Top penalty area
+    ctx.strokeRect(midX - boxW / 2, py, boxW, boxH);
+    ctx.strokeRect(midX - goalBoxW / 2, py, goalBoxW, goalBoxH);
+    ctx.beginPath();
+    ctx.arc(midX, py + penDist, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Clipped top penalty arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py + boxH, pw, ph - boxH);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.arc(midX, py + penDist, arcR, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+
+    // Bottom penalty area
+    ctx.strokeRect(midX - boxW / 2, py + ph - boxH, boxW, boxH);
+    ctx.strokeRect(midX - goalBoxW / 2, py + ph - goalBoxH, goalBoxW, goalBoxH);
+    ctx.beginPath();
+    ctx.arc(midX, py + ph - penDist, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Clipped bottom penalty arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, pw, ph - boxH);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.arc(midX, py + ph - penDist, arcR, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    // Vertical halfway line + center circle + spot
+    ctx.beginPath();
+    ctx.moveTo(midX, py);
+    ctx.lineTo(midX, py + ph);
+    ctx.stroke();
+
+    const centerR = 148;
+    ctx.beginPath();
+    ctx.arc(midX, midY, centerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(midX, midY, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Penalty boxes left & right
+    const boxW = 192;
+    const boxH = ph * 0.48;
+    const goalBoxW = 72;
+    const goalBoxH = ph * 0.23;
+    const penDist = 132;
+    const arcR = 104;
+
+    // Left penalty area
+    ctx.strokeRect(px, midY - boxH / 2, boxW, boxH);
+    ctx.strokeRect(px, midY - goalBoxH / 2, goalBoxW, goalBoxH);
+    ctx.beginPath();
+    ctx.arc(px + penDist, midY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Clipped left penalty arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px + boxW, py, pw - boxW, ph);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.arc(px + penDist, midY, arcR, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // Right penalty area
+    ctx.strokeRect(px + pw - boxW, midY - boxH / 2, boxW, boxH);
+    ctx.strokeRect(px + pw - goalBoxW, midY - goalBoxH / 2, goalBoxW, goalBoxH);
+    ctx.beginPath();
+    ctx.arc(px + pw - penDist, midY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Clipped right penalty arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, pw - boxW, ph);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.arc(px + pw - penDist, midY, arcR, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawTacticalSmokeBackdrop(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  isStory: boolean,
+  colors: TeamDualColors
+) {
+  // 1. Deep charcoal-slate architectural stadium canvas
+  const baseGrad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.44,
+    width * 0.08,
+    width * 0.5,
+    height * 0.5,
+    Math.max(width, height) * 0.80
   );
-  awaySpot.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
-  awaySpot.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = awaySpot;
+  baseGrad.addColorStop(0, '#161E2E');
+  baseGrad.addColorStop(0.55, '#0E131F');
+  baseGrad.addColorStop(1, '#070A11');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, width, height);
 
-  const awayWingCrest = buildOriginalWingCrestCanvas(awayImg);
-  drawRepeatedCrestMosaic(ctx, width, height, isStory, awayWingCrest, awayTeam);
+  // 2. Smooth Gaussian-blurred mist clouds hugging each team's flank
+  const mistLayer = buildSilkyFlankMistLayer(width, height, isStory, colors);
+  if (mistLayer) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 0.90;
+    ctx.drawImage(mistLayer, 0, 0, width, height);
+
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.28;
+    ctx.drawImage(mistLayer, 0, 0, width, height);
+    ctx.restore();
+  }
+
+  // 3. Soft center slate haze corridor keeping opposite club colors cleanly separated
+  ctx.save();
+  const centerBridge = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    width * 0.06,
+    width * 0.5,
+    height * 0.5,
+    width * (isStory ? 0.58 : 0.42)
+  );
+  centerBridge.addColorStop(0, 'rgba(13, 18, 29, 0.52)');
+  centerBridge.addColorStop(0.65, 'rgba(13, 18, 29, 0.20)');
+  centerBridge.addColorStop(1, 'rgba(13, 18, 29, 0)');
+  ctx.fillStyle = centerBridge;
+  ctx.fillRect(0, 0, width, height);
   ctx.restore();
 
-  // 3. Soft Shaded Seam Transition Between Home & Away Dual-Color Regions
-  drawFeatheredSeamBlend(ctx, sX1, sY1, sX2, sY2, isStory ? 240 : 190);
+  // 4. Crisp luminous tactical soccer pitch blueprint geometry
+  drawTacticalPitchBlueprint(ctx, width, height, isStory);
 
-  // 4. Smooth Top & Bottom Vignette Scrims for Header & Footer Legibility
+  // 5. Measured vignette & top/bottom scrims for header/footer contrast
   ctx.save();
-  const topScrimH = isStory ? 400 : 270;
+  const edgeVignette = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    width * 0.34,
+    width * 0.5,
+    height * 0.5,
+    Math.max(width, height) * 0.78
+  );
+  edgeVignette.addColorStop(0, 'rgba(6, 9, 15, 0)');
+  edgeVignette.addColorStop(1, 'rgba(6, 9, 15, 0.56)');
+  ctx.fillStyle = edgeVignette;
+  ctx.fillRect(0, 0, width, height);
+
+  const topScrimH = isStory ? 380 : 255;
   const topScrim = ctx.createLinearGradient(0, 0, 0, topScrimH);
-  topScrim.addColorStop(0, 'rgba(8, 12, 18, 0.48)');
-  topScrim.addColorStop(0.55, 'rgba(8, 12, 18, 0.20)');
-  topScrim.addColorStop(1, 'rgba(8, 12, 18, 0)');
+  topScrim.addColorStop(0, 'rgba(6, 9, 15, 0.54)');
+  topScrim.addColorStop(0.6, 'rgba(6, 9, 15, 0.20)');
+  topScrim.addColorStop(1, 'rgba(6, 9, 15, 0)');
   ctx.fillStyle = topScrim;
   ctx.fillRect(0, 0, width, topScrimH);
 
-  const botScrimStart = height - (isStory ? 270 : 195);
+  const botScrimStart = height - (isStory ? 265 : 190);
   const botScrim = ctx.createLinearGradient(0, botScrimStart, 0, height);
-  botScrim.addColorStop(0, 'rgba(8, 12, 18, 0)');
-  botScrim.addColorStop(0.5, 'rgba(8, 12, 18, 0.22)');
-  botScrim.addColorStop(1, 'rgba(8, 12, 18, 0.52)');
+  botScrim.addColorStop(0, 'rgba(6, 9, 15, 0)');
+  botScrim.addColorStop(0.5, 'rgba(6, 9, 15, 0.24)');
+  botScrim.addColorStop(1, 'rgba(6, 9, 15, 0.58)');
   ctx.fillStyle = botScrim;
   ctx.fillRect(0, botScrimStart, width, height - botScrimStart);
   ctx.restore();
@@ -699,7 +705,18 @@ function drawBadgeCrestInCard(
   logoImg: HTMLImageElement | null
 ) {
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+  // Ambient team-colored glow halo behind each club badge
+  const auraColor = adjustHexLuminance(primaryColor, +0.24);
+  const auraGrad = ctx.createRadialGradient(cx, cy, radius * 0.4, cx, cy, radius * 1.85);
+  auraGrad.addColorStop(0, hexToRgba(auraColor, 0.44));
+  auraGrad.addColorStop(0.55, hexToRgba(primaryColor, 0.16));
+  auraGrad.addColorStop(1, hexToRgba(primaryColor, 0));
+  ctx.fillStyle = auraGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 1.85, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
   ctx.shadowBlur = 22;
   ctx.shadowOffsetY = 6;
 
@@ -828,12 +845,12 @@ function renderStoryVerticalBody(
 
   ctx.save();
   ctx.clip();
-  // Subtle top glass sheen
-  const topSheen = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH * 0.3);
-  topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+  // Luminous top glass sheen
+  const topSheen = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH * 0.34);
+  topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.13)');
   topSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = topSheen;
-  ctx.fillRect(cardX, cardY, cardW, cardH * 0.3);
+  ctx.fillRect(cardX, cardY, cardW, cardH * 0.34);
 
   // Dual-color top bar accent for Home & bottom bar accent for Away
   const topBarGrad = ctx.createLinearGradient(cardX + 90, 0, cardX + cardW - 90, 0);
@@ -1110,11 +1127,11 @@ function renderSquareHorizontalBody(
 
   ctx.save();
   ctx.clip();
-  const topSheen = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH * 0.45);
-  topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+  const topSheen = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH * 0.48);
+  topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.13)');
   topSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = topSheen;
-  ctx.fillRect(cardX, cardY, cardW, cardH * 0.45);
+  ctx.fillRect(cardX, cardY, cardW, cardH * 0.48);
 
   // Dual-color vertical accent bars on left & right card edges
   const leftBarGrad = ctx.createLinearGradient(0, cardY + 50, 0, cardY + cardH - 50);
@@ -1301,17 +1318,7 @@ function renderScoreCardCanvas(
   const isStory = format === 'story';
   const headerMetrics = computeHeaderMetrics(ctx, width, isStory, brandImg, match);
 
-  drawDesign07Backdrop(
-    ctx,
-    width,
-    height,
-    isStory,
-    colors,
-    homeImg,
-    awayImg,
-    match.homeTeam,
-    match.awayTeam
-  );
+  drawTacticalSmokeBackdrop(ctx, width, height, isStory, colors);
 
   drawDesign07Header(ctx, width, isStory, headerMetrics);
 

@@ -5,12 +5,22 @@ export interface ExtractedClubPalette {
 }
 
 const FALLBACK_FOOTBALL_COLORS: Array<[string, string]> = [
-  ['#124E32', '#C5830B'], // Deep Forest Green / Amber Gold
-  ['#16386B', '#C5830B'], // Royal Navy / Amber Gold
-  ['#8F1D24', '#1E293B'], // Crimson / Dark Slate
-  ['#18202C', '#4E5D73'], // Obsidian / Steel Silver
-  ['#6D1E3B', '#B47608'], // Burgundy / Warm Gold
-  ['#0F5156', '#94A3B8'], // Deep Teal / Silver Slate
+  ['#16653E', '#D9910D'], // Vibrant Forest Green / Radiant Gold
+  ['#1B4D9B', '#D9910D'], // Royal Blue / Radiant Gold
+  ['#B8202B', '#1E293B'], // Vivid Crimson / Deep Slate
+  ['#253247', '#64748B'], // Graphite Navy / Cool Silver
+  ['#881D4B', '#D9910D'], // Rich Burgundy / Warm Gold
+  ['#0E6B74', '#94A3B8'], // Bright Teal / Silver Slate
+];
+
+const ANTI_CLASH_ACCENT_POOL: string[] = [
+  '#1D4ED8', // Electric Royal Blue
+  '#D97706', // Luminous Amber Gold
+  '#059669', // Vibrant Emerald
+  '#DC2626', // Bright Crimson
+  '#0891B2', // Radiant Cyan-Teal
+  '#7C3AED', // Deep Indigo-Violet
+  '#334155', // Cool Metallic Slate
 ];
 
 function clamp(val: number, min: number, max: number): number {
@@ -106,21 +116,21 @@ function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: n
 }
 
 /**
- * Normalizes a sampled crest color into a rich, editorial poster background shade
- * so typography and dark frosted-glass cards maintain crisp contrast.
+ * Normalizes a sampled crest color into a luminous, vivid editorial sports poster shade
+ * while avoiding muddy brownish compression and preserving crisp white-text contrast.
  */
 function normalizePosterColor(r: number, g: number, b: number): string {
   const { h, s, l } = rgbToHsl(r, g, b);
   if (s < 0.14) {
-    const targetL = clamp(l, 0.14, 0.34);
-    const out = hslToRgb(218, 0.22, targetL);
+    const targetL = clamp(l, 0.18, 0.38);
+    const out = hslToRgb(218, 0.24, targetL);
     return rgbToHex(out.r, out.g, out.b);
   }
 
   const isWarmYellow = h >= 32 && h <= 64;
-  const targetS = isWarmYellow ? clamp(s, 0.78, 0.92) : clamp(s, 0.52, 0.85);
-  const targetH = isWarmYellow ? clamp(h, 36, 44) : h;
-  const targetL = isWarmYellow ? clamp(l, 0.37, 0.44) : clamp(l, 0.24, 0.36);
+  const targetS = isWarmYellow ? clamp(s, 0.82, 0.94) : clamp(s, 0.62, 0.90);
+  const targetH = isWarmYellow ? clamp(h, 38, 46) : h;
+  const targetL = isWarmYellow ? clamp(l, 0.43, 0.50) : clamp(l, 0.32, 0.44);
 
   const out = hslToRgb(targetH, targetS, targetL);
   return rgbToHex(out.r, out.g, out.b);
@@ -129,14 +139,54 @@ function normalizePosterColor(r: number, g: number, b: number): string {
 export function adjustHexLuminance(hex: string, factor: number): string {
   const { r, g, b } = hexToRgb(hex);
   const { h, s, l } = rgbToHsl(r, g, b);
-  const out = hslToRgb(h, s, clamp(l + factor, 0.06, 0.68));
+  const out = hslToRgb(h, s, clamp(l + factor, 0.08, 0.78));
   return rgbToHex(out.r, out.g, out.b);
 }
 
+/**
+ * Perceptual "redmean" weighted RGB distance for accurate visual separation checks.
+ */
 export function colorDistance(hexA: string, hexB: string): number {
   const a = hexToRgb(hexA);
   const b = hexToRgb(hexB);
-  return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+  const rMean = (a.r + b.r) / 2;
+  const dr = a.r - b.r;
+  const dg = a.g - b.g;
+  const db = a.b - b.b;
+  return Math.sqrt(
+    (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db
+  );
+}
+
+function getHueAngleDiff(h1: number, h2: number): number {
+  const diff = Math.abs(h1 - h2) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
+
+function areColorsTooClose(hexA: string, hexB: string): boolean {
+  const rgbA = hexToRgb(hexA);
+  const rgbB = hexToRgb(hexB);
+  const hslA = rgbToHsl(rgbA.r, rgbA.g, rgbA.b);
+  const hslB = rgbToHsl(rgbB.r, rgbB.g, rgbB.b);
+
+  if (colorDistance(hexA, hexB) < 135) {
+    return true;
+  }
+
+  // Two chromatic colors sharing the same hue family (e.g. bright red vs crimson, forest vs emerald)
+  if (hslA.s >= 0.25 && hslB.s >= 0.25) {
+    const hueDiff = getHueAngleDiff(hslA.h, hslB.h);
+    if (hueDiff < 38 && Math.abs(hslA.l - hslB.l) < 0.20) {
+      return true;
+    }
+  }
+
+  // Two dark/neutral shades (e.g. obsidian vs dark charcoal navy)
+  if (hslA.s < 0.25 && hslB.s < 0.25 && Math.abs(hslA.l - hslB.l) < 0.22) {
+    return true;
+  }
+
+  return false;
 }
 
 function getFallbackPalette(teamName: string): ExtractedClubPalette {
@@ -298,7 +348,7 @@ export function extractCrestColorsFromImage(
         candidate.gSum / candidate.weight,
         candidate.bSum / candidate.weight
       );
-      if (colorDistance(primaryHex, candHex) >= 58) {
+      if (!areColorsTooClose(primaryHex, candHex) && colorDistance(primaryHex, candHex) >= 135) {
         secondaryHex = candHex;
         break;
       }
@@ -306,18 +356,18 @@ export function extractCrestColorsFromImage(
 
     // 2. If single chromatic hue + significant black/charcoal (e.g., Green & Black, Red & Black)
     if (!secondaryHex && darkNeutralPixels > shieldInteriorPixels * 0.18) {
-      secondaryHex = '#141A24';
+      secondaryHex = '#1B2432';
     }
 
     // 3. If single chromatic hue + significant interior white (e.g., Green & White, Red & White)
     if (!secondaryHex && lightInteriorNeutralPixels > shieldInteriorPixels * 0.18) {
-      // Cool pearl-slate tinted gently toward primary so white text & frosted panels stay sharp
-      secondaryHex = mixHexColors(primaryHex, '#64748B', 0.68);
+      // Bright cool silver-slate highlight companion instead of muddy mid-grey
+      secondaryHex = adjustHexLuminance(mixHexColors(primaryHex, '#CBD5E1', 0.42), +0.10);
     }
 
-    // 4. Shaded tonal companion if monochrome single-color crest
+    // 4. Luminous tonal companion if monochrome single-color crest
     if (!secondaryHex) {
-      secondaryHex = adjustHexLuminance(primaryHex, -0.11);
+      secondaryHex = adjustHexLuminance(primaryHex, +0.14);
     }
 
     return {
@@ -328,6 +378,24 @@ export function extractCrestColorsFromImage(
   } catch {
     return getFallbackPalette(teamName);
   }
+}
+
+function pickBestContrastColor(homePrimary: string, homeSecondary: string): string {
+  let bestHex = ANTI_CLASH_ACCENT_POOL[0];
+  let bestScore = -1;
+
+  for (const candidate of ANTI_CLASH_ACCENT_POOL) {
+    if (areColorsTooClose(homePrimary, candidate)) continue;
+    const distPrimary = colorDistance(homePrimary, candidate);
+    const distSecondary = colorDistance(homeSecondary, candidate);
+    const score = distPrimary * 1.4 + distSecondary * 0.6;
+    if (score > bestScore) {
+      bestScore = score;
+      bestHex = candidate;
+    }
+  }
+
+  return bestHex;
 }
 
 export function resolveMatchSplitColors(
@@ -347,21 +415,27 @@ export function resolveMatchSplitColors(
   const awayPalette = extractCrestColorsFromImage(awayImg, awayName);
 
   const homePrimary = homePalette.primary;
-  const homeSecondary = homePalette.secondary;
+  let homeSecondary = homePalette.secondary;
   let awayPrimary = awayPalette.primary;
   let awaySecondary = awayPalette.secondary;
 
-  // If both clubs share nearly identical primary shades (e.g. Green/Yellow vs Green/White),
-  // lead the away half with its distinct secondary crest color so the two clubs never clash.
-  if (colorDistance(homePrimary, awayPrimary) < 62) {
-    if (colorDistance(homePrimary, awaySecondary) >= 62) {
+  // Ensure away primary is visually distinct from home primary (hue + perceptual contrast)
+  if (areColorsTooClose(homePrimary, awayPrimary)) {
+    if (!areColorsTooClose(homePrimary, awaySecondary)) {
       awayPrimary = awayPalette.secondary;
       awaySecondary = awayPalette.primary;
-    } else if (colorDistance(homePrimary, '#C5830B') >= 75) {
-      awayPrimary = '#C5830B';
     } else {
-      awayPrimary = '#1E293B';
+      awayPrimary = pickBestContrastColor(homePrimary, homeSecondary);
+      awaySecondary = adjustHexLuminance(awayPrimary, +0.16);
     }
+  }
+
+  // Prevent secondary accent colors from bleeding into the opposing team's hue
+  if (areColorsTooClose(homeSecondary, awayPrimary)) {
+    homeSecondary = adjustHexLuminance(homePrimary, +0.16);
+  }
+  if (areColorsTooClose(awaySecondary, homePrimary)) {
+    awaySecondary = adjustHexLuminance(awayPrimary, +0.16);
   }
 
   return {

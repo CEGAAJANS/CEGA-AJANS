@@ -45,6 +45,7 @@ import { TeamLogo } from './TeamLogo';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import { MatchGeneralSummaryContent } from './MatchComparisonModal';
 import { MatchScoreCardModal } from './MatchScoreCardModal';
+import type { SelectedTeamStatsTarget } from './TeamSeasonStatsModal';
 import { useKtffPlayersContext } from './PlayerLookupContext';
 import { formatCityDisplay, resolveMatchVenueInfo } from '../utils/ktffVenues';
 import { translateMatchStatus, useLanguage } from '../lib/i18n';
@@ -57,6 +58,7 @@ interface KtffMatchDetailModalProps {
   onToggleReminder?: (match: KtffMatchItem, minutesBefore?: number) => void;
   onClose: () => void;
   onOpenLeagueStandings?: (leagueSlug?: string) => void;
+  onSelectTeamStats?: (target: SelectedTeamStatsTarget) => void;
 }
 
 type DetailTab = 'summary' | 'events' | 'lineups' | 'info';
@@ -187,6 +189,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   onToggleReminder,
   onClose,
   onOpenLeagueStandings,
+  onSelectTeamStats,
 }) => {
   const { lang, t } = useLanguage();
   const [detail, setDetail] = useState<KtffMatchDetail | null>(null);
@@ -452,31 +455,79 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
             {/* Home Team */}
             <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
-              <div className="relative inline-flex">
-                <TeamLogo
-                  src={homeLogo}
-                  alt={homeTeam}
-                  imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 ${
-                    winnerSide === 'home'
-                      ? 'ring-2 ring-amber-400 border border-amber-400'
-                      : 'border border-zinc-200 dark:border-[#353F52]'
-                  }`}
-                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center"
-                  shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
-                />
-                {winnerSide === 'home' && (
-                  <span
-                    title={t('winnerBadgeLabel')}
-                    aria-label={t('winnerBadgeLabel')}
-                    className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
-                  >
-                    <Check className="w-3 h-3 stroke-[3]" />
+              {onSelectTeamStats ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectTeamStats({
+                      teamName: homeTeam,
+                      leagueSlug: match.leagueSlug,
+                      leagueName: detail?.leagueLabel || match.leagueName,
+                      logoUrl: homeLogo,
+                    })
+                  }
+                  title={
+                    lang === 'en'
+                      ? `${homeTeam} — View season stats`
+                      : `${homeTeam} — Sezon istatistiklerini gör`
+                  }
+                  className="group flex flex-col items-center text-center gap-1.5 min-w-0 max-w-full rounded-xl px-1.5 py-1 transition-colors hover:bg-zinc-100/70 dark:hover:bg-white/[0.04] cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <div className="relative inline-flex">
+                    <TeamLogo
+                      src={homeLogo}
+                      alt={homeTeam}
+                      imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 transition-transform duration-150 group-hover:scale-105 ${
+                        winnerSide === 'home'
+                          ? 'ring-2 ring-amber-400 border border-amber-400'
+                          : 'border border-zinc-200 dark:border-[#353F52] group-hover:border-[var(--accent)]'
+                      }`}
+                      shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] group-hover:border-[var(--accent)] flex items-center justify-center"
+                      shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
+                    />
+                    {winnerSide === 'home' && (
+                      <span
+                        title={t('winnerBadgeLabel')}
+                        aria-label={t('winnerBadgeLabel')}
+                        className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-[13px] sm:text-sm font-bold text-zinc-950 dark:text-white group-hover:text-[var(--accent-text)] group-hover:underline underline-offset-2 leading-tight break-words transition-colors">
+                    {homeTeam}
                   </span>
-                )}
-              </div>
-              <span className="font-display text-[13px] sm:text-sm font-bold text-zinc-950 dark:text-white leading-tight break-words">
-                {homeTeam}
-              </span>
+                </button>
+              ) : (
+                <>
+                  <div className="relative inline-flex">
+                    <TeamLogo
+                      src={homeLogo}
+                      alt={homeTeam}
+                      imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 ${
+                        winnerSide === 'home'
+                          ? 'ring-2 ring-amber-400 border border-amber-400'
+                          : 'border border-zinc-200 dark:border-[#353F52]'
+                      }`}
+                      shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center"
+                      shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
+                    />
+                    {winnerSide === 'home' && (
+                      <span
+                        title={t('winnerBadgeLabel')}
+                        aria-label={t('winnerBadgeLabel')}
+                        className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-[13px] sm:text-sm font-bold text-zinc-950 dark:text-white leading-tight break-words">
+                    {homeTeam}
+                  </span>
+                </>
+              )}
               <TeamFormStrip entries={homeFormEntries} lang={lang} />
               {winnerSide === 'home' && (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
@@ -550,31 +601,79 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
 
             {/* Away Team */}
             <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
-              <div className="relative inline-flex">
-                <TeamLogo
-                  src={awayLogo}
-                  alt={awayTeam}
-                  imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 ${
-                    winnerSide === 'away'
-                      ? 'ring-2 ring-amber-400 border border-amber-400'
-                      : 'border border-zinc-200 dark:border-[#353F52]'
-                  }`}
-                  shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center"
-                  shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
-                />
-                {winnerSide === 'away' && (
-                  <span
-                    title={t('winnerBadgeLabel')}
-                    aria-label={t('winnerBadgeLabel')}
-                    className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
-                  >
-                    <Check className="w-3 h-3 stroke-[3]" />
+              {onSelectTeamStats ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectTeamStats({
+                      teamName: awayTeam,
+                      leagueSlug: match.leagueSlug,
+                      leagueName: detail?.leagueLabel || match.leagueName,
+                      logoUrl: awayLogo,
+                    })
+                  }
+                  title={
+                    lang === 'en'
+                      ? `${awayTeam} — View season stats`
+                      : `${awayTeam} — Sezon istatistiklerini gör`
+                  }
+                  className="group flex flex-col items-center text-center gap-1.5 min-w-0 max-w-full rounded-xl px-1.5 py-1 transition-colors hover:bg-zinc-100/70 dark:hover:bg-white/[0.04] cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <div className="relative inline-flex">
+                    <TeamLogo
+                      src={awayLogo}
+                      alt={awayTeam}
+                      imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 transition-transform duration-150 group-hover:scale-105 ${
+                        winnerSide === 'away'
+                          ? 'ring-2 ring-amber-400 border border-amber-400'
+                          : 'border border-zinc-200 dark:border-[#353F52] group-hover:border-[var(--accent)]'
+                      }`}
+                      shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] group-hover:border-[var(--accent)] flex items-center justify-center"
+                      shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
+                    />
+                    {winnerSide === 'away' && (
+                      <span
+                        title={t('winnerBadgeLabel')}
+                        aria-label={t('winnerBadgeLabel')}
+                        className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-[13px] sm:text-sm font-bold text-zinc-950 dark:text-white group-hover:text-[var(--accent-text)] group-hover:underline underline-offset-2 leading-tight break-words transition-colors">
+                    {awayTeam}
                   </span>
-                )}
-              </div>
-              <span className="font-display text-[13px] sm:text-sm font-bold text-zinc-950 dark:text-white leading-tight break-words">
-                {awayTeam}
-              </span>
+                </button>
+              ) : (
+                <>
+                  <div className="relative inline-flex">
+                    <TeamLogo
+                      src={awayLogo}
+                      alt={awayTeam}
+                      imgClassName={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white p-0.5 ${
+                        winnerSide === 'away'
+                          ? 'ring-2 ring-amber-400 border border-amber-400'
+                          : 'border border-zinc-200 dark:border-[#353F52]'
+                      }`}
+                      shieldWrapperClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-zinc-100 dark:bg-[#262E3D] border border-zinc-200 dark:border-[#353F52] flex items-center justify-center"
+                      shieldClassName="w-6 h-6 text-zinc-500 dark:text-zinc-300"
+                    />
+                    {winnerSide === 'away' && (
+                      <span
+                        title={t('winnerBadgeLabel')}
+                        aria-label={t('winnerBadgeLabel')}
+                        className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-[13px] sm:text-sm font-bold text-zinc-950 dark:text-white leading-tight break-words">
+                    {awayTeam}
+                  </span>
+                </>
+              )}
               <TeamFormStrip entries={awayFormEntries} lang={lang} />
               {winnerSide === 'away' && (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
@@ -1380,7 +1479,7 @@ const SwissLineupsView: React.FC<{
           onClick={() => onSelectSide('home')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-colors cursor-pointer min-w-0 ${
             selectedSide === 'home'
-              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#F5B82E] dark:bg-[#2A3346] dark:text-white'
+              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#FACC15] dark:bg-[#2A3346] dark:text-white'
               : 'border-zinc-200 dark:border-[#353F52] text-zinc-600 dark:text-[#9BA5B7] bg-white dark:bg-[#141820]'
           }`}
         >
@@ -1397,7 +1496,7 @@ const SwissLineupsView: React.FC<{
           onClick={() => onSelectSide('away')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-colors cursor-pointer min-w-0 ${
             selectedSide === 'away'
-              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#F5B82E] dark:bg-[#2A3346] dark:text-white'
+              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#FACC15] dark:bg-[#2A3346] dark:text-white'
               : 'border-zinc-200 dark:border-[#353F52] text-zinc-600 dark:text-[#9BA5B7] bg-white dark:bg-[#141820]'
           }`}
         >

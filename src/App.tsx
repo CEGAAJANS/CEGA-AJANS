@@ -20,6 +20,10 @@ import { LiveScoreBar } from './components/LiveScoreBar';
 import { MatchAlertStack } from './components/MatchAlertStack';
 import { TeamCompareModal } from './components/TeamCompareModal';
 import {
+  TeamSeasonStatsModal,
+  type SelectedTeamStatsTarget,
+} from './components/TeamSeasonStatsModal';
+import {
   FacebookLogo,
   InstagramLogo,
   Navbar,
@@ -246,6 +250,8 @@ export default function App() {
   const [ktffInitialSearchQuery, setKtffInitialSearchQuery] = useState<string>('');
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [teamCompareOpen, setTeamCompareOpen] = useState(false);
+  const [selectedTeamStats, setSelectedTeamStats] = useState<SelectedTeamStatsTarget | null>(null);
+  const [teamCompareInitialTeam, setTeamCompareInitialTeam] = useState<string | null>(null);
 
   // Real-time Supabase matches, leagues, standings & top scorers (SWR hydrated)
   const [supabaseMatches, setSupabaseMatches] = useState<KtffMatchItem[]>(
@@ -2897,6 +2903,7 @@ export default function App() {
             error={ktffLiveError}
             onRefreshLive={fetchKtffLive}
             onSelectMatch={handleSelectKtffMatch}
+            onSelectTeamStats={setSelectedTeamStats}
             onOpenTeamCompare={() => setTeamCompareOpen(true)}
             onBackHome={handleOpenHomeTop}
           />
@@ -3020,6 +3027,7 @@ export default function App() {
                   onToggleReminder={handleToggleMatchReminder}
                   onRefresh={fetchKtffLive}
                   onSelectMatch={handleSelectKtffMatch}
+                  onSelectTeamStats={setSelectedTeamStats}
                   onOpenKtffPage={handleOpenKtffPage}
                   onOpenTeamCompare={() => setTeamCompareOpen(true)}
                 />
@@ -3223,6 +3231,7 @@ export default function App() {
         onToggleReminder={handleToggleMatchReminder}
         onClose={() => setSelectedKtffMatch(null)}
         onOpenLeagueStandings={(slug) => handleOpenKtffPage(slug)}
+        onSelectTeamStats={setSelectedTeamStats}
       />
 
       <GlobalSearchModal
@@ -3246,10 +3255,27 @@ export default function App() {
         allMatches={supabaseMatches}
         standingsByLeague={supabaseStandings}
         publishedAlbums={publishedAlbums}
-        initialTeamA={favoriteTeam}
-        onClose={() => setTeamCompareOpen(false)}
+        initialTeamA={teamCompareInitialTeam || favoriteTeam}
+        onClose={() => {
+          setTeamCompareOpen(false);
+          setTeamCompareInitialTeam(null);
+        }}
         onSelectMatch={handleSelectKtffMatch}
         onSelectAlbum={handleSelectAlbum}
+      />
+
+      <TeamSeasonStatsModal
+        target={selectedTeamStats}
+        allMatches={supabaseMatches}
+        standingsByLeague={supabaseStandings}
+        topScorersByLeague={supabaseTopScorers}
+        leagues={supabaseLeagues}
+        onClose={() => setSelectedTeamStats(null)}
+        onSelectMatch={handleSelectKtffMatch}
+        onCompareTeam={(name) => {
+          setTeamCompareInitialTeam(name);
+          setTeamCompareOpen(true);
+        }}
       />
 
       {/* Persistent Multi-Channel Live Match Alert Banner Stack */}
@@ -3300,6 +3326,7 @@ export default function App() {
         !selectedKtffMatch &&
         !globalSearchOpen &&
         !teamCompareOpen &&
+        !selectedTeamStats &&
         !screenshotShieldActive && (
           <button
             type="button"

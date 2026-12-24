@@ -3,32 +3,24 @@ import { createPortal } from 'react-dom';
 import {
   Bell,
   BellRing,
-  Check,
   Download,
   Globe,
   Moon,
-  RotateCcw,
   Settings,
   Smartphone,
   Sun,
   X,
 } from 'lucide-react';
-import {
-  ACCENT_PRESETS,
-  DEFAULT_ACCENT_COLOR,
-  type ThemeMode,
-} from '../utils/themeSettings';
+import { type ThemeMode } from '../utils/themeSettings';
 import { useLanguage } from '../lib/i18n';
 import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface ThemeSettingsModalProps {
   open: boolean;
-  currentColor: string;
   themeMode: ThemeMode;
   allMatchNotificationsEnabled?: boolean;
   activeReminderCount?: number;
   totalTrackableMatchesCount?: number;
-  onSelectColor: (hex: string) => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onToggleAllMatchNotifications?: () => void;
   showInstallSection?: boolean;
@@ -38,12 +30,10 @@ interface ThemeSettingsModalProps {
 
 export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   open,
-  currentColor,
   themeMode,
   allMatchNotificationsEnabled = false,
   activeReminderCount = 0,
   totalTrackableMatchesCount = 0,
-  onSelectColor,
   onChangeThemeMode,
   onToggleAllMatchNotifications,
   showInstallSection = false,
@@ -142,13 +132,13 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             </div>
           )}
 
-          {/* 1. Appearance & Theme (Dark / Light Toggle + Accent Color Swatches) */}
-          <div className="space-y-3.5">
+          {/* 1. Appearance & Theme (Dark / Light Toggle stacked above Language Selection) */}
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">
                 {t('settingsAppearanceTitle')}
               </span>
-              <span className="text-[11px] font-semibold text-accent">
+              <span className="text-[11px] font-semibold text-[var(--accent-text)]">
                 {isDark ? t('settingsDarkMode') : t('settingsLightMode')}
               </span>
             </div>
@@ -165,11 +155,11 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 onClick={() => onChangeThemeMode('dark')}
                 className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
-                <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-[var(--accent)]' : ''}`} />
+                <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-[var(--accent-text)]' : ''}`} />
                 <span>{t('settingsDarkMode')}</span>
               </button>
 
@@ -179,67 +169,13 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 onClick={() => onChangeThemeMode('light')}
                 className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   !isDark
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
-                <Sun className={`w-3.5 h-3.5 ${!isDark ? 'text-[var(--accent)]' : ''}`} />
+                <Sun className={`w-3.5 h-3.5 ${!isDark ? 'text-[var(--accent-text)]' : ''}`} />
                 <span>{t('settingsLightMode')}</span>
               </button>
-            </div>
-
-            {/* Compact Accent Color Swatches */}
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
-                  {t('settingsAccentColor')}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-300">
-                    {currentColor}
-                  </span>
-                  {currentColor.toUpperCase() !== DEFAULT_ACCENT_COLOR && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectColor(DEFAULT_ACCENT_COLOR)}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-accent hover:underline cursor-pointer"
-                    >
-                      <RotateCcw className="w-2.5 h-2.5" />
-                      <span>{t('settingsReset')}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                {ACCENT_PRESETS.map((preset) => {
-                  const isSelected = currentColor.toUpperCase() === preset.hex.toUpperCase();
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      title={preset.name}
-                      aria-label={preset.name}
-                      aria-pressed={isSelected}
-                      onClick={() => onSelectColor(preset.hex)}
-                      className={`h-9 rounded-xl flex items-center justify-center border transition-colors duration-150 touch-manipulation cursor-pointer ${
-                        isSelected
-                          ? 'ring-2 ring-offset-2 ring-accent ring-offset-white dark:ring-offset-[#191B22] border-black/20 dark:border-white/30'
-                          : 'border-black/15 dark:border-white/20'
-                      }`}
-                      style={{ backgroundColor: preset.hex }}
-                    >
-                      {isSelected && (
-                        <Check
-                          className="w-4 h-4"
-                          style={{ color: preset.fgHex }}
-                          strokeWidth={3}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
@@ -268,7 +204,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 onClick={() => setLang('tr')}
                 className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'tr'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
@@ -282,7 +218,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 onClick={() => setLang('en')}
                 className={`flex items-center justify-center gap-2 px-[14px] py-[8px] rounded-lg text-xs font-bold transition-colors duration-150 touch-manipulation select-none cursor-pointer ${
                   lang === 'en'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >

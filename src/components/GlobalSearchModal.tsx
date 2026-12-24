@@ -206,11 +206,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       aria-modal="true"
       aria-label={lang === 'en' ? 'Global search' : 'Küresel arama'}
       onClick={onClose}
-      className="fixed inset-0 z-[80] flex items-start justify-center p-3 sm:p-6 pt-4 sm:pt-12 bg-black/75 backdrop-blur-xs overflow-hidden overscroll-none touch-none"
+      className="fixed inset-0 z-[80] flex items-start justify-center p-0 sm:p-6 sm:pt-12 bg-black/75 backdrop-blur-xs overflow-hidden overscroll-none touch-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[calc(100dvh-24px)] sm:max-h-[85dvh] flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl overflow-hidden touch-auto"
+        className="w-full max-w-2xl h-dvh sm:h-auto sm:max-h-[85dvh] flex flex-col rounded-none sm:rounded-2xl sm:border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl overflow-hidden touch-auto pt-[env(safe-area-inset-top)] sm:pt-0 pb-[env(safe-area-inset-bottom)] sm:pb-0"
       >
         {/* Top Search Input Row */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-category-bar)]/70 shrink-0">
@@ -230,7 +230,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 ? 'Search team, league, match album or news'
                 : 'Takım, lig, maç albümü veya spor haberi ara'
             }
-            className="flex-1 min-w-0 bg-transparent text-sm sm:text-[15px] font-medium text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-base sm:text-[15px] font-medium text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           {query && (
             <button

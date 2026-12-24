@@ -14,7 +14,6 @@ import type { FavoriteTeamOption } from '../utils/favoriteTeam';
 import {
   applyAndSaveAccentColor,
   applyAndSaveThemeMode,
-  loadSavedAccentColor,
   loadSavedThemeMode,
   type ThemeMode,
 } from '../utils/themeSettings';
@@ -94,15 +93,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
-  const [accentColor, setAccentColor] = useState<string>(() => loadSavedAccentColor());
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadSavedThemeMode());
 
   useEffect(() => {
     const savedMode = loadSavedThemeMode();
     setThemeMode(applyAndSaveThemeMode(savedMode));
-
-    const saved = loadSavedAccentColor();
-    setAccentColor(applyAndSaveAccentColor(saved));
+    applyAndSaveAccentColor();
 
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -152,10 +148,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     };
   }, []);
 
-  const handleSelectAccentColor = (hex: string) => {
-    const applied = applyAndSaveAccentColor(hex);
-    setAccentColor(applied);
-  };
 
   const handleChangeThemeMode = (mode: ThemeMode) => {
     const applied = applyAndSaveThemeMode(mode);
@@ -321,12 +313,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
       <ThemeSettingsModal
         open={settingsModalOpen}
-        currentColor={accentColor}
         themeMode={themeMode}
         allMatchNotificationsEnabled={allMatchNotificationsEnabled}
         activeReminderCount={activeReminderCount}
         totalTrackableMatchesCount={totalTrackableMatchesCount}
-        onSelectColor={handleSelectAccentColor}
         onChangeThemeMode={handleChangeThemeMode}
         onToggleAllMatchNotifications={onToggleAllMatchNotifications}
         showInstallSection={!isInstalled}

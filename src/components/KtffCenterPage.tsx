@@ -31,6 +31,7 @@ import {
 } from '../data/supabaseMatches';
 import { isFavoriteTeamMatchName } from '../utils/favoriteTeam';
 import { TeamLogo } from './TeamLogo';
+import type { SelectedTeamStatsTarget } from './TeamSeasonStatsModal';
 import { SoccerBallIcon } from './SoccerBallIcon';
 import {
   CompactSelectDropdown,
@@ -57,6 +58,7 @@ interface KtffCenterPageProps {
   error?: string;
   onRefreshLive: () => void;
   onSelectMatch: (match: KtffMatchItem) => void;
+  onSelectTeamStats?: (target: SelectedTeamStatsTarget) => void;
   onOpenTeamCompare?: () => void;
   onBackHome: () => void;
 }
@@ -75,6 +77,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
   error = '',
   onRefreshLive,
   onSelectMatch,
+  onSelectTeamStats,
   onOpenTeamCompare,
   onBackHome,
 }) => {
@@ -415,7 +418,11 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     return raw.filter((m) => m.leagueSlug === selectedSlug);
   }, [liveData?.liveMatches, isAllLeagues, selectedSlug]);
 
-  const renderStandingsTable = (rows: KtffStandingRow[], compact = false) => (
+  const renderStandingsTable = (
+    rows: KtffStandingRow[],
+    compact = false,
+    leagueMeta?: { slug?: string; name?: string }
+  ) => (
     <div className="overflow-x-hidden sm:overflow-x-auto">
       <table className="w-full table-fixed sm:table-auto text-left border-collapse">
         <thead>
@@ -455,13 +462,41 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
         <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px] sm:text-[13px]">
           {rows.map((row) => {
             const isFavRow = isFavoriteTeamMatchName(row.team, favoriteTeam);
+            const openTeamStats = () => {
+              if (!onSelectTeamStats) return;
+              onSelectTeamStats({
+                teamName: row.team,
+                leagueSlug: leagueMeta?.slug,
+                leagueName: leagueMeta?.name,
+                logoUrl: row.logoUrl,
+              });
+            };
             return (
             <tr
               key={row.team}
-              className={`transition-colors ${
+              role={onSelectTeamStats ? 'button' : undefined}
+              tabIndex={onSelectTeamStats ? 0 : undefined}
+              onClick={openTeamStats}
+              onKeyDown={(e) => {
+                if (!onSelectTeamStats) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openTeamStats();
+                }
+              }}
+              title={
+                onSelectTeamStats
+                  ? lang === 'en'
+                    ? `${row.team} — View season stats`
+                    : `${row.team} — Sezon istatistiklerini gör`
+                  : undefined
+              }
+              className={`group transition-colors ${
+                onSelectTeamStats ? 'cursor-pointer' : ''
+              } ${
                 isFavRow
                   ? 'bg-amber-500/12 dark:bg-amber-400/12 hover:bg-amber-500/18'
-                  : 'hover:bg-zinc-50/80 dark:hover:bg-white/[0.025]'
+                  : 'hover:bg-zinc-50/80 dark:hover:bg-white/[0.04]'
               }`}
             >
               <td className="py-2 sm:py-2.5 pl-2 pr-0.5 sm:px-4 font-mono font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
@@ -489,10 +524,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                     shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
                   />
                   <span
-                    className={`truncate sm:max-w-[200px] ${
+                    className={`truncate sm:max-w-[200px] transition-colors ${
                       isFavRow
                         ? 'font-bold text-amber-800 dark:text-amber-300'
-                        : 'font-medium text-zinc-950 dark:text-white'
+                        : 'font-medium text-zinc-950 dark:text-white group-hover:text-[var(--accent-text)]'
                     }`}
                   >
                     {row.team}
@@ -536,7 +571,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
     </div>
   );
 
-  const renderTopScorersTable = (rows: KtffTopScorerRow[]) => (
+  const renderTopScorersTable = (
+    rows: KtffTopScorerRow[],
+    leagueMeta?: { slug?: string; name?: string }
+  ) => (
     <div className="overflow-x-hidden sm:overflow-x-auto">
       <table className="w-full table-fixed sm:table-auto text-left border-collapse">
         <thead>
@@ -585,17 +623,47 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   </button>
                 </td>
                 <td className="py-2.5 sm:py-3 px-1.5 sm:px-3 min-w-0">
-                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    <TeamLogo
-                      src={row.teamLogo}
-                      alt={row.teamName}
-                      imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
-                      shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
-                    />
-                    <span className="text-[11px] sm:text-xs text-zinc-700 dark:text-zinc-200 truncate sm:max-w-[220px]">
-                      {row.teamName || '—'}
-                    </span>
-                  </div>
+                  {onSelectTeamStats && row.teamName ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSelectTeamStats({
+                          teamName: row.teamName,
+                          leagueSlug: leagueMeta?.slug,
+                          leagueName: leagueMeta?.name,
+                          logoUrl: row.teamLogo,
+                        })
+                      }
+                      title={
+                        lang === 'en'
+                          ? `${row.teamName} — View season stats`
+                          : `${row.teamName} — Sezon istatistiklerini gör`
+                      }
+                      className="flex items-center gap-1.5 sm:gap-2 min-w-0 max-w-full text-left hover:text-[var(--accent-text)] hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      <TeamLogo
+                        src={row.teamLogo}
+                        alt={row.teamName}
+                        imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
+                        shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
+                      />
+                      <span className="text-[11px] sm:text-xs text-zinc-700 dark:text-zinc-200 truncate sm:max-w-[220px]">
+                        {row.teamName}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <TeamLogo
+                        src={row.teamLogo}
+                        alt={row.teamName}
+                        imgClassName="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-contain bg-white border border-zinc-200/80 dark:border-transparent p-0.5 shrink-0"
+                        shieldClassName="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
+                      />
+                      <span className="text-[11px] sm:text-xs text-zinc-700 dark:text-zinc-200 truncate sm:max-w-[220px]">
+                        {row.teamName || '—'}
+                      </span>
+                    </div>
+                  )}
                 </td>
                 <td className="py-2.5 sm:py-3 pl-1 pr-2.5 sm:px-5 text-right font-mono font-extrabold tabular-nums">
                   <span className="text-zinc-950 dark:text-red-400">{row.goals}</span>
@@ -889,7 +957,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                       {rows.length} {t('teams')}
                     </span>
                   </div>
-                  {renderStandingsTable(rows, false)}
+                  {renderStandingsTable(rows, false, { slug: league.slug, name: league.name })}
                 </div>
               ))
             )
@@ -932,7 +1000,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                 </div>
               ) : (
                 <>
-                  {renderStandingsTable(standings, false)}
+                  {renderStandingsTable(standings, false, {
+                    slug: selectedLeague?.slug,
+                    name: selectedLeague?.name,
+                  })}
                   {standingsZones.length > 0 && (
                     <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-white/[0.015] flex flex-nowrap items-center justify-between sm:justify-start gap-2 min-[400px]:gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar text-[10px] min-[400px]:text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-300">
                       {standingsZones.map((z) => (
@@ -1247,7 +1318,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                       {rows.length} {t('scorerCountLabel')}
                     </span>
                   </div>
-                  {renderTopScorersTable(rows)}
+                  {renderTopScorersTable(rows, { slug: league.slug, name: league.name })}
                 </div>
               ))
             )
@@ -1280,7 +1351,10 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                   </p>
                 </div>
               ) : (
-                renderTopScorersTable(selectedLeagueScorers)
+                renderTopScorersTable(selectedLeagueScorers, {
+                  slug: selectedLeague?.slug,
+                  name: selectedLeague?.name,
+                })
               )}
             </div>
           )}

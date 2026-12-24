@@ -22,6 +22,22 @@ createRoot(document.getElementById('root')!).render(
 );
 
 if (typeof window !== 'undefined') {
+  const preventGesture = (e: Event) => {
+    e.preventDefault();
+  };
+  document.addEventListener('gesturestart', preventGesture, { passive: false });
+  document.addEventListener('gesturechange', preventGesture, { passive: false });
+  document.addEventListener('gestureend', preventGesture, { passive: false });
+  document.addEventListener(
+    'touchmove',
+    (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
   const win = window as unknown as {
     __cegaSplashStartMs?: number;
     __cegaDismissSplash?: () => void;
