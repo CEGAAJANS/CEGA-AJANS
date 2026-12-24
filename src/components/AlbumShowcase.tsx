@@ -298,8 +298,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
         </div>
       )}
 
-      <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-category-bar)] px-3 sm:px-4 py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-2.5">
-        <h2 className="order-1 h-9 sm:h-[42px] inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 rounded-[9px] bg-[var(--accent)] text-[#090B10] font-display text-[13px] sm:text-[1.02rem] xl:text-[1.08rem] font-extrabold uppercase tracking-[0.04em] shadow-xs shrink-0">
+      <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-category-bar)] px-3 sm:px-4 py-3 grid grid-cols-[auto_minmax(0,1fr)] lg:flex lg:flex-nowrap items-center gap-2 lg:gap-2.5">
+        <h2 className="order-1 h-9 lg:h-[42px] inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 rounded-[9px] bg-[var(--accent)] text-[#090B10] font-display text-[13px] sm:text-[1.02rem] xl:text-[1.08rem] font-extrabold uppercase tracking-[0.04em] shadow-xs shrink-0">
           <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           <span className="sm:hidden">
             {t('navAlbums').toLocaleUpperCase(lang === 'en' ? 'en-US' : 'tr-TR')}
@@ -311,7 +311,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
           </span>
         </h2>
 
-        <div className="order-2 relative flex-1 min-w-0 sm:flex-none sm:w-56 md:w-64 xl:w-72 lg:ml-auto">
+        <div className="order-2 relative w-full min-w-0 lg:w-56 xl:w-72 lg:ml-auto">
           <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--text-muted)] absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -322,7 +322,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
             }}
             placeholder={t('albumSearchPlaceholder')}
             aria-label={t('albumSearchPlaceholder')}
-            className="w-full h-9 sm:h-[42px] py-0 pl-8 sm:pl-10 pr-7 sm:pr-9 rounded-[9px] sm:rounded-[12px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm placeholder:text-[12.5px] sm:placeholder:text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
+            className="w-full h-9 lg:h-[42px] py-0 pl-8 sm:pl-10 pr-7 sm:pr-9 rounded-[9px] sm:rounded-[12px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm placeholder:text-[12.5px] sm:placeholder:text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
           />
           {isSearching && (
             <button
@@ -339,112 +339,114 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = React.memo(({
           )}
         </div>
 
-        {/* League category dropdown */}
-        <div
-          ref={leagueMenuRef}
-          className="order-3 relative flex-1 min-w-0 sm:flex-none sm:w-[230px] xl:w-[255px] shrink-0"
-        >
-          <button
-            type="button"
-            aria-haspopup="listbox"
-            aria-expanded={leagueMenuOpen}
-            onClick={() => setLeagueMenuOpen((prev) => !prev)}
-            className={`w-full h-9 sm:h-[42px] flex items-center justify-between gap-2 px-2.5 sm:px-3.5 rounded-[9px] sm:rounded-[12px] bg-[var(--bg-surface)] border text-left transition-colors duration-150 cursor-pointer ${
-              leagueMenuOpen
-                ? 'border-[var(--accent)] ring-2 ring-accent/15'
-                : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'
-            }`}
+        <div className="col-span-2 flex items-center gap-2 lg:contents">
+          {/* League category dropdown */}
+          <div
+            ref={leagueMenuRef}
+            className="order-3 relative flex-1 min-w-0 lg:flex-none lg:w-[230px] xl:w-[255px] shrink-0"
           >
-            <span className="flex items-center gap-2 min-w-0">
-              <LeagueLogoBadge
-                slug={resolveLeagueSlug(selectedCategory)}
-                name={selectedCategory}
-                sizeClassName="w-5 h-5 sm:w-6 sm:h-6"
-              />
-              <span className="hidden sm:inline text-xs font-medium text-[var(--text-muted)] shrink-0">
-                Lig:
-              </span>
-              <span className="text-xs sm:text-sm font-bold text-[var(--text-main)] truncate">
-                {selectedCategory}
-              </span>
-              <span className="font-mono text-[10.5px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-[var(--bg-category-bar)] text-[var(--text-main)] tabular-nums shrink-0">
-                {albumCountByCategory.get(selectedCategory.toLowerCase()) || 0}
-              </span>
-            </span>
-            <span className="flex items-center gap-1 shrink-0">
-              <span className="hidden xl:inline text-[11px] font-medium text-[var(--text-muted)]">
-                {leagueMenuOpen ? 'Kapat' : 'Tüm Ligler'}
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-200 ${
-                  leagueMenuOpen ? 'rotate-180 text-[var(--accent)]' : ''
-                }`}
-              />
-            </span>
-          </button>
-
-          {leagueMenuOpen && (
-            <div
-              role="listbox"
-              aria-label="Lig seçimi"
-              className="absolute left-0 top-full mt-2 w-[min(92vw,340px)] sm:w-[340px] max-h-80 overflow-y-auto z-40 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 flex flex-col gap-[10px] shadow-xl"
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={leagueMenuOpen}
+              onClick={() => setLeagueMenuOpen((prev) => !prev)}
+              className={`w-full h-9 lg:h-[42px] overflow-hidden flex items-center justify-between gap-2 px-2.5 sm:px-3.5 rounded-[9px] sm:rounded-[12px] bg-[var(--bg-surface)] border text-left transition-colors duration-150 cursor-pointer ${
+                leagueMenuOpen
+                  ? 'border-[var(--accent)] ring-2 ring-accent/15'
+                  : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'
+              }`}
             >
-              {categories.map((category) => {
-                const active = selectedCategory === category;
-                const catCount = albumCountByCategory.get(category.toLowerCase()) || 0;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onClick={() => {
-                      setSelectedCategory(category);
-                      setLeagueMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-lg text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
-                        : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <LeagueLogoBadge
-                        slug={resolveLeagueSlug(category)}
-                        name={category}
-                        sizeClassName="w-6 h-6"
-                      />
-                      <span className="truncate">{category}</span>
-                    </span>
-                    <span className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`font-mono text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
-                          active
-                            ? 'bg-[var(--bg-surface)]/80 text-[var(--accent-text)]'
-                            : 'bg-[var(--bg-category-bar)] text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {catCount}
+              <span className="flex items-center gap-2 min-w-0">
+                <LeagueLogoBadge
+                  slug={resolveLeagueSlug(selectedCategory)}
+                  name={selectedCategory}
+                  sizeClassName="w-5 h-5 sm:w-6 sm:h-6"
+                />
+                <span className="text-xs font-medium text-[var(--text-muted)] shrink-0">
+                  Lig:
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-[var(--text-main)] truncate">
+                  {selectedCategory}
+                </span>
+                <span className="font-mono text-[10.5px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-[var(--bg-category-bar)] text-[var(--text-main)] tabular-nums shrink-0">
+                  {albumCountByCategory.get(selectedCategory.toLowerCase()) || 0}
+                </span>
+              </span>
+              <span className="flex items-center gap-1 shrink-0">
+                <span className="hidden xl:inline text-[11px] font-medium text-[var(--text-muted)]">
+                  {leagueMenuOpen ? 'Kapat' : 'Tüm Ligler'}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-200 ${
+                    leagueMenuOpen ? 'rotate-180 text-[var(--accent)]' : ''
+                  }`}
+                />
+              </span>
+            </button>
+
+            {leagueMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Lig seçimi"
+                className="absolute left-0 top-full mt-2 w-[min(92vw,340px)] sm:w-[340px] max-h-80 overflow-y-auto z-40 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 flex flex-col gap-[10px] shadow-xl"
+              >
+                {categories.map((category) => {
+                  const active = selectedCategory === category;
+                  const catCount = albumCountByCategory.get(category.toLowerCase()) || 0;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSelectedCategory(category);
+                        setLeagueMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 px-[14px] py-[8px] rounded-lg text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
+                          : 'bg-transparent text-[var(--text-main)] hover:bg-[var(--bg-category-bar)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <LeagueLogoBadge
+                          slug={resolveLeagueSlug(category)}
+                          name={category}
+                          sizeClassName="w-6 h-6"
+                        />
+                        <span className="truncate">{category}</span>
                       </span>
-                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      <span className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`font-mono text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
+                            active
+                              ? 'bg-[var(--bg-surface)]/80 text-[var(--accent-text)]'
+                              : 'bg-[var(--bg-category-bar)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {catCount}
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {!isDedicatedPage && onOpenAlbumsPage && (
+            <button
+              type="button"
+              onClick={onOpenAlbumsPage}
+              className="order-4 h-9 lg:h-[42px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-[14px] rounded-[9px] sm:rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>{t('allAlbums')}</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
-
-        {!isDedicatedPage && onOpenAlbumsPage && (
-          <button
-            type="button"
-            onClick={onOpenAlbumsPage}
-            className="order-4 h-9 sm:h-[42px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-[14px] rounded-[9px] sm:rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>{t('allAlbums')}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        )}
       </div>
 
       {(selectedCategory !== 'Tümü' || isSearching) && (

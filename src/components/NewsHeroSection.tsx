@@ -155,7 +155,7 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
         <div className="relative overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
           <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
             {/* Left editorial news column */}
-            <div className="hidden lg:flex lg:col-span-5 flex-col justify-between py-1 min-w-0">
+            <div className="lg:col-span-5 flex flex-col justify-between py-1 min-w-0">
               <div>
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-[12.5px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
                   <Newspaper className="w-3.5 h-3.5" />
@@ -173,22 +173,22 @@ export const NewsHeroSection: React.FC<NewsHeroSectionProps> = React.memo(({
                   {activeArticle.summary}
                 </p>
 
-                <div className="mt-5 flex flex-wrap items-center gap-3">
+                <div className="mt-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => onReadArticle(activeArticle)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 sm:h-auto px-3 sm:px-5 py-2.5 rounded-xl bg-accent text-accent-fg text-[12.5px] sm:text-sm font-bold hover:bg-accent-hover transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
-                    <span>{t('readNews')}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <span className="truncate">{t('readNews')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={onOpenAllNews}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 sm:h-auto px-3 sm:px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-main)] text-[12.5px] sm:text-sm font-semibold hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
-                    <span>{t('allNews')}</span>
+                    <span className="truncate">{t('allNews')}</span>
                   </button>
                 </div>
               </div>
