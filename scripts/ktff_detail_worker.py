@@ -999,7 +999,7 @@ def main() -> int:
     has_urgent_backlog = int(pending_res.get("urgentBacklogCount") or 0) > 0
     # Off-hours cron runs only 1x/hour ('17 0-7,22-23 * * *'), so NEVER skip on odd hours or cron delays.
     # Daytime cron runs 4x/hour ('7,22,37,52 8-21 * * *'): run on first ~25m of every hour OR whenever
-    # a Süper Lig / 1. Lig / Kupa match is still missing goals/cards/subs (urgentBacklogCount > 0).
+    # a Süper Lig / 1. Lig / Kıbrıs Kupası / KTFF Süper Kupa match is still missing goals/cards/subs (urgentBacklogCount > 0).
     is_scheduled_backlog_slot = (
         is_off_hours_slot
         or has_urgent_backlog

@@ -174,11 +174,12 @@ function normalizeTr(raw: string): string {
 }
 
 /**
- * Canlı skor (20 saniyelik döngü) yalnızca şu 3 organizasyon için aktiftir:
+ * Canlı skor (20 saniyelik döngü) yalnızca şu 4 organizasyon için aktiftir:
  * 1) AKSA Süper Lig
  * 2) AKSA 1. Lig
  * 3) Kıbrıs Kupası
- * Diğer ligler (A2, BTM, U17 vb.) canlı skor olarak takip edilmez; 15-30 dakikalık tam senkronla 48 saat güncellenir.
+ * 4) KTFF Süper Kupa (Kadınlar Süper Kupa hariç)
+ * Diğer ligler (A2, BTM, U17, Kadınlar vb.) canlı skor olarak takip edilmez; 15-30 dakikalık tam senkronla 48 saat güncellenir.
  */
 function isLiveTrackedLeague(slug?: string | null, name?: string | null): boolean {
   const s = normalizeTr(slug || '');
@@ -190,8 +191,7 @@ function isLiveTrackedLeague(slug?: string | null, name?: string | null): boolea
     combined.includes('btm') ||
     combined.includes('u17') ||
     combined.includes('u15') ||
-    combined.includes('kadin') ||
-    combined.includes('super kupa')
+    combined.includes('kadin')
   ) {
     return false;
   }
@@ -203,7 +203,9 @@ function isLiveTrackedLeague(slug?: string | null, name?: string | null): boolea
     combined.includes('1-lig');
   const isKibrisKupasi =
     combined.includes('kibris kupasi') || combined.includes('kibris-kupasi');
-  return isSuperLig || isBirinciLig || isKibrisKupasi;
+  const isKtffSuperKupa =
+    combined.includes('super kupa') || combined.includes('super-kupa');
+  return isSuperLig || isBirinciLig || isKibrisKupasi || isKtffSuperKupa;
 }
 
 function slugifyTr(raw: string): string {
@@ -2893,14 +2895,14 @@ Deno.serve(async (req) => {
 
       const nowCheckMs = Date.now();
       const sevenDaysAgoIso = new Date(nowCheckMs - 7 * 24 * 60 * 60 * 1000).toISOString();
-      const threeHoursAheadIso = new Date(nowCheckMs + 3 * 60 * 60 * 1000).toISOString();
+      const sixHalfHoursAheadIso = new Date(nowCheckMs + 6.5 * 60 * 60 * 1000).toISOString();
       const { data: candidateRows, error: candErr } = await supabase
         .from('matches')
         .select(
           'id, league, league_slug, home_team, away_team, home_score, away_score, status, match_time, match_url, stadium, events, referees, lineups, updated_at'
         )
         .or(
-          `and(match_time.gte.${sevenDaysAgoIso},match_time.lte.${threeHoursAheadIso}),status.ilike.Canlı%,status.ilike.%Devre Arası%`
+          `and(match_time.gte.${sevenDaysAgoIso},match_time.lte.${sixHalfHoursAheadIso}),status.ilike.Canlı%,status.ilike.%Devre Arası%`
         )
         .order('match_time', { ascending: false })
         .limit(200);
@@ -2933,6 +2935,57 @@ Deno.serve(async (req) => {
       let startingSoonCount = 0;
       let urgentBacklogCount = 0;
 
+      // Throttle 2h-6h pre-match referee checks to max 1x/hour per match (45m cooldown)
+      const preMatchInfoCandidateIds: string[] = [];
+      for (const row of candidateRows || []) {
+        const matchUrl = typeof row.match_url === 'string' ? stripUrlHash(row.match_url) : '';
+        if (!matchUrl) continue;
+        const statusNorm = normalizeTr(String(row.status || ''));
+        const isLive =
+          statusNorm.startsWith('canli') || statusNorm.includes('devre arasi');
+        const isPlayed =
+          !isLive &&
+          (statusNorm.includes('mac sonucu') || statusNorm === 'ms' || statusNorm === 'ft');
+        const kickoffMs =
+          typeof row.match_time === 'string' && !isCyprusMidnightIso(row.match_time)
+            ? Date.parse(row.match_time)
+            : Number.NaN;
+        const isLiveLeague = isLiveTrackedLeague(
+          String(row.league_slug || ''),
+          String(row.league || '')
+        );
+        const referees = Array.isArray(row.referees) ? row.referees : [];
+        if (
+          !isLive &&
+          !isPlayed &&
+          isLiveLeague &&
+          referees.length === 0 &&
+          Number.isFinite(kickoffMs) &&
+          kickoffMs - nowCheckMs > 2 * 60 * 60 * 1000 &&
+          kickoffMs - nowCheckMs <= 6 * 60 * 60 * 1000
+        ) {
+          preMatchInfoCandidateIds.push(String(row.id));
+        }
+      }
+
+      const recentRefCheckIds = new Set<string>();
+      if (preMatchInfoCandidateIds.length > 0) {
+        const refCheckSinceIso = new Date(nowCheckMs - 45 * 60 * 1000).toISOString();
+        const { data: refCheckRows } = await supabase
+          .from('match_notification_logs')
+          .select('match_id')
+          .in(
+            'event_key',
+            preMatchInfoCandidateIds.map((id) => `system:refcheck:${id}`)
+          )
+          .gte('sent_at', refCheckSinceIso);
+        for (const rc of refCheckRows || []) {
+          if (typeof rc.match_id === 'string' && rc.match_id) {
+            recentRefCheckIds.add(rc.match_id);
+          }
+        }
+      }
+
       for (const row of candidateRows || []) {
         const matchUrl = typeof row.match_url === 'string' ? stripUrlHash(row.match_url) : '';
         if (!matchUrl) continue;
@@ -2964,15 +3017,29 @@ Deno.serve(async (req) => {
           Number.isFinite(kickoffMs) &&
           kickoffMs - nowCheckMs <= 2 * 60 * 60 * 1000 &&
           kickoffMs - nowCheckMs >= -30 * 60 * 1000;
+        const isPreMatchRefereeWindow =
+          !isLive &&
+          !isPlayed &&
+          isLiveLeague &&
+          !isUpcomingSoon &&
+          !isStartingSoon &&
+          Number.isFinite(kickoffMs) &&
+          kickoffMs - nowCheckMs > 2 * 60 * 60 * 1000 &&
+          kickoffMs - nowCheckMs <= 6 * 60 * 60 * 1000;
 
         if (isLive) liveCount += 1;
         if (isStartingSoon) startingSoonCount += 1;
-        if (!isLive && !isPlayed && !isUpcomingSoon && !isStartingSoon) continue;
+        if (!isLive && !isPlayed && !isUpcomingSoon && !isStartingSoon && !isPreMatchRefereeWindow) {
+          continue;
+        }
 
         const homeScore = Number(row.home_score ?? 0) || 0;
         const awayScore = Number(row.away_score ?? 0) || 0;
         const events = Array.isArray(row.events) ? (row.events as ParsedMatchEvent[]) : [];
         const referees = Array.isArray(row.referees) ? row.referees : [];
+        if (isPreMatchRefereeWindow && (referees.length > 0 || recentRefCheckIds.has(String(row.id)))) {
+          continue;
+        }
         const stadium = typeof row.stadium === 'string' ? row.stadium : '';
         const goalEventsCount = countGoalEvents(events);
         const cardEventsCount = events.filter(
@@ -2988,15 +3055,19 @@ Deno.serve(async (req) => {
             ? (ageHours <= 48 && nonGoalEventsCount === 0) ||
               (ageHours <= 12 && cardEventsCount === 0)
             : ageHours <= 24 && nonGoalEventsCount === 0);
-        const needEvents =
-          (isLive && homeScore + awayScore > 0) ||
-          (homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
-          (isPlayed && events.length === 0) ||
-          (isPlayed && missingNonGoalEvents);
-        const needInfo = referees.length === 0 || !stadium || /^belirtilmedi$/i.test(stadium.trim());
-        const needLineups = !hasCompleteLineups(row.lineups);
-        const needSummary =
-          isLive || needEvents || needLineups || !stadium || /^belirtilmedi$/i.test(stadium.trim());
+        const needEvents = isPreMatchRefereeWindow
+          ? false
+          : (isLive && homeScore + awayScore > 0) ||
+            (homeScore + awayScore > 0 && goalEventsCount < homeScore + awayScore) ||
+            (isPlayed && events.length === 0) ||
+            (isPlayed && missingNonGoalEvents);
+        const needInfo = isPreMatchRefereeWindow
+          ? referees.length === 0
+          : referees.length === 0 || !stadium || /^belirtilmedi$/i.test(stadium.trim());
+        const needLineups = isPreMatchRefereeWindow ? false : !hasCompleteLineups(row.lineups);
+        const needSummary = isPreMatchRefereeWindow
+          ? false
+          : isLive || needEvents || needLineups || !stadium || /^belirtilmedi$/i.test(stadium.trim());
 
         if (!needEvents && !needInfo && !needLineups && !isLive && !isStartingSoon) continue;
 
@@ -3016,7 +3087,7 @@ Deno.serve(async (req) => {
         }
 
         // Prioritize live > startingSoon > recent (<48h) missing events > older missing events;
-        // always rank Süper Lig / 1. Lig / Kıbrıs Kupası ahead of youth/BTM matches.
+        // always rank Süper Lig / 1. Lig / Kıbrıs Kupası / KTFF Süper Kupa ahead of youth/BTM matches.
         const recentBoost = ageHours <= 48 ? 25 : 0;
         const basePriority = isLive ? 120 : isStartingSoon ? 105 : needEvents ? 80 : needLineups ? 55 : 35;
         const priority = basePriority + recentBoost + (isLiveLeague ? 40 : 0);
@@ -3197,6 +3268,28 @@ Deno.serve(async (req) => {
           JSON.stringify({ ok: false, error: updErr.message }),
           { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
         );
+      }
+
+      const isPlayedRow =
+        !isLiveRow &&
+        (existingStatusNorm.includes('mac sonucu') ||
+          existingStatusNorm === 'ms' ||
+          existingStatusNorm === 'ft');
+      if (infoHtml && !isLiveRow && !isPlayedRow) {
+        if (nextReferees.length === 0) {
+          await supabase.from('match_notification_logs').upsert({
+            event_key: `system:refcheck:${matchId}`,
+            match_id: matchId,
+            event_type: 'referee_check',
+            payload: { refereesCount: 0 },
+            sent_at: new Date().toISOString(),
+          });
+        } else {
+          await supabase
+            .from('match_notification_logs')
+            .delete()
+            .eq('event_key', `system:refcheck:${matchId}`);
+        }
       }
 
       return new Response(
@@ -3462,7 +3555,7 @@ Deno.serve(async (req) => {
             }))
           : FALLBACK_LEAGUES;
 
-      // Strictly filter live polling to the 3 live competitions: AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası
+      // Strictly filter live polling to the 4 live competitions: AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası, KTFF Süper Kupa
       const liveEligiblePool = leaguePool.filter((lg) => isLiveTrackedLeague(lg.slug, lg.name));
       const hasUnmappedLiveId =
         liveMatchMap.size > 0 && Array.from(liveMatchMap.keys()).some((id) => !prevById.has(id));

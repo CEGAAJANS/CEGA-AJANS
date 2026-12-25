@@ -41,7 +41,7 @@ BEGIN
   END IF;
 END $$;
 
--- 3) Her 20 saniyede bir SADECE 3 canlı lig (AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası) için hafif canlı skor kontrolü (?mode=live)
+-- 3) Her 20 saniyede bir SADECE 4 canlı organizasyon (AKSA Süper Lig, AKSA 1. Lig, Kıbrıs Kupası, KTFF Süper Kupa) için hafif canlı skor kontrolü (?mode=live)
 --    Canlı/yaklaşan maç yoksa ~30 ms içinde erken çıkar; maç varsa ~1 sn'de skor/gol/kart/İY/MS günceller.
 SELECT cron.schedule(
   'ktff-live-sync-20s',
