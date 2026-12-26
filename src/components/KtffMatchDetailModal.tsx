@@ -315,6 +315,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
     minute: match.minute,
     leagueName: detail?.leagueLabel || match.leagueName,
     leagueSlug: match.leagueSlug,
+    matchUrl: match.matchUrl,
     isPlayed,
     isLive,
     isHalfTime,
@@ -332,6 +333,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
   const cornerBadgeText =
     isExtraTimeMatch && !isPenaltyMatch ? t('extraTimeBadge') : '';
   const winnerSide = cupMeta.winnerSide;
+  const winnerTitle = cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel');
+  const winnerBadgeText = cupMeta.isFinal ? t('championRoundBadge') : t('advancedRoundBadge');
 
   const isExtraTimeHalfTime =
     isHalfTime &&
@@ -487,8 +490,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     />
                     {winnerSide === 'home' && (
                       <span
-                        title={t('winnerBadgeLabel')}
-                        aria-label={t('winnerBadgeLabel')}
+                        title={winnerTitle}
+                        aria-label={winnerTitle}
                         className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
                       >
                         <Check className="w-3 h-3 stroke-[3]" />
@@ -515,8 +518,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     />
                     {winnerSide === 'home' && (
                       <span
-                        title={t('winnerBadgeLabel')}
-                        aria-label={t('winnerBadgeLabel')}
+                        title={winnerTitle}
+                        aria-label={winnerTitle}
                         className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
                       >
                         <Check className="w-3 h-3 stroke-[3]" />
@@ -531,7 +534,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               <TeamFormStrip entries={homeFormEntries} lang={lang} />
               {winnerSide === 'home' && (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
-                  {t('advancedRoundBadge')}
+                  {winnerBadgeText}
                 </span>
               )}
             </div>
@@ -633,8 +636,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     />
                     {winnerSide === 'away' && (
                       <span
-                        title={t('winnerBadgeLabel')}
-                        aria-label={t('winnerBadgeLabel')}
+                        title={winnerTitle}
+                        aria-label={winnerTitle}
                         className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
                       >
                         <Check className="w-3 h-3 stroke-[3]" />
@@ -661,8 +664,8 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
                     />
                     {winnerSide === 'away' && (
                       <span
-                        title={t('winnerBadgeLabel')}
-                        aria-label={t('winnerBadgeLabel')}
+                        title={winnerTitle}
+                        aria-label={winnerTitle}
                         className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#181D27] flex items-center justify-center"
                       >
                         <Check className="w-3 h-3 stroke-[3]" />
@@ -677,7 +680,7 @@ export const KtffMatchDetailModal: React.FC<KtffMatchDetailModalProps> = ({
               <TeamFormStrip entries={awayFormEntries} lang={lang} />
               {winnerSide === 'away' && (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-accent">
-                  {t('advancedRoundBadge')}
+                  {winnerBadgeText}
                 </span>
               )}
             </div>

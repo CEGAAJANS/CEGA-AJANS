@@ -1674,8 +1674,15 @@ const BroadcastMatchCard = React.memo<{
   const showCupExtraTimeBlock =
     hasScoreline && !isHalfTime && cupMeta.isExtraTime && !cupMeta.isPenalty;
   const showCupPenaltyBlock = hasScoreline && !isHalfTime && cupMeta.isPenalty;
+  const isFinalChampion =
+    cupMeta.isFinal && cupMeta.winnerSide !== null && isFinished && !isHalfTime && !isLive;
+  const championWinnerName = isFinalChampion
+    ? cupMeta.winnerSide === 'home'
+      ? match.homeTeam
+      : match.awayTeam
+    : '';
   const showMiddleCupStrip =
-    hasScoreline && !isHalfTime && (cupMeta.isPenalty || cupMeta.isExtraTime);
+    hasScoreline && !isHalfTime && (cupMeta.isPenalty || cupMeta.isExtraTime || isFinalChampion);
 
   return (
     <div
@@ -1689,12 +1696,14 @@ const BroadcastMatchCard = React.memo<{
           onSelectMatch(match);
         }
       }}
-      className={`rounded-[12px] border border-[var(--border-subtle)] p-4 sm:p-5 transition-colors duration-150 cursor-pointer group flex flex-col gap-3 ${
-        isFavoriteMatch
-          ? 'bg-[var(--accent-soft)]/35 hover:border-[var(--accent)]'
-          : isLive || isHalfTime
-            ? 'bg-red-500/[0.05] dark:bg-red-950/20 hover:border-red-500'
-            : 'bg-[var(--bg-page)] hover:border-[var(--accent)]'
+      className={`rounded-[12px] border p-4 sm:p-5 transition-colors duration-150 cursor-pointer group flex flex-col gap-3 ${
+        isFinalChampion
+          ? 'border-amber-500/45 border-t-[3px] border-t-amber-400 bg-[var(--bg-page)] hover:border-amber-400'
+          : isFavoriteMatch
+            ? 'border-[var(--border-subtle)] bg-[var(--accent-soft)]/35 hover:border-[var(--accent)]'
+            : isLive || isHalfTime
+              ? 'border-[var(--border-subtle)] bg-red-500/[0.05] dark:bg-red-950/20 hover:border-red-500'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-page)] hover:border-[var(--accent)]'
       }`}
     >
       {/* Card Top Metadata Strip */}
@@ -1793,11 +1802,15 @@ const BroadcastMatchCard = React.memo<{
             />
             {cupMeta.winnerSide === 'home' && (
               <span
-                title={t('winnerBadgeLabel')}
-                aria-label={t('winnerBadgeLabel')}
+                title={cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel')}
+                aria-label={cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel')}
                 className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#13151C] flex items-center justify-center"
               >
-                <Check className="w-3 h-3 stroke-[3]" />
+                {isFinalChampion ? (
+                  <Trophy className="w-2.5 h-2.5 stroke-[2.5]" />
+                ) : (
+                  <Check className="w-3 h-3 stroke-[3]" />
+                )}
               </span>
             )}
           </div>
@@ -1873,11 +1886,15 @@ const BroadcastMatchCard = React.memo<{
             />
             {cupMeta.winnerSide === 'away' && (
               <span
-                title={t('winnerBadgeLabel')}
-                aria-label={t('winnerBadgeLabel')}
+                title={cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel')}
+                aria-label={cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel')}
                 className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-zinc-950 border-2 border-white dark:border-[#13151C] flex items-center justify-center"
               >
-                <Check className="w-3 h-3 stroke-[3]" />
+                {isFinalChampion ? (
+                  <Trophy className="w-2.5 h-2.5 stroke-[2.5]" />
+                ) : (
+                  <Check className="w-3 h-3 stroke-[3]" />
+                )}
               </span>
             )}
           </div>
@@ -1893,16 +1910,52 @@ const BroadcastMatchCard = React.memo<{
         </div>
       </div>
 
-      {/* Cup Round Strip: Penalty Shootout Kicks / Extra Time Divider */}
+      {/* Cup Round / Championship Strip */}
       {showMiddleCupStrip && (
-        <div className="pt-2.5 border-t border-zinc-200/80 dark:border-zinc-700/60 space-y-2">
-          <div className="text-center text-[10.5px] font-bold text-amber-700 dark:text-amber-300 tracking-tight">
-            {cupMeta.isPenalty
-              ? t('cupRoundPenaltiesTitle')
-              : `${t('cupRoundExtraTimeTitle')}${
-                  match.halfTimeScore ? ` · ${t('halfTimeShort')} ${match.halfTimeScore.replace(/\s+/g, '')}` : ''
-                }`}
-          </div>
+        <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-700/60 space-y-2">
+          {isFinalChampion ? (
+            <div className="flex items-stretch overflow-hidden rounded-[10px] border border-amber-400/70 bg-zinc-900 dark:bg-[#0B0E14]">
+              <div className="w-12 sm:w-14 shrink-0 bg-amber-400 text-zinc-950 flex items-center justify-center">
+                <Trophy className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div className="min-w-0 flex-1 px-3 py-2 flex flex-col justify-center gap-0.5">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-amber-300 truncate">
+                    {leagueShortName && leagueShortName.length <= 22
+                      ? `${leagueShortName} · ${t('championRoundBadge')}`
+                      : t('championRoundBadge')}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-zinc-300 whitespace-nowrap shrink-0">
+                    {(() => {
+                      const parts: string[] = [];
+                      if (cupMeta.isPenalty) {
+                        parts.push(lang === 'en' ? 'PEN' : 'PEN');
+                      } else if (cupMeta.isExtraTime) {
+                        parts.push(lang === 'en' ? 'AET' : 'UZT');
+                      } else {
+                        parts.push(lang === 'en' ? 'FINAL' : 'FİNAL');
+                      }
+                      if (match.halfTimeScore) {
+                        parts.push(`${t('halfTimeShort')} ${match.halfTimeScore.replace(/\s+/g, '')}`);
+                      }
+                      return parts.join(' · ');
+                    })()}
+                  </span>
+                </div>
+                <span className="text-[13px] sm:text-sm font-extrabold text-white leading-tight break-words">
+                  {championWinnerName}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center text-[10.5px] font-bold text-amber-700 dark:text-amber-300 tracking-tight">
+              {cupMeta.isPenalty
+                ? t('cupRoundPenaltiesTitle')
+                : `${t('cupRoundExtraTimeTitle')}${
+                    match.halfTimeScore ? ` · ${t('halfTimeShort')} ${match.halfTimeScore.replace(/\s+/g, '')}` : ''
+                  }`}
+            </div>
+          )}
 
           {cupMeta.isPenalty && cupMeta.hasShootoutKicks && (
             <div className="grid grid-cols-2 gap-3 items-center">

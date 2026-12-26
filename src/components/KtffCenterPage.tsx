@@ -1136,7 +1136,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                 />
                                 {cupMeta.winnerSide === 'home' && (
                                   <span
-                                    title={t('winnerBadgeLabel')}
+                                    title={cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel')}
                                     className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
                                   >
                                     <Check className="w-2 h-2 stroke-[3]" />
@@ -1209,7 +1209,7 @@ export const KtffCenterPage: React.FC<KtffCenterPageProps> = ({
                                 />
                                 {cupMeta.winnerSide === 'away' && (
                                   <span
-                                    title={t('winnerBadgeLabel')}
+                                    title={cupMeta.isFinal ? t('championBadgeLabel') : t('winnerBadgeLabel')}
                                     className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-zinc-950 border border-white dark:border-[#13161F] flex items-center justify-center"
                                   >
                                     <Check className="w-2 h-2 stroke-[3]" />

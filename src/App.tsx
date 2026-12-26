@@ -76,6 +76,7 @@ import {
   fetchStandingsFromSupabase,
   fetchTopScorersFromSupabase,
   getSupabaseConnectionConfig,
+  isFinalMatch,
   isShootoutEvent,
   isUnknownMatchTime,
   mergeMatchesById,
@@ -1335,11 +1336,19 @@ export default function App() {
             else if (aNum > hNum) winnerName = rem.awayTeam;
           }
 
+          const isFinal = isFinalMatch(
+            matchedItem?.leagueSlug,
+            matchedItem?.leagueName || league,
+            matchedItem?.matchUrl,
+            matchedItem?.status
+          );
+          const outcomeLabel = isFinal ? 'Şampiyon' : 'Tur Atlayan';
+
           if (isPenFinish) {
             const penDisplay = penMatch ? `${penMatch[1]} - ${penMatch[2]}` : penText || '';
             const detailLine = [
               penDisplay ? `Pen: ${penDisplay}` : 'Penaltılarla Bitti',
-              winnerName ? `Tur Atlayan: ${winnerName}` : '',
+              winnerName ? `${outcomeLabel}: ${winnerName}` : '',
             ]
               .filter(Boolean)
               .join(' · ');
@@ -1354,7 +1363,7 @@ export default function App() {
               ? ` (90': ${matchedItem.regularScoreText})`
               : '';
             const detailLine = winnerName
-              ? `Tur Atlayan: ${winnerName}${regPart}`
+              ? `${outcomeLabel}: ${winnerName}${regPart}`
               : `Uzatma Sonucu${regPart}`;
             return {
               title: `⏱️ UZT · Uzatma Sonucu (${league})`,
@@ -1365,7 +1374,10 @@ export default function App() {
           const htLabel = matchedItem?.halfTimeScore ? `İY: ${matchedItem.halfTimeScore}` : 'Maç Sonucu';
           return {
             title: `⏱️ Maç Sonucu (${league})`,
-            body: `${rem.homeTeam} ${score} ${rem.awayTeam}\n${htLabel}`,
+            body:
+              isFinal && winnerName
+                ? `${rem.homeTeam} ${score} ${rem.awayTeam}\nŞampiyon: ${winnerName}`
+                : `${rem.homeTeam} ${score} ${rem.awayTeam}\n${htLabel}`,
           };
         };
 

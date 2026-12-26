@@ -985,6 +985,7 @@ export interface CupMatchDisplayMeta {
   isExtraTime: boolean;
   isPenalty: boolean;
   isCupOrKnockout: boolean;
+  isFinal: boolean;
   penaltyScoreText?: string;
   regularScoreText?: string;
   winnerSide: 'home' | 'away' | null;
@@ -1004,6 +1005,29 @@ export function isCupOrKnockoutCompetition(
   );
 }
 
+/**
+ * Identifies championship/final matches (Super Cup or explicit Final round,
+ * excluding Semi-Finals and Quarter-Finals) so UI and alerts show "Şampiyon"
+ * instead of "Tur Atladı".
+ */
+export function isFinalMatch(
+  leagueSlug?: string | null,
+  leagueName?: string | null,
+  matchUrl?: string | null,
+  status?: string | null
+): boolean {
+  const key = normalizeText(
+    `${leagueName || ''} ${leagueSlug || ''} ${status || ''} ${matchUrl || ''}`
+  );
+  if (!key) return false;
+  if (/super[\s_-]*kupa|super[\s_-]*cup/.test(key)) return true;
+  const cleaned = key.replace(
+    /(?:yari|ceyrek|semi|quarter|1\/2|1\/4)[\s_-]*finali?/g,
+    ''
+  );
+  return /(?:^|[\s_/-])finali?(?:$|[\s_/-])/.test(cleaned);
+}
+
 export function getCupMatchDisplayMeta(
   match: Pick<
     KtffMatchItem,
@@ -1015,6 +1039,7 @@ export function getCupMatchDisplayMeta(
     | 'minute'
     | 'leagueName'
     | 'leagueSlug'
+    | 'matchUrl'
     | 'isPlayed'
     | 'isLive'
     | 'isHalfTime'
@@ -1028,6 +1053,7 @@ export function getCupMatchDisplayMeta(
       isExtraTime: false,
       isPenalty: false,
       isCupOrKnockout: false,
+      isFinal: false,
       penaltyScoreText: undefined,
       regularScoreText: undefined,
       winnerSide: null,
@@ -1036,6 +1062,13 @@ export function getCupMatchDisplayMeta(
       hasShootoutKicks: false,
     };
   }
+
+  const isFinal = isFinalMatch(
+    match.leagueSlug,
+    match.leagueName,
+    match.matchUrl,
+    match.status
+  );
 
   const events = match.events || [];
   const shootoutEvents = events.filter((ev) => isShootoutEvent(ev));
@@ -1137,6 +1170,7 @@ export function getCupMatchDisplayMeta(
     isExtraTime,
     isPenalty,
     isCupOrKnockout,
+    isFinal,
     penaltyScoreText,
     regularScoreText,
     winnerSide,

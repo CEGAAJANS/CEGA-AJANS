@@ -807,6 +807,29 @@ function isCupOrKnockoutCompetition(leagueSlug?: string | null, leagueName?: str
 }
 
 /**
+ * Identifies championship/final matches (Super Cup or explicit Final round,
+ * excluding Semi-Finals and Quarter-Finals) so push notifications show
+ * "Şampiyon" / "Champion" instead of "Tur Atlayan" / "Advanced".
+ */
+function isFinalMatchCompetition(
+  leagueSlug?: string | null,
+  leagueName?: string | null,
+  matchUrl?: string | null,
+  status?: string | null
+): boolean {
+  const key = normalizeTr(
+    `${leagueName || ''} ${leagueSlug || ''} ${status || ''} ${matchUrl || ''}`
+  );
+  if (!key) return false;
+  if (/super[\s_-]*kupa|super[\s_-]*cup/.test(key)) return true;
+  const cleaned = key.replace(
+    /(?:yari|ceyrek|semi|quarter|1\/2|1\/4)[\s_-]*finali?/g,
+    ''
+  );
+  return /(?:^|[\s_/-])finali?(?:$|[\s_/-])/.test(cleaned);
+}
+
+/**
  * Extracts both legacy (/maclar/25420) and new SEO (/maclar/aksa-super-lig-14-...-25420/25420) KTFF match URLs + numeric IDs.
  */
 function extractKtffMatchLinkFromHtml(
@@ -5121,32 +5144,47 @@ Deno.serve(async (req) => {
               ? scoreStr
               : '';
 
+        const isFinalMatch = isFinalMatchCompetition(
+          next.league_slug,
+          next.league,
+          next.match_url,
+          next.status
+        );
+        const outcomeLabelTr = isFinalMatch ? 'Şampiyon' : 'Tur Atlayan';
+        const outcomeLabelEn = isFinalMatch ? 'Champion' : 'Advanced';
+
         let titleTr = `⏱️ MS · Maç Sonucu (${next.league})`;
-        let bodyTr = `${next.home_team} ${scoreStr} ${next.away_team}${
-          next.half_time_score ? `\nİY: ${next.half_time_score}` : '\nMaç Sonucu'
-        }`;
+        let bodyTr =
+          isFinalMatch && winnerTeam
+            ? `${next.home_team} ${scoreStr} ${next.away_team}\nŞampiyon: ${winnerTeam}`
+            : `${next.home_team} ${scoreStr} ${next.away_team}${
+                next.half_time_score ? `\nİY: ${next.half_time_score}` : '\nMaç Sonucu'
+              }`;
         let titleEn = `⏱️ FT · Full Time (${next.league})`;
-        let bodyEn = `${next.home_team} ${scoreStr} ${next.away_team}${
-          next.half_time_score ? `\nHT: ${next.half_time_score}` : '\nFull Time'
-        }`;
+        let bodyEn =
+          isFinalMatch && winnerTeam
+            ? `${next.home_team} ${scoreStr} ${next.away_team}\nChampion: ${winnerTeam}`
+            : `${next.home_team} ${scoreStr} ${next.away_team}${
+                next.half_time_score ? `\nHT: ${next.half_time_score}` : '\nFull Time'
+              }`;
 
         if (isPenFinish) {
           titleTr = `🥅 PEN · Penaltılarla Bitti (${next.league})`;
           bodyTr = `${next.home_team} ${scoreStr} ${next.away_team}\n${
             penScorePretty ? `Pen: ${penScorePretty}` : 'Penaltılarla bitti'
-          }${winnerTeam ? ` · Tur Atlayan: ${winnerTeam}` : ''}`;
+          }${winnerTeam ? ` · ${outcomeLabelTr}: ${winnerTeam}` : ''}`;
           titleEn = `🥅 PEN · Decided on Penalties (${next.league})`;
           bodyEn = `${next.home_team} ${scoreStr} ${next.away_team}\n${
             penScorePretty ? `Pens: ${penScorePretty}` : 'Penalty shootout'
-          }${winnerTeam ? ` · Advanced: ${winnerTeam}` : ''}`;
+          }${winnerTeam ? ` · ${outcomeLabelEn}: ${winnerTeam}` : ''}`;
         } else if (isEtFinish) {
           titleTr = `⏱️ UZT · Uzatma Sonucu (${next.league})`;
           bodyTr = `${next.home_team} ${scoreStr} ${next.away_team}\n${
-            winnerTeam ? `Tur Atlayan: ${winnerTeam}` : 'Uzatmalarda bitti'
+            winnerTeam ? `${outcomeLabelTr}: ${winnerTeam}` : 'Uzatmalarda bitti'
           }${regScoreText ? ` (90': ${regScoreText})` : ''}`;
           titleEn = `⏱️ AET · After Extra Time (${next.league})`;
           bodyEn = `${next.home_team} ${scoreStr} ${next.away_team}\n${
-            winnerTeam ? `Advanced: ${winnerTeam}` : 'Extra time finish'
+            winnerTeam ? `${outcomeLabelEn}: ${winnerTeam}` : 'Extra time finish'
           }${regScoreText ? ` (90': ${regScoreText})` : ''}`;
         }
 
