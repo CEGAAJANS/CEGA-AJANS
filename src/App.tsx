@@ -438,11 +438,32 @@ export default function App() {
     }, 2800);
   }, []);
 
-  // Global Anti-Screenshot, Anti-Save & Anti-Download Protection
+  const activeViewRef = useRef(activeView);
+  activeViewRef.current = activeView;
+  const isPhotoViewingRef = useRef(Boolean(lightboxPhoto || selectedAlbumId));
+  isPhotoViewingRef.current = Boolean(lightboxPhoto || selectedAlbumId);
+
+  // Global Anti-Screenshot, Anti-Save, Anti-DevTools & Anti-Download Protection
   useEffect(() => {
     let shieldTimer: number | undefined;
+    let focusRestoreTimer: number | undefined;
+    let shortcutLockedUntil = 0;
 
-    const triggerScreenshotShield = () => {
+    const setCaptureShieldClass = (enabled: boolean) => {
+      if (enabled) {
+        document.documentElement.classList.add('cega-capture-shield');
+      } else {
+        document.documentElement.classList.remove('cega-capture-shield');
+      }
+    };
+
+    const triggerScreenshotShield = (message?: string) => {
+      shortcutLockedUntil = Date.now() + 3200;
+      if (focusRestoreTimer) {
+        window.clearTimeout(focusRestoreTimer);
+        focusRestoreTimer = undefined;
+      }
+      setCaptureShieldClass(true);
       setScreenshotShieldActive(true);
       try {
         navigator.clipboard
@@ -453,14 +474,19 @@ export default function App() {
       } catch {
         // Ignore clipboard errors
       }
-      showToast('Telif Koruması: Ekran görüntüsü ve fotoğraf kaydetme engellenmiştir.');
+      showToast(message || 'Telif Koruması: Ekran görüntüsü ve fotoğraf kaydetme engellenmiştir.');
       if (shieldTimer) window.clearTimeout(shieldTimer);
       shieldTimer = window.setTimeout(() => {
-        setScreenshotShieldActive(false);
+        shortcutLockedUntil = 0;
+        if (!document.hidden) {
+          setCaptureShieldClass(false);
+          setScreenshotShieldActive(false);
+        }
       }, 3200);
     };
 
     const handleContextMenu = (e: MouseEvent) => {
+      if (activeViewRef.current === 'studio') return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
         return;
@@ -469,26 +495,65 @@ export default function App() {
     };
 
     const handleDragStart = (e: DragEvent) => {
+      if (activeViewRef.current === 'studio') return;
       e.preventDefault();
+    };
+
+    const handleCopy = (e: ClipboardEvent) => {
+      if (activeViewRef.current === 'studio') return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      e.preventDefault();
+      try {
+        e.clipboardData?.setData(
+          'text/plain',
+          '© CegaAjans Photography — Tüm fotoğraflar telif hakkı koruması altındadır.'
+        );
+      } catch {
+        // Ignore clipboard write errors
+      }
+      showToast('Telif Koruması: İzinsiz kopyalama engellenmiştir.');
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
-      // Screenshot shortcuts: PrintScreen, Cmd/Ctrl+Shift+3/4/5/S, Win+Shift+S
+      const isStudio = activeViewRef.current === 'studio';
+
+      // Screenshot & screen-record shortcuts: PrintScreen, Cmd/Ctrl+Shift+3/4/5/6/S/R, Win+Alt+R
       if (
         key === 'printscreen' ||
         e.code === 'PrintScreen' ||
-        ((e.metaKey || e.ctrlKey) && e.shiftKey && ['3', '4', '5', 's'].includes(key))
+        ((e.metaKey || e.ctrlKey) && e.shiftKey && ['3', '4', '5', '6', 's', 'r'].includes(key)) ||
+        (e.metaKey && e.altKey && key === 'r')
       ) {
         e.preventDefault();
         triggerScreenshotShield();
         return;
       }
 
-      // Block Save Page (Ctrl/Cmd+S), Print (Ctrl/Cmd+P), View Source (Ctrl/Cmd+U)
-      if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'u'].includes(key)) {
+      // Block DevTools inspection shortcuts on public views
+      if (
+        !isStudio &&
+        (key === 'f12' ||
+          e.code === 'F12' ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) ||
+          (e.metaKey && e.altKey && ['i', 'j', 'c', 'u'].includes(key)))
+      ) {
         e.preventDefault();
-        showToast('Bu sitedeki fotoğrafların kaydedilmesi ve yazdırılması engellenmiştir.');
+        triggerScreenshotShield(
+          'Telif Koruması: Geliştirici araçları ve görsel inceleme engellenmiştir.'
+        );
+        return;
+      }
+
+      // Block Save Page (Ctrl/Cmd+S), Print (Ctrl/Cmd+P), View Source (Ctrl/Cmd+U)
+      if (!isStudio && (e.ctrlKey || e.metaKey) && ['s', 'p', 'u'].includes(key)) {
+        e.preventDefault();
+        triggerScreenshotShield(
+          'Bu sitedeki fotoğrafların kaydedilmesi ve yazdırılması engellenmiştir.'
+        );
       }
     };
 
@@ -499,15 +564,60 @@ export default function App() {
       }
     };
 
+    const handleWindowBlurOrHide = () => {
+      if (activeViewRef.current === 'studio') return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'SELECT') return;
+
+      if (focusRestoreTimer) {
+        window.clearTimeout(focusRestoreTimer);
+        focusRestoreTimer = undefined;
+      }
+      setCaptureShieldClass(true);
+      if (isPhotoViewingRef.current) {
+        setScreenshotShieldActive(true);
+      }
+    };
+
+    const handleWindowFocusOrShow = () => {
+      if (document.hidden) return;
+      if (Date.now() < shortcutLockedUntil) return;
+      if (focusRestoreTimer) window.clearTimeout(focusRestoreTimer);
+      focusRestoreTimer = window.setTimeout(() => {
+        if (!document.hidden && Date.now() >= shortcutLockedUntil) {
+          setCaptureShieldClass(false);
+          setScreenshotShieldActive(false);
+        }
+      }, 160);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        handleWindowBlurOrHide();
+      } else {
+        handleWindowFocusOrShow();
+      }
+    };
+
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('dragstart', handleDragStart);
+    document.addEventListener('copy', handleCopy);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlurOrHide);
+    window.addEventListener('focus', handleWindowFocusOrShow);
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     window.addEventListener('keyup', handleKeyUp, { capture: true });
 
     return () => {
       if (shieldTimer) window.clearTimeout(shieldTimer);
+      if (focusRestoreTimer) window.clearTimeout(focusRestoreTimer);
+      setCaptureShieldClass(false);
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('dragstart', handleDragStart);
+      document.removeEventListener('copy', handleCopy);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlurOrHide);
+      window.removeEventListener('focus', handleWindowFocusOrShow);
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       window.removeEventListener('keyup', handleKeyUp, { capture: true });
     };

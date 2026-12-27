@@ -61,8 +61,22 @@ export default {
     const hasThirdPartyReferer = referer && !isAllowedOriginOrReferer(referer);
     const hasThirdPartyOrigin = origin && !isAllowedOriginOrReferer(origin);
     const isCrossSiteImageEmbed = fetchSite === 'cross-site' && fetchDest === 'image' && hasThirdPartyReferer;
+    const isDirectTabOpen =
+      fetchDest === 'document' || fetchDest === 'iframe' || fetchDest === 'object';
+    const isAutomatedScraper =
+      /(curl\/|wget\/|python-requests|python-urllib|httpx|aiohttp|scrapy|go-http-client|headlesschrome|phantomjs|puppeteer|playwright)/i.test(
+        userAgent
+      );
 
-    if (!isSocialCrawler && !isPublicOgAsset && (hasThirdPartyReferer || hasThirdPartyOrigin || isCrossSiteImageEmbed)) {
+    if (
+      !isSocialCrawler &&
+      !isPublicOgAsset &&
+      (hasThirdPartyReferer ||
+        hasThirdPartyOrigin ||
+        isCrossSiteImageEmbed ||
+        isDirectTabOpen ||
+        isAutomatedScraper)
+    ) {
       return new Response('Hotlink koruması: Bu medya dosyası yalnızca cegaajansphoto.com üzerinden görüntülenebilir.', {
         status: 403,
         headers: {

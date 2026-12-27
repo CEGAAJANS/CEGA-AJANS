@@ -6,7 +6,7 @@ export const OFFICIAL_LOGO_URL = '/assets/aistudio/watermark_logo_2026.webp';
 export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   text: 'CEGAAJANS',
   pattern: 'cegaajans',
-  opacity: 0.42,
+  opacity: 0.65,
   fontSize: 30,
   color: 'yellow',
   angle: 0,
@@ -14,6 +14,7 @@ export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
 
 interface CachedWatermarkLogo {
   element: CanvasImageSource;
+  darkerElement: CanvasImageSource;
   width: number;
   height: number;
 }
@@ -44,12 +45,46 @@ function createCroppedLogoSource(img: HTMLImageElement): CachedWatermarkLogo {
   canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    return { element: img, width: natW, height: natH };
+    return { element: img, darkerElement: img, width: natW, height: natH };
   }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-  return { element: canvas, width: targetW, height: targetH };
+
+  let darkerElement: CanvasImageSource = canvas;
+  const darkCanvas = document.createElement('canvas');
+  darkCanvas.width = targetW;
+  darkCanvas.height = targetH;
+  const darkCtx = darkCanvas.getContext('2d');
+  if (darkCtx) {
+    darkCtx.drawImage(canvas, 0, 0);
+    try {
+      const imgData = darkCtx.getImageData(0, 0, targetW, targetH);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < 75) {
+          data[i] = Math.round(r * 0.55);
+          data[i + 1] = Math.round(g * 0.55);
+          data[i + 2] = Math.round(b * 0.55);
+        } else {
+          data[i] = Math.max(0, Math.round(r * 0.78));
+          data[i + 1] = Math.max(0, Math.round(g * 0.71));
+          data[i + 2] = Math.max(0, Math.round(b * 0.56));
+        }
+      }
+      darkCtx.putImageData(imgData, 0, 0);
+      darkerElement = darkCanvas;
+    } catch {
+      darkerElement = canvas;
+    }
+  }
+
+  return { element: canvas, darkerElement, width: targetW, height: targetH };
 }
 
 export function ensureWatermarkLogoLoaded(): Promise<CachedWatermarkLogo | null> {
@@ -228,6 +263,100 @@ function drawCegaAjansEmblemTile(
   ctx.restore();
 }
 
+function drawStaggered6x6Watermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  logoSource: CachedWatermarkLogo | null,
+  options?: {
+    opacity?: number;
+    extraAngleRad?: number;
+    forceWhite?: boolean;
+    fallbackPrimaryColor?: string;
+    fallbackStrokeColor?: string;
+  }
+) {
+  // 7 rows (7.5%..86% height) alternating 6 and 7 columns = 45 staggered tiles (~25% denser than 36)
+  const ROWS = 7;
+  const startY = height * 0.075;
+  const endY = height * 0.86;
+  const rowStepY = ROWS > 1 ? (endY - startY) / (ROWS - 1) : 0;
+  const angleRad = -0.24 + (options?.extraAngleRad ?? 0);
+  const opacity = Math.max(0.05, Math.min(1, options?.opacity ?? 0.65));
+
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.shadowColor = options?.forceWhite ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 3;
+  ctx.shadowOffsetX = 1;
+  ctx.shadowOffsetY = 1;
+
+  if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
+    const tileW = Math.max(48, width * 0.115);
+    const tileH = Math.max(16, (tileW * logoSource.height) / logoSource.width);
+    const sourceToDraw = options?.forceWhite ? logoSource.element : logoSource.darkerElement;
+    if (options?.forceWhite) {
+      ctx.filter = 'brightness(0) invert(1)';
+    }
+
+    for (let row = 0; row < ROWS; row += 1) {
+      const y = startY + row * rowStepY;
+      const isOdd = row % 2 === 1;
+      const cols = isOdd ? 7 : 6;
+      const startX = isOdd ? width * 0.055 : width * 0.085;
+      const endX = isOdd ? width * 0.945 : width * 0.915;
+      const colStepX = cols > 1 ? (endX - startX) / (cols - 1) : 0;
+
+      for (let col = 0; col < cols; col += 1) {
+        const x = startX + col * colStepX;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angleRad);
+        ctx.drawImage(sourceToDraw, -tileW / 2, -tileH / 2, tileW, tileH);
+        ctx.restore();
+      }
+    }
+  } else {
+    const tileUnit = Math.max(64, width * 0.115);
+    const primaryColor = options?.fallbackPrimaryColor || 'rgba(199, 150, 15, 1)';
+    const outlineColor = options?.fallbackStrokeColor || 'rgba(0, 0, 0, 0.65)';
+
+    for (let row = 0; row < ROWS; row += 1) {
+      const y = startY + row * rowStepY;
+      const isOdd = row % 2 === 1;
+      const cols = isOdd ? 7 : 6;
+      const startX = isOdd ? width * 0.055 : width * 0.085;
+      const endX = isOdd ? width * 0.945 : width * 0.915;
+      const colStepX = cols > 1 ? (endX - startX) / (cols - 1) : 0;
+
+      for (let col = 0; col < cols; col += 1) {
+        const x = startX + col * colStepX;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angleRad);
+        drawCegaAjansEmblemTile(ctx, 0, 0, tileUnit, primaryColor, outlineColor);
+        ctx.restore();
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawLegacyReinforcementWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+) {
+  const logoSource =
+    cachedWatermarkLogo && cachedWatermarkLogo.width > 0 ? cachedWatermarkLogo : null;
+  drawStaggered6x6Watermark(ctx, width, height, logoSource, {
+    opacity: 0.56,
+    fallbackPrimaryColor: 'rgba(199, 150, 15, 1)',
+    fallbackStrokeColor: 'rgba(0, 0, 0, 0.65)',
+  });
+}
+
 export function drawWatermarkOnCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -240,37 +369,11 @@ export function drawWatermarkOnCanvas(
   const computedFontSize = Math.max(14, Math.round((baseUnit / 1000) * config.fontSize * 1.15));
   const primaryColor =
     config.color === 'yellow'
-      ? `rgba(242, 183, 5, ${config.opacity})`
+      ? `rgba(199, 150, 15, ${config.opacity})`
       : `rgba(255, 255, 255, ${config.opacity})`;
-  const secondaryStroke = `rgba(5, 5, 5, ${Math.min(0.68, config.opacity + 0.2)})`;
+  const secondaryStroke = `rgba(5, 5, 5, ${Math.min(0.78, config.opacity + 0.2)})`;
 
   ctx.save();
-
-  // Layer 1: Anti-AI fine diagonal security guilloche lattice across the entire frame
-  // Prevents clean contextual patch prediction by AI watermark-removal / inpainting tools
-  const meshSpacing = Math.max(34, Math.round(baseUnit * 0.052));
-  const diagSpan = width + height;
-  ctx.save();
-  ctx.lineWidth = Math.max(0.8, baseUnit * 0.0011);
-  ctx.strokeStyle =
-    config.color === 'yellow'
-      ? `rgba(242, 183, 5, ${Math.min(0.18, config.opacity * 0.34)})`
-      : `rgba(255, 255, 255, ${Math.min(0.16, config.opacity * 0.3)})`;
-  ctx.beginPath();
-  for (let d = -height; d <= diagSpan; d += meshSpacing) {
-    ctx.moveTo(d, 0);
-    ctx.lineTo(d - height, height);
-  }
-  ctx.stroke();
-
-  ctx.strokeStyle = `rgba(5, 5, 5, ${Math.min(0.22, config.opacity * 0.42)})`;
-  ctx.beginPath();
-  for (let d = -height; d <= diagSpan; d += meshSpacing) {
-    ctx.moveTo(d, height);
-    ctx.lineTo(d - height, 0);
-  }
-  ctx.stroke();
-  ctx.restore();
 
   ctx.font = `700 ${computedFontSize}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
   ctx.textAlign = 'center';
@@ -279,62 +382,18 @@ export function drawWatermarkOnCanvas(
   ctx.lineWidth = Math.max(2, Math.round(computedFontSize * 0.08));
 
   if (config.pattern === 'cegaajans') {
-    const scaleFactor = Math.max(0.6, Math.min(1.75, (config.fontSize || 30) / 30));
-    const tileW = Math.max(102, baseUnit * 0.125 * scaleFactor);
-    const stepX = tileW * 0.96;
-    const stepY = tileW * 0.44;
-    const rad = ((config.angle || 0) * Math.PI) / 180;
-
-    ctx.translate(width / 2, height / 2);
-    if (rad !== 0) {
-      ctx.rotate(rad);
-    }
-
-    const boundX = rad === 0 ? width * 0.56 : Math.hypot(width, height) * 0.65;
-    const boundY = rad === 0 ? height * 0.56 : Math.hypot(width, height) * 0.65;
-
+    const extraAngleRad = ((config.angle || 0) * Math.PI) / 180;
     const logoSource =
       cachedWatermarkLogo && cachedWatermarkLogo.width > 0 ? cachedWatermarkLogo : null;
 
-    // Layer 3: Non-uniform multi-scale & micro-angled official logo matrix
-    if (logoSource) {
-      const aspect = logoSource.height / logoSource.width;
-      ctx.globalAlpha = Math.max(0.38, config.opacity);
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-      ctx.shadowBlur = 3;
-      if (config.color === 'white') {
-        ctx.filter = 'brightness(0) invert(1)';
-      }
-
-      let row = 0;
-      for (let y = -boundY; y <= boundY; y += stepY) {
-        const offset = row % 2 === 0 ? 0 : stepX * 0.34;
-        let col = 0;
-        for (let x = -boundX; x <= boundX; x += stepX) {
-          const jitterScale = (row + col) % 2 === 0 ? 1.06 : 0.92;
-          const jitterAngle = ((row + col) % 3 === 0 ? -1 : 1) * 0.095;
-          const drawW = tileW * jitterScale;
-          const drawH = drawW * aspect;
-
-          ctx.save();
-          ctx.translate(x + offset, y);
-          ctx.rotate(jitterAngle);
-          ctx.drawImage(logoSource.element, -drawW / 2, -drawH / 2, drawW, drawH);
-          ctx.restore();
-          col += 1;
-        }
-        row += 1;
-      }
-    } else {
-      let row = 0;
-      for (let y = -boundY; y <= boundY; y += stepY) {
-        const offset = row % 2 === 0 ? 0 : stepX * 0.25;
-        for (let x = -boundX; x <= boundX; x += stepX) {
-          drawCegaAjansEmblemTile(ctx, x + offset, y, tileW, primaryColor, secondaryStroke);
-        }
-        row += 1;
-      }
-    }
+    drawStaggered6x6Watermark(ctx, width, height, logoSource, {
+      opacity: config.opacity > 0 ? config.opacity : 0.65,
+      extraAngleRad,
+      forceWhite: config.color === 'white',
+      fallbackPrimaryColor:
+        config.color === 'yellow' ? 'rgba(199, 150, 15, 1)' : 'rgba(255, 255, 255, 1)',
+      fallbackStrokeColor: 'rgba(5, 5, 5, 0.65)',
+    });
   } else if (config.pattern === 'diagonal') {
     const rad = (config.angle * Math.PI) / 180;
     const textMetrics = ctx.measureText(text);
@@ -872,53 +931,13 @@ export async function processMatchPhotoForR2(
     bitmap = null;
     fallbackImg = null;
 
-    // 2) Full-surface dense horizontal + vertical staggered logo matrix at 28% opacity
-    ctx.save();
-    ctx.globalAlpha = 0.28;
-    const baseUnit = Math.max(targetW, targetH);
-
-    if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
-      const tileW = Math.max(106, Math.round(baseUnit * 0.14));
-      const tileH = Math.max(34, Math.round((tileW * logoSource.height) / logoSource.width));
-      const stepX = Math.round(tileW * 1.22);
-      const stepY = Math.round(tileH * 1.62);
-
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-      ctx.shadowBlur = 2;
-
-      let row = 0;
-      for (let y = Math.round(tileH * 0.52); y < targetH + tileH; y += stepY) {
-        const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
-        for (let x = -stepX + offsetX; x < targetW + tileW; x += stepX) {
-          ctx.drawImage(logoSource.element, x, y - tileH / 2, tileW, tileH);
-        }
-        row += 1;
-      }
-    } else {
-      const fontSize = Math.max(15, Math.round(baseUnit * 0.021));
-      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.lineWidth = Math.max(1.5, fontSize * 0.08);
-
-      const brandText = 'CEGAAJANS PHOTOGRAPHY';
-      const measured = ctx.measureText(brandText).width;
-      const stepX = Math.round(measured + fontSize * 2.2);
-      const stepY = Math.round(fontSize * 3.4);
-
-      let row = 0;
-      for (let y = Math.round(stepY * 0.4); y < targetH + stepY; y += stepY) {
-        const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
-        for (let x = -stepX + offsetX; x < targetW + stepX; x += stepX) {
-          ctx.strokeText(brandText, x, y);
-          ctx.fillText(brandText, x, y);
-        }
-        row += 1;
-      }
-    }
-    ctx.restore();
+    // 2) Darker 45-tile staggered brick watermark (11.5% width, -0.24 rad, 0.65 opacity)
+    //    Distributed 7.5%..86% vertically across 7 rows (6/7 col split), clear of bottom numerator pill
+    drawStaggered6x6Watermark(ctx, targetW, targetH, logoSource, {
+      opacity: 0.65,
+      fallbackPrimaryColor: 'rgba(199, 150, 15, 1)',
+      fallbackStrokeColor: 'rgba(0, 0, 0, 0.65)',
+    });
 
     // 3) Bottom-center dark translucent pill badge with continuous global sequence code (#0001)
     if (codeLabel) {
@@ -1092,52 +1111,11 @@ export async function createSocialShareOgJpeg(
     fallbackImg = null;
 
     if (options.watermarked) {
-      ctx.save();
-      ctx.globalAlpha = 0.22;
-      const baseUnit = Math.max(targetW, targetH);
-
-      if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
-        const tileW = Math.max(110, Math.round(baseUnit * 0.13));
-        const tileH = Math.max(44, Math.round((tileW * logoSource.height) / logoSource.width));
-        const stepX = Math.round(tileW * 1.32);
-        const stepY = Math.round(tileH * 1.75);
-
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-        ctx.shadowBlur = 2;
-
-        let row = 0;
-        for (let y = Math.round(tileH * 0.55); y < targetH + tileH; y += stepY) {
-          const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
-          for (let x = -stepX + offsetX; x < targetW + tileW; x += stepX) {
-            ctx.drawImage(logoSource.element, x, y - tileH / 2, tileW, tileH);
-          }
-          row += 1;
-        }
-      } else {
-        const fontSize = Math.max(20, Math.round(baseUnit * 0.02));
-        ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Bricolage Grotesque", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.lineWidth = Math.max(1.5, fontSize * 0.08);
-
-        const brandText = 'CEGAAJANS PHOTOGRAPHY';
-        const measured = ctx.measureText(brandText).width;
-        const stepX = Math.round(measured + fontSize * 2.4);
-        const stepY = Math.round(fontSize * 3.6);
-
-        let row = 0;
-        for (let y = Math.round(stepY * 0.4); y < targetH + stepY; y += stepY) {
-          const offsetX = row % 2 === 0 ? 0 : Math.round(stepX * 0.5);
-          for (let x = -stepX + offsetX; x < targetW + stepX; x += stepX) {
-            ctx.strokeText(brandText, x, y);
-            ctx.fillText(brandText, x, y);
-          }
-          row += 1;
-        }
-      }
-      ctx.restore();
+      drawStaggered6x6Watermark(ctx, targetW, targetH, logoSource, {
+        opacity: 0.65,
+        fallbackPrimaryColor: 'rgba(199, 150, 15, 1)',
+        fallbackStrokeColor: 'rgba(0, 0, 0, 0.65)',
+      });
 
       if (options.watermarkCode) {
         ctx.save();

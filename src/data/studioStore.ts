@@ -25,13 +25,14 @@ const TOP_LEADERBOARD_ADA_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada
 const TOP_LEADERBOARD_ADA_V2_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v2';
 const TOP_LEADERBOARD_ADA_V3_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v3';
 const NEW_ADS_LINKS_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_ada_links_v1';
+const WATERMARK_6X6_SPEC_MIGRATION_KEY = 'cegaajans_wm_dark_45_v2';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
 export const INITIAL_WATERMARK: WatermarkConfig = {
   text: 'CEGAAJANS',
   pattern: 'cegaajans',
-  opacity: 0.42,
+  opacity: 0.65,
   fontSize: 30,
   color: 'yellow',
   angle: 0,
@@ -679,12 +680,31 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
     }
   }
 
+  let resolvedWatermark = parsed.globalWatermark || seed.globalWatermark;
+  if (typeof window !== 'undefined') {
+    try {
+      if (localStorage.getItem(WATERMARK_6X6_SPEC_MIGRATION_KEY) !== '1') {
+        if (
+          resolvedWatermark &&
+          resolvedWatermark.pattern === 'cegaajans' &&
+          (resolvedWatermark.opacity === 0.42 || resolvedWatermark.opacity === 0.45)
+        ) {
+          resolvedWatermark = { ...resolvedWatermark, opacity: 0.65 };
+          migratedHeroAd = true;
+        }
+        localStorage.setItem(WATERMARK_6X6_SPEC_MIGRATION_KEY, '1');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   const normalized: StudioState = {
     albums,
     photos: Array.isArray(parsed.photos) && parsed.photos.length > 0 ? parsed.photos : seed.photos,
     orders: Array.isArray(parsed.orders) ? parsed.orders : seed.orders,
     news: Array.isArray(parsed.news) ? parsed.news : seed.news,
-    globalWatermark: parsed.globalWatermark || seed.globalWatermark,
+    globalWatermark: resolvedWatermark,
     contactSettings: parsed.contactSettings || seed.contactSettings,
     adSlots,
   };

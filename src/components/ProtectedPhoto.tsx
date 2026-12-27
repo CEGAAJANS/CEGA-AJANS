@@ -4,6 +4,9 @@ import type { WatermarkConfig } from '../types';
 import {
   DEFAULT_WATERMARK_CONFIG,
   OFFICIAL_LOGO_URL,
+  drawLegacyReinforcementWatermark,
+  drawWatermarkOnCanvas,
+  ensureWatermarkLogoLoaded,
   renderResponsiveWatermarkedSetFromUrl,
 } from '../utils/watermark';
 import { getResponsiveSrcSet, pickBestSourceForWidth } from '../utils/responsiveImage';
@@ -29,6 +32,29 @@ interface ResolvedPhotoAsset {
 }
 
 const previewCache = new Map<string, ResolvedPhotoAsset>();
+const corsBlockedOrigins = new Set<string>();
+
+function getUrlOrigin(rawUrl: string): string | null {
+  if (!rawUrl || rawUrl.startsWith('/') || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) {
+    return typeof window !== 'undefined' ? window.location.origin : null;
+  }
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
+function loadCorsCanvasImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('CORS image load failed'));
+    img.src = src;
+  });
+}
 
 export function buildProtectedCacheKey(
   src: string,
@@ -36,7 +62,7 @@ export function buildProtectedCacheKey(
   numeratorLabel: string | undefined,
   watermarkConfig: WatermarkConfig
 ): string {
-  return `v12-resp::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
+  return `v14-wm-dark45::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
 }
 
 export function warmProtectedPhotoPreview(
@@ -73,17 +99,18 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const cacheKey = buildProtectedCacheKey(src, maxEdge, numeratorLabel, watermarkConfig);
-  const initialCached = isPreWatermarked
-    ? {
-        src: pickBestSourceForWidth(src, maxEdge),
-        srcSet: getResponsiveSrcSet(src),
-      }
-    : previewCache.get(cacheKey) || null;
 
   const [inView, setInView] = useState(priority || Boolean(previewCache.get(cacheKey)));
-  const [resolved, setResolved] = useState<ResolvedPhotoAsset | null>(initialCached);
-  const [isLoaded, setIsLoaded] = useState(Boolean(initialCached));
+  const [renderMode, setRenderMode] = useState<'canvas' | 'img'>('canvas');
+  const [canvasDims, setCanvasDims] = useState<{ w: number; h: number } | null>(null);
+  const [canvasReady, setCanvasReady] = useState(false);
+  const [resolved, setResolved] = useState<ResolvedPhotoAsset | null>(() => {
+    const cached = previewCache.get(cacheKey);
+    return cached || null;
+  });
+  const [isLoaded, setIsLoaded] = useState(false);
   const [needsFallbackOverlay, setNeedsFallbackOverlay] = useState(false);
   const [hasError, setHasError] = useState(false);
 
@@ -117,40 +144,154 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
     let active = true;
     setHasError(false);
     setNeedsFallbackOverlay(false);
-
-    if (isPreWatermarked) {
-      setResolved({
-        src: pickBestSourceForWidth(src, maxEdge),
-        srcSet: getResponsiveSrcSet(src),
-      });
-      return;
-    }
-
-    const cached = previewCache.get(cacheKey);
-    if (cached) {
-      setResolved(cached);
-      setIsLoaded(true);
-      return;
-    }
-
-    // Clear stale image immediately so navigation never appears stuck on the previous photo
-    setResolved(null);
+    setCanvasReady(false);
     setIsLoaded(false);
 
-    renderResponsiveWatermarkedSetFromUrl(src, watermarkConfig, maxEdge, numeratorLabel)
-      .then((asset) => {
-        if (!active) return;
-        previewCache.set(cacheKey, asset);
-        setResolved(asset);
-      })
-      .catch(() => {
-        if (!active) return;
-        setNeedsFallbackOverlay(true);
+    const optimalSrc = pickBestSourceForWidth(src, maxEdge);
+    const origin = getUrlOrigin(optimalSrc);
+    const skipCorsCanvas = origin !== null && corsBlockedOrigins.has(origin);
+    const isBakedV3Watermark = /-wm3\.(?:webp|jpe?g|png)(?:[?#]|$)/i.test(optimalSrc);
+
+    if (isPreWatermarked) {
+      if (!skipCorsCanvas) {
+        setRenderMode('canvas');
+        const loaderPromise = isBakedV3Watermark
+          ? loadCorsCanvasImage(optimalSrc).then((img) => [img] as const)
+          : Promise.all([loadCorsCanvasImage(optimalSrc), ensureWatermarkLogoLoaded()]);
+
+        loaderPromise
+          .then(([loadedImg]) => {
+            if (!active) return;
+            const natW = loadedImg.naturalWidth || loadedImg.width;
+            const natH = loadedImg.naturalHeight || loadedImg.height;
+            if (!natW || !natH) throw new Error('Empty image dimensions');
+            const scale = Math.min(1, maxEdge / Math.max(natW, natH));
+            const drawW = Math.max(1, Math.round(natW * scale));
+            const drawH = Math.max(1, Math.round(natH * scale));
+            setCanvasDims({ w: drawW, h: drawH });
+            const canvas = canvasRef.current;
+            if (!canvas) {
+              setRenderMode('img');
+              if (!isBakedV3Watermark) setNeedsFallbackOverlay(true);
+              setResolved({
+                src: optimalSrc,
+                srcSet: getResponsiveSrcSet(src),
+              });
+              return;
+            }
+            canvas.width = drawW;
+            canvas.height = drawH;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              setRenderMode('img');
+              if (!isBakedV3Watermark) setNeedsFallbackOverlay(true);
+              setResolved({
+                src: optimalSrc,
+                srcSet: getResponsiveSrcSet(src),
+              });
+              return;
+            }
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(loadedImg, 0, 0, drawW, drawH);
+            if (!isBakedV3Watermark) {
+              drawLegacyReinforcementWatermark(ctx, drawW, drawH);
+            }
+            setCanvasReady(true);
+            setIsLoaded(true);
+          })
+          .catch(() => {
+            if (!active) return;
+            if (origin) {
+              corsBlockedOrigins.add(origin);
+            }
+            setRenderMode('img');
+            if (!isBakedV3Watermark) {
+              setNeedsFallbackOverlay(true);
+            }
+            setResolved({
+              src: optimalSrc,
+              srcSet: getResponsiveSrcSet(src),
+            });
+          });
+      } else {
+        setRenderMode('img');
+        if (!isBakedV3Watermark) {
+          setNeedsFallbackOverlay(true);
+        }
         setResolved({
-          src: pickBestSourceForWidth(src, maxEdge),
+          src: optimalSrc,
           srcSet: getResponsiveSrcSet(src),
         });
+      }
+      return () => {
+        active = false;
+      };
+    }
+
+    // Dynamic client-side watermarking path (seed / non-R2 photos): render straight onto DOM canvas
+    if (!skipCorsCanvas) {
+      setRenderMode('canvas');
+      Promise.all([loadCorsCanvasImage(optimalSrc), ensureWatermarkLogoLoaded()])
+        .then(([loadedImg]) => {
+          if (!active) return;
+          const natW = loadedImg.naturalWidth || loadedImg.width;
+          const natH = loadedImg.naturalHeight || loadedImg.height;
+          if (!natW || !natH) throw new Error('Empty image dimensions');
+          const scale = Math.min(1, maxEdge / Math.max(natW, natH));
+          const drawW = Math.max(1, Math.round(natW * scale));
+          const drawH = Math.max(1, Math.round(natH * scale));
+          setCanvasDims({ w: drawW, h: drawH });
+          const canvas = canvasRef.current;
+          if (!canvas) throw new Error('Canvas unavailable');
+          canvas.width = drawW;
+          canvas.height = drawH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas 2d context unavailable');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(loadedImg, 0, 0, drawW, drawH);
+          drawWatermarkOnCanvas(ctx, drawW, drawH, watermarkConfig, numeratorLabel);
+          setCanvasReady(true);
+          setIsLoaded(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          const cached = previewCache.get(cacheKey);
+          if (cached) {
+            setRenderMode('img');
+            setResolved(cached);
+            setIsLoaded(true);
+            return;
+          }
+          renderResponsiveWatermarkedSetFromUrl(src, watermarkConfig, maxEdge, numeratorLabel)
+            .then((asset) => {
+              if (!active) return;
+              previewCache.set(cacheKey, asset);
+              setRenderMode('img');
+              setResolved(asset);
+            })
+            .catch(() => {
+              if (!active) return;
+              if (origin) {
+                corsBlockedOrigins.add(origin);
+              }
+              setRenderMode('img');
+              setNeedsFallbackOverlay(true);
+              setResolved({
+                src: optimalSrc,
+                srcSet: getResponsiveSrcSet(src),
+              });
+            });
+        });
+    } else {
+      setRenderMode('img');
+      setNeedsFallbackOverlay(true);
+      setResolved({
+        src: optimalSrc,
+        srcSet: getResponsiveSrcSet(src),
       });
+    }
 
     return () => {
       active = false;
@@ -185,55 +326,101 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`protected-photo-surface relative overflow-hidden bg-[var(--bg-category-bar)] select-none ${className}`}
+      onCopy={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      style={{
+        WebkitTouchCallout: 'none',
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+      }}
+      className={`protected-photo-surface relative overflow-hidden bg-[var(--bg-category-bar)] select-none ${
+        isContain ? 'flex items-center justify-center' : ''
+      } ${className}`}
     >
-      {resolved ? (
-        <>
-          <img
-            ref={imgRef}
-            src={resolved.src}
-            srcSet={resolved.srcSet}
-            sizes={resolved.srcSet ? sizes : undefined}
-            alt=""
-            aria-hidden="true"
-            loading={effectiveLoading}
-            decoding={decoding}
-            fetchPriority={priority ? 'high' : 'low'}
-            draggable={false}
-            onLoad={() => setIsLoaded(true)}
-            onError={() => setHasError(true)}
-            className={`w-full h-full pointer-events-none select-none ${
-              isContain ? 'object-contain' : 'object-cover'
-            } ${isLoaded || imgRef.current?.complete || effectiveLoading === 'eager' ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
-          />
-          {/* Transparent anti-download / anti-touch-callout shield */}
+      {renderMode === 'canvas' && (
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          style={{
+            aspectRatio: isContain && canvasDims ? `${canvasDims.w} / ${canvasDims.h}` : undefined,
+            WebkitTouchCallout: 'none',
+            WebkitUserSelect: 'none',
+            userSelect: 'none',
+          }}
+          className={`pointer-events-none select-none ${
+            isContain
+              ? 'max-w-full max-h-full w-auto h-auto object-contain'
+              : 'w-full h-full object-cover'
+          } ${canvasReady ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
+        />
+      )}
+
+      {renderMode === 'img' && resolved && (
+        <img
+          ref={imgRef}
+          src={resolved.src}
+          srcSet={resolved.srcSet}
+          sizes={resolved.srcSet ? sizes : undefined}
+          alt=""
+          aria-hidden="true"
+          loading={effectiveLoading}
+          decoding={decoding}
+          fetchPriority={priority ? 'high' : 'low'}
+          draggable={false}
+          onLoad={() => setIsLoaded(true)}
+          onError={() => setHasError(true)}
+          className={`w-full h-full pointer-events-none select-none ${
+            isContain ? 'object-contain' : 'object-cover'
+          } ${isLoaded || imgRef.current?.complete || effectiveLoading === 'eager' ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
+        />
+      )}
+
+      {/* Transparent anti-download, anti-copy & anti-iOS-touch-callout shield */}
+      <div
+        aria-hidden="true"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onDragStart={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onCopy={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        style={{
+          WebkitTouchCallout: 'none',
+          WebkitUserSelect: 'none',
+          userSelect: 'none',
+        }}
+        className="absolute inset-0 z-10 select-none"
+      />
+
+      {needsFallbackOverlay && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-[4%] bottom-[13%] overflow-hidden pointer-events-none z-20"
+        >
           <div
-            aria-hidden="true"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
+            className="absolute -inset-[28%]"
+            style={{
+              backgroundImage: `url(${OFFICIAL_LOGO_URL})`,
+              backgroundRepeat: 'repeat',
+              backgroundSize: '7.4% auto',
+              transform: 'rotate(-13.75deg)',
+              opacity: isPreWatermarked ? 0.56 : Math.max(0.58, watermarkConfig.opacity || 0.65),
+              filter: 'brightness(0.76) contrast(1.22) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45))',
             }}
-            onDragStart={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            className="absolute inset-0 z-10 select-none"
           />
-          {needsFallbackOverlay && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 pointer-events-none z-20"
-              style={{
-                backgroundImage: `url(${OFFICIAL_LOGO_URL})`,
-                backgroundRepeat: 'repeat',
-                backgroundSize: '120px 120px',
-                opacity: Math.max(0.4, watermarkConfig.opacity || 0.44),
-              }}
-            />
-          )}
-        </>
-      ) : (
-        <div className="w-full h-full bg-[var(--bg-category-bar)]" />
+        </div>
       )}
     </div>
   );
