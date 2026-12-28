@@ -61,7 +61,7 @@ export function buildProtectedCacheKey(
   numeratorLabel: string | undefined,
   watermarkConfig: WatermarkConfig
 ): string {
-  return `v18-wm-model2-single::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
+  return `v19-wm-model4-80::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
 }
 
 export function warmProtectedPhotoPreview(
@@ -407,7 +407,7 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
             preserveAspectRatio={isContain ? 'xMidYMid meet' : 'xMidYMid slice'}
             style={{
               aspectRatio: isContain && imgDims ? `${imgDims.w} / ${imgDims.h}` : undefined,
-              opacity: isPreWatermarked ? 0.7 : Math.max(0.65, watermarkConfig.opacity || 0.7),
+              opacity: isPreWatermarked ? 0.72 : Math.max(0.68, watermarkConfig.opacity || 0.72),
             }}
             className={
               isContain
@@ -417,10 +417,11 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
           >
             <defs>
               <filter id={haloFilterId} x="-25%" y="-35%" width="150%" height="170%">
-                <feMorphology operator="dilate" radius="2" in="SourceAlpha" result="thick" />
-                <feGaussianBlur in="thick" stdDeviation="3.5" result="blur" />
-                <feFlood floodColor="rgba(255, 255, 255, 0.88)" result="haloColor" />
+                <feMorphology operator="dilate" radius="1.8" in="SourceAlpha" result="thick" />
+                <feGaussianBlur in="thick" stdDeviation="3.2" result="blur" />
+                <feFlood floodColor="rgba(255, 255, 255, 0.86)" result="haloColor" />
                 <feComposite in="haloColor" in2="blur" operator="in" result="glow" />
+                <feDropShadow dx="2" dy="2" stdDeviation="1.5" floodColor="rgba(0,0,0,0.68)" />
                 <feMerge>
                   <feMergeNode in="glow" />
                   <feMergeNode in="SourceGraphic" />
@@ -428,13 +429,13 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
               </filter>
             </defs>
             <g filter={`url(#${haloFilterId})`}>
-              {[0.08, 0.238, 0.396, 0.554, 0.712, 0.87].flatMap((yf, row) => {
+              {[0.07, 0.1871, 0.3043, 0.4214, 0.5386, 0.6557, 0.7729, 0.89].flatMap((yf, row) => {
                 const svgW = imgDims?.w || 1200;
                 const svgH = imgDims?.h || 800;
-                const logoW = svgW * 0.116;
+                const logoW = svgW * 0.084;
                 const logoH = (logoW * 162) / 480;
-                const rowShift = row % 2 === 1 ? 0.045 : -0.02025;
-                const baseXs = [0.07, 0.2067, 0.3433, 0.48, 0.6167, 0.7533, 0.89];
+                const rowShift = row % 2 === 1 ? 0.026 : -0.0117;
+                const baseXs = [0.05, 0.1478, 0.2456, 0.3433, 0.4411, 0.5389, 0.6367, 0.7344, 0.8322, 0.93];
                 return baseXs.map((baseXf, col) => {
                   const cx = svgW * (baseXf + rowShift);
                   const cy = svgH * yf;
