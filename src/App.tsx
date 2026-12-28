@@ -442,11 +442,14 @@ export default function App() {
   activeViewRef.current = activeView;
   const isPhotoViewingRef = useRef(Boolean(lightboxPhoto || selectedAlbumId));
   isPhotoViewingRef.current = Boolean(lightboxPhoto || selectedAlbumId);
+  const isLightboxOpenRef = useRef(Boolean(lightboxPhoto));
+  isLightboxOpenRef.current = Boolean(lightboxPhoto);
 
   // Global Anti-Screenshot, Anti-Save, Anti-DevTools & Anti-Download Protection
   useEffect(() => {
     let shieldTimer: number | undefined;
     let focusRestoreTimer: number | undefined;
+    let devToolsInterval: number | undefined;
     let shortcutLockedUntil = 0;
 
     const setCaptureShieldClass = (enabled: boolean) => {
@@ -457,8 +460,8 @@ export default function App() {
       }
     };
 
-    const triggerScreenshotShield = (message?: string) => {
-      shortcutLockedUntil = Date.now() + 3200;
+    const triggerScreenshotShield = (message?: string, durationMs = 3400) => {
+      shortcutLockedUntil = Date.now() + durationMs;
       if (focusRestoreTimer) {
         window.clearTimeout(focusRestoreTimer);
         focusRestoreTimer = undefined;
@@ -474,7 +477,11 @@ export default function App() {
       } catch {
         // Ignore clipboard errors
       }
-      showToast(message || 'Telif Koruması: Ekran görüntüsü ve fotoğraf kaydetme engellenmiştir.');
+      if (message) {
+        showToast(message);
+      } else {
+        showToast('Telif Koruması: Ekran görüntüsü ve fotoğraf kaydetme engellenmiştir.');
+      }
       if (shieldTimer) window.clearTimeout(shieldTimer);
       shieldTimer = window.setTimeout(() => {
         shortcutLockedUntil = 0;
@@ -482,7 +489,7 @@ export default function App() {
           setCaptureShieldClass(false);
           setScreenshotShieldActive(false);
         }
-      }, 3200);
+      }, durationMs);
     };
 
     const handleContextMenu = (e: MouseEvent) => {
@@ -521,7 +528,18 @@ export default function App() {
       const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
       const isStudio = activeViewRef.current === 'studio';
 
-      // Screenshot & screen-record shortcuts: PrintScreen, Cmd/Ctrl+Shift+3/4/5/6/S/R, Win+Alt+R
+      // Pre-capture protection: macOS WindowServer intercepts Cmd+Shift+3/4/5 before key '4'/'5' reaches JS,
+      // and Windows Snipping Tool intercepts Win+Shift+S. Lock synchronously the moment Meta+Shift or Ctrl+Shift is held!
+      if (
+        !isStudio &&
+        ((e.metaKey && e.shiftKey) ||
+          (e.ctrlKey && e.shiftKey && ['3', '4', '5', '6', 's', 'r', 'shift'].includes(key)))
+      ) {
+        triggerScreenshotShield(undefined, 2800);
+        return;
+      }
+
+      // Screenshot & screen-record shortcuts: PrintScreen, Win+Alt+R
       if (
         key === 'printscreen' ||
         e.code === 'PrintScreen' ||
@@ -599,10 +617,48 @@ export default function App() {
       }
     };
 
+    // Hide Lightbox photo immediately if cursor moves outside viewport toward browser capture/snip tools
+    const handleMouseLeaveViewport = () => {
+      if (activeViewRef.current === 'studio') return;
+      if (!isLightboxOpenRef.current) return;
+      setCaptureShieldClass(true);
+    };
+
+    const handleMouseEnterViewport = () => {
+      if (document.hidden || Date.now() < shortcutLockedUntil) return;
+      setCaptureShieldClass(false);
+      if (!document.hidden) {
+        setScreenshotShieldActive(false);
+      }
+    };
+
+    // Docked DevTools heuristic on top-level public tabs
+    const isTopLevelWindow = (() => {
+      try {
+        return window.self === window.top;
+      } catch {
+        return false;
+      }
+    })();
+
+    if (isTopLevelWindow) {
+      devToolsInterval = window.setInterval(() => {
+        if (activeViewRef.current === 'studio') return;
+        const widthDiff = window.outerWidth - window.innerWidth;
+        const heightDiff = window.outerHeight - window.innerHeight;
+        if ((widthDiff > 180 || heightDiff > 180) && isPhotoViewingRef.current) {
+          setCaptureShieldClass(true);
+          setScreenshotShieldActive(true);
+        }
+      }, 900);
+    }
+
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('dragstart', handleDragStart);
     document.addEventListener('copy', handleCopy);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.documentElement.addEventListener('mouseleave', handleMouseLeaveViewport);
+    document.documentElement.addEventListener('mouseenter', handleMouseEnterViewport);
     window.addEventListener('blur', handleWindowBlurOrHide);
     window.addEventListener('focus', handleWindowFocusOrShow);
     window.addEventListener('keydown', handleKeyDown, { capture: true });
@@ -611,11 +667,14 @@ export default function App() {
     return () => {
       if (shieldTimer) window.clearTimeout(shieldTimer);
       if (focusRestoreTimer) window.clearTimeout(focusRestoreTimer);
+      if (devToolsInterval) window.clearInterval(devToolsInterval);
       setCaptureShieldClass(false);
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('dragstart', handleDragStart);
       document.removeEventListener('copy', handleCopy);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.documentElement.removeEventListener('mouseleave', handleMouseLeaveViewport);
+      document.documentElement.removeEventListener('mouseenter', handleMouseEnterViewport);
       window.removeEventListener('blur', handleWindowBlurOrHide);
       window.removeEventListener('focus', handleWindowFocusOrShow);
       window.removeEventListener('keydown', handleKeyDown, { capture: true });

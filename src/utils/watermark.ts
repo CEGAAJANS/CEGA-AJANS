@@ -6,7 +6,7 @@ export const OFFICIAL_LOGO_URL = '/assets/aistudio/watermark_logo_2026.webp';
 export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   text: 'CEGAAJANS',
   pattern: 'cegaajans',
-  opacity: 0.65,
+  opacity: 0.7,
   fontSize: 30,
   color: 'yellow',
   angle: 0,
@@ -14,9 +14,11 @@ export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
 
 interface CachedWatermarkLogo {
   element: CanvasImageSource;
-  darkerElement: CanvasImageSource;
+  haloElement: CanvasImageSource;
   width: number;
   height: number;
+  haloPadX: number;
+  haloPadY: number;
 }
 
 let cachedWatermarkLogo: CachedWatermarkLogo | null = null;
@@ -45,46 +47,62 @@ function createCroppedLogoSource(img: HTMLImageElement): CachedWatermarkLogo {
   canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    return { element: img, darkerElement: img, width: natW, height: natH };
+    return {
+      element: img,
+      haloElement: img,
+      width: natW,
+      height: natH,
+      haloPadX: 0,
+      haloPadY: 0,
+    };
   }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-  let darkerElement: CanvasImageSource = canvas;
-  const darkCanvas = document.createElement('canvas');
-  darkCanvas.width = targetW;
-  darkCanvas.height = targetH;
-  const darkCtx = darkCanvas.getContext('2d');
-  if (darkCtx) {
-    darkCtx.drawImage(canvas, 0, 0);
-    try {
-      const imgData = darkCtx.getImageData(0, 0, targetW, targetH);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] === 0) continue;
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (lum < 75) {
-          data[i] = Math.round(r * 0.55);
-          data[i + 1] = Math.round(g * 0.55);
-          data[i + 2] = Math.round(b * 0.55);
-        } else {
-          data[i] = Math.max(0, Math.round(r * 0.78));
-          data[i + 1] = Math.max(0, Math.round(g * 0.71));
-          data[i + 2] = Math.max(0, Math.round(b * 0.56));
-        }
-      }
-      darkCtx.putImageData(imgData, 0, 0);
-      darkerElement = darkCanvas;
-    } catch {
-      darkerElement = canvas;
+  // Pre-render Model 2 luminous soft white halo behind vivid CegaAjans wordmark
+  const pad = 26;
+  const haloCanvas = document.createElement('canvas');
+  haloCanvas.width = targetW + pad * 2;
+  haloCanvas.height = targetH + pad * 2;
+  const haloCtx = haloCanvas.getContext('2d');
+  let haloElement: CanvasImageSource = canvas;
+  let haloPadX = 0;
+  let haloPadY = 0;
+
+  if (haloCtx) {
+    const silhouetteCanvas = document.createElement('canvas');
+    silhouetteCanvas.width = targetW;
+    silhouetteCanvas.height = targetH;
+    const silCtx = silhouetteCanvas.getContext('2d');
+    if (silCtx) {
+      silCtx.drawImage(canvas, 0, 0);
+      silCtx.globalCompositeOperation = 'source-in';
+      silCtx.fillStyle = '#ffffff';
+      silCtx.fillRect(0, 0, targetW, targetH);
+
+      haloCtx.save();
+      haloCtx.globalAlpha = 0.72;
+      haloCtx.shadowColor = 'rgba(255, 255, 255, 0.98)';
+      haloCtx.shadowBlur = 11;
+      haloCtx.drawImage(silhouetteCanvas, pad, pad);
+      haloCtx.drawImage(silhouetteCanvas, pad, pad);
+      haloCtx.restore();
     }
+    haloCtx.drawImage(canvas, pad, pad);
+    haloElement = haloCanvas;
+    haloPadX = pad / targetW;
+    haloPadY = pad / targetH;
   }
 
-  return { element: canvas, darkerElement, width: targetW, height: targetH };
+  return {
+    element: canvas,
+    haloElement,
+    width: targetW,
+    height: targetH,
+    haloPadX,
+    haloPadY,
+  };
 }
 
 export function ensureWatermarkLogoLoaded(): Promise<CachedWatermarkLogo | null> {
@@ -276,68 +294,59 @@ function drawStaggered6x6Watermark(
     fallbackStrokeColor?: string;
   }
 ) {
-  // 7 rows (7.5%..86% height) alternating 6 and 7 columns = 45 staggered tiles (~25% denser than 36)
-  const ROWS = 7;
-  const startY = height * 0.075;
-  const endY = height * 0.86;
-  const rowStepY = ROWS > 1 ? (endY - startY) / (ROWS - 1) : 0;
-  const angleRad = -0.24 + (options?.extraAngleRad ?? 0);
-  const opacity = Math.max(0.05, Math.min(1, options?.opacity ?? 0.65));
+  // Model 2 (Selected): 6 rows x 7 staggered columns = 42 tiles (11.6% width, -14 deg, 0.70 opacity, luminous white halo)
+  const rowFractions = [0.08, 0.238, 0.396, 0.554, 0.712, 0.87];
+  const baseColFractions = [0.07, 0.2067, 0.3433, 0.48, 0.6167, 0.7533, 0.89];
+  const angleRad = (-14 * Math.PI) / 180 + (options?.extraAngleRad ?? 0);
+  const opacity = Math.max(0.05, Math.min(1, options?.opacity ?? 0.7));
 
   ctx.save();
   ctx.globalAlpha = opacity;
-  ctx.shadowColor = options?.forceWhite ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = 3;
-  ctx.shadowOffsetX = 1;
-  ctx.shadowOffsetY = 1;
 
   if (logoSource && logoSource.width > 0 && logoSource.height > 0) {
-    const tileW = Math.max(48, width * 0.115);
-    const tileH = Math.max(16, (tileW * logoSource.height) / logoSource.width);
-    const sourceToDraw = options?.forceWhite ? logoSource.element : logoSource.darkerElement;
+    const tileW = Math.max(44, width * 0.116);
+    const tileH = Math.max(15, (tileW * logoSource.height) / logoSource.width);
+    const drawW = options?.forceWhite ? tileW : tileW * (1 + 2 * logoSource.haloPadX);
+    const drawH = options?.forceWhite ? tileH : tileH * (1 + 2 * logoSource.haloPadY);
+    const sourceToDraw = options?.forceWhite ? logoSource.element : logoSource.haloElement;
+
     if (options?.forceWhite) {
       ctx.filter = 'brightness(0) invert(1)';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 4;
     }
 
-    for (let row = 0; row < ROWS; row += 1) {
-      const y = startY + row * rowStepY;
-      const isOdd = row % 2 === 1;
-      const cols = isOdd ? 7 : 6;
-      const startX = isOdd ? width * 0.055 : width * 0.085;
-      const endX = isOdd ? width * 0.945 : width * 0.915;
-      const colStepX = cols > 1 ? (endX - startX) / (cols - 1) : 0;
-
-      for (let col = 0; col < cols; col += 1) {
-        const x = startX + col * colStepX;
+    rowFractions.forEach((yf, row) => {
+      const y = height * yf;
+      const rowShift = row % 2 === 1 ? 0.045 : -0.02025;
+      baseColFractions.forEach((baseXf) => {
+        const x = width * (baseXf + rowShift);
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(angleRad);
-        ctx.drawImage(sourceToDraw, -tileW / 2, -tileH / 2, tileW, tileH);
+        ctx.drawImage(sourceToDraw, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
-      }
-    }
+      });
+    });
   } else {
-    const tileUnit = Math.max(64, width * 0.115);
-    const primaryColor = options?.fallbackPrimaryColor || 'rgba(199, 150, 15, 1)';
-    const outlineColor = options?.fallbackStrokeColor || 'rgba(0, 0, 0, 0.65)';
+    const tileUnit = Math.max(54, width * 0.116);
+    const primaryColor = options?.fallbackPrimaryColor || 'rgba(250, 204, 21, 1)';
+    const outlineColor = options?.fallbackStrokeColor || 'rgba(255, 255, 255, 0.88)';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+    ctx.shadowBlur = 8;
 
-    for (let row = 0; row < ROWS; row += 1) {
-      const y = startY + row * rowStepY;
-      const isOdd = row % 2 === 1;
-      const cols = isOdd ? 7 : 6;
-      const startX = isOdd ? width * 0.055 : width * 0.085;
-      const endX = isOdd ? width * 0.945 : width * 0.915;
-      const colStepX = cols > 1 ? (endX - startX) / (cols - 1) : 0;
-
-      for (let col = 0; col < cols; col += 1) {
-        const x = startX + col * colStepX;
+    rowFractions.forEach((yf, row) => {
+      const y = height * yf;
+      const rowShift = row % 2 === 1 ? 0.045 : -0.02025;
+      baseColFractions.forEach((baseXf) => {
+        const x = width * (baseXf + rowShift);
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(angleRad);
         drawCegaAjansEmblemTile(ctx, 0, 0, tileUnit, primaryColor, outlineColor);
         ctx.restore();
-      }
-    }
+      });
+    });
   }
 
   ctx.restore();
@@ -351,9 +360,9 @@ export function drawLegacyReinforcementWatermark(
   const logoSource =
     cachedWatermarkLogo && cachedWatermarkLogo.width > 0 ? cachedWatermarkLogo : null;
   drawStaggered6x6Watermark(ctx, width, height, logoSource, {
-    opacity: 0.56,
-    fallbackPrimaryColor: 'rgba(199, 150, 15, 1)',
-    fallbackStrokeColor: 'rgba(0, 0, 0, 0.65)',
+    opacity: 0.7,
+    fallbackPrimaryColor: 'rgba(250, 204, 21, 1)',
+    fallbackStrokeColor: 'rgba(255, 255, 255, 0.88)',
   });
 }
 
@@ -387,12 +396,12 @@ export function drawWatermarkOnCanvas(
       cachedWatermarkLogo && cachedWatermarkLogo.width > 0 ? cachedWatermarkLogo : null;
 
     drawStaggered6x6Watermark(ctx, width, height, logoSource, {
-      opacity: config.opacity > 0 ? config.opacity : 0.65,
+      opacity: config.opacity > 0 ? config.opacity : 0.7,
       extraAngleRad,
       forceWhite: config.color === 'white',
       fallbackPrimaryColor:
-        config.color === 'yellow' ? 'rgba(199, 150, 15, 1)' : 'rgba(255, 255, 255, 1)',
-      fallbackStrokeColor: 'rgba(5, 5, 5, 0.65)',
+        config.color === 'yellow' ? 'rgba(250, 204, 21, 1)' : 'rgba(255, 255, 255, 1)',
+      fallbackStrokeColor: 'rgba(255, 255, 255, 0.88)',
     });
   } else if (config.pattern === 'diagonal') {
     const rad = (config.angle * Math.PI) / 180;
@@ -931,12 +940,11 @@ export async function processMatchPhotoForR2(
     bitmap = null;
     fallbackImg = null;
 
-    // 2) Darker 45-tile staggered brick watermark (11.5% width, -0.24 rad, 0.65 opacity)
-    //    Distributed 7.5%..86% vertically across 7 rows (6/7 col split), clear of bottom numerator pill
+    // 2) Model 2 watermark: 42-tile (6x7) staggered brick, 11.6% width, -14 deg, 0.70 opacity, luminous white halo
     drawStaggered6x6Watermark(ctx, targetW, targetH, logoSource, {
-      opacity: 0.65,
-      fallbackPrimaryColor: 'rgba(199, 150, 15, 1)',
-      fallbackStrokeColor: 'rgba(0, 0, 0, 0.65)',
+      opacity: 0.7,
+      fallbackPrimaryColor: 'rgba(250, 204, 21, 1)',
+      fallbackStrokeColor: 'rgba(255, 255, 255, 0.88)',
     });
 
     // 3) Bottom-center dark translucent pill badge with continuous global sequence code (#0001)
@@ -1112,9 +1120,9 @@ export async function createSocialShareOgJpeg(
 
     if (options.watermarked) {
       drawStaggered6x6Watermark(ctx, targetW, targetH, logoSource, {
-        opacity: 0.65,
-        fallbackPrimaryColor: 'rgba(199, 150, 15, 1)',
-        fallbackStrokeColor: 'rgba(0, 0, 0, 0.65)',
+        opacity: 0.7,
+        fallbackPrimaryColor: 'rgba(250, 204, 21, 1)',
+        fallbackStrokeColor: 'rgba(255, 255, 255, 0.88)',
       });
 
       if (options.watermarkCode) {

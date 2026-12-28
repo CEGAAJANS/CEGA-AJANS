@@ -930,7 +930,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const jobs = filesToUpload.map((file, idx) => {
         const seqNum = startSeq + idx;
         const code = formatPhotoCode(seqNum);
-        const key = `albums/${targetAlbum.id}/${folderSlug}-${String(seqNum).padStart(4, '0')}-wm3.${targetExt}`;
+        const key = `albums/${targetAlbum.id}/${folderSlug}-${String(seqNum).padStart(4, '0')}-wm4.${targetExt}`;
         return {
           file,
           idx,

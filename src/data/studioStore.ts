@@ -25,14 +25,14 @@ const TOP_LEADERBOARD_ADA_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada
 const TOP_LEADERBOARD_ADA_V2_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v2';
 const TOP_LEADERBOARD_ADA_V3_MIGRATION_KEY = 'cegaajans_seed_ad_top_leaderboard_ada_v3';
 const NEW_ADS_LINKS_MIGRATION_KEY = 'cegaajans_seed_ad_radyo_ada_links_v1';
-const WATERMARK_6X6_SPEC_MIGRATION_KEY = 'cegaajans_wm_dark_45_v2';
+const WATERMARK_6X6_SPEC_MIGRATION_KEY = 'cegaajans_wm_model2_42_v3';
 const ADMIN_SESSION_TOKEN = 'cegaajans-static-admin-session';
 const DEFAULT_ADMIN_PASS = 'Oldtricks010203';
 
 export const INITIAL_WATERMARK: WatermarkConfig = {
   text: 'CEGAAJANS',
   pattern: 'cegaajans',
-  opacity: 0.65,
+  opacity: 0.7,
   fontSize: 30,
   color: 'yellow',
   angle: 0,
@@ -687,9 +687,12 @@ function normalizeStudioState(parsed: Partial<StudioState>): StudioState {
         if (
           resolvedWatermark &&
           resolvedWatermark.pattern === 'cegaajans' &&
-          (resolvedWatermark.opacity === 0.42 || resolvedWatermark.opacity === 0.45)
+          (resolvedWatermark.opacity === 0.42 ||
+            resolvedWatermark.opacity === 0.45 ||
+            resolvedWatermark.opacity === 0.5 ||
+            resolvedWatermark.opacity === 0.65)
         ) {
-          resolvedWatermark = { ...resolvedWatermark, opacity: 0.65 };
+          resolvedWatermark = { ...resolvedWatermark, opacity: 0.7 };
           migratedHeroAd = true;
         }
         localStorage.setItem(WATERMARK_6X6_SPEC_MIGRATION_KEY, '1');

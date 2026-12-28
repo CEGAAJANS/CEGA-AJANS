@@ -1,10 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import type { WatermarkConfig } from '../types';
 import {
   DEFAULT_WATERMARK_CONFIG,
   OFFICIAL_LOGO_URL,
-  drawLegacyReinforcementWatermark,
   drawWatermarkOnCanvas,
   ensureWatermarkLogoLoaded,
   renderResponsiveWatermarkedSetFromUrl,
@@ -62,7 +61,7 @@ export function buildProtectedCacheKey(
   numeratorLabel: string | undefined,
   watermarkConfig: WatermarkConfig
 ): string {
-  return `v14-wm-dark45::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
+  return `v18-wm-model2-single::${src}::${maxEdge}::${numeratorLabel || ''}::${JSON.stringify(watermarkConfig)}`;
 }
 
 export function warmProtectedPhotoPreview(
@@ -100,11 +99,14 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rawUid = useId();
+  const haloFilterId = `cega-halo-${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const cacheKey = buildProtectedCacheKey(src, maxEdge, numeratorLabel, watermarkConfig);
 
   const [inView, setInView] = useState(priority || Boolean(previewCache.get(cacheKey)));
   const [renderMode, setRenderMode] = useState<'canvas' | 'img'>('canvas');
   const [canvasDims, setCanvasDims] = useState<{ w: number; h: number } | null>(null);
+  const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
   const [canvasReady, setCanvasReady] = useState(false);
   const [resolved, setResolved] = useState<ResolvedPhotoAsset | null>(() => {
     const cached = previewCache.get(cacheKey);
@@ -150,17 +152,11 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
     const optimalSrc = pickBestSourceForWidth(src, maxEdge);
     const origin = getUrlOrigin(optimalSrc);
     const skipCorsCanvas = origin !== null && corsBlockedOrigins.has(origin);
-    const isBakedV3Watermark = /-wm3\.(?:webp|jpe?g|png)(?:[?#]|$)/i.test(optimalSrc);
-
     if (isPreWatermarked) {
       if (!skipCorsCanvas) {
         setRenderMode('canvas');
-        const loaderPromise = isBakedV3Watermark
-          ? loadCorsCanvasImage(optimalSrc).then((img) => [img] as const)
-          : Promise.all([loadCorsCanvasImage(optimalSrc), ensureWatermarkLogoLoaded()]);
-
-        loaderPromise
-          .then(([loadedImg]) => {
+        loadCorsCanvasImage(optimalSrc)
+          .then((loadedImg) => {
             if (!active) return;
             const natW = loadedImg.naturalWidth || loadedImg.width;
             const natH = loadedImg.naturalHeight || loadedImg.height;
@@ -172,7 +168,6 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
             const canvas = canvasRef.current;
             if (!canvas) {
               setRenderMode('img');
-              if (!isBakedV3Watermark) setNeedsFallbackOverlay(true);
               setResolved({
                 src: optimalSrc,
                 srcSet: getResponsiveSrcSet(src),
@@ -184,7 +179,6 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
             const ctx = canvas.getContext('2d');
             if (!ctx) {
               setRenderMode('img');
-              if (!isBakedV3Watermark) setNeedsFallbackOverlay(true);
               setResolved({
                 src: optimalSrc,
                 srcSet: getResponsiveSrcSet(src),
@@ -194,9 +188,6 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(loadedImg, 0, 0, drawW, drawH);
-            if (!isBakedV3Watermark) {
-              drawLegacyReinforcementWatermark(ctx, drawW, drawH);
-            }
             setCanvasReady(true);
             setIsLoaded(true);
           })
@@ -206,9 +197,6 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
               corsBlockedOrigins.add(origin);
             }
             setRenderMode('img');
-            if (!isBakedV3Watermark) {
-              setNeedsFallbackOverlay(true);
-            }
             setResolved({
               src: optimalSrc,
               srcSet: getResponsiveSrcSet(src),
@@ -216,9 +204,6 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
           });
       } else {
         setRenderMode('img');
-        if (!isBakedV3Watermark) {
-          setNeedsFallbackOverlay(true);
-        }
         setResolved({
           src: optimalSrc,
           srcSet: getResponsiveSrcSet(src),
@@ -373,7 +358,13 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
           decoding={decoding}
           fetchPriority={priority ? 'high' : 'low'}
           draggable={false}
-          onLoad={() => setIsLoaded(true)}
+          onLoad={(e) => {
+            const el = e.currentTarget;
+            if (el.naturalWidth && el.naturalHeight) {
+              setImgDims({ w: el.naturalWidth, h: el.naturalHeight });
+            }
+            setIsLoaded(true);
+          }}
           onError={() => setHasError(true)}
           className={`w-full h-full pointer-events-none select-none ${
             isContain ? 'object-contain' : 'object-cover'
@@ -404,22 +395,64 @@ export const ProtectedPhoto: React.FC<ProtectedPhotoProps> = ({
         className="absolute inset-0 z-10 select-none"
       />
 
-      {needsFallbackOverlay && (
+      {needsFallbackOverlay && (isLoaded || !isContain) && (
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-[4%] bottom-[13%] overflow-hidden pointer-events-none z-20"
+          className={`absolute inset-0 pointer-events-none z-20 overflow-hidden ${
+            isContain ? 'flex items-center justify-center' : ''
+          }`}
         >
-          <div
-            className="absolute -inset-[28%]"
+          <svg
+            viewBox={`0 0 ${imgDims?.w || 1200} ${imgDims?.h || 800}`}
+            preserveAspectRatio={isContain ? 'xMidYMid meet' : 'xMidYMid slice'}
             style={{
-              backgroundImage: `url(${OFFICIAL_LOGO_URL})`,
-              backgroundRepeat: 'repeat',
-              backgroundSize: '7.4% auto',
-              transform: 'rotate(-13.75deg)',
-              opacity: isPreWatermarked ? 0.56 : Math.max(0.58, watermarkConfig.opacity || 0.65),
-              filter: 'brightness(0.76) contrast(1.22) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45))',
+              aspectRatio: isContain && imgDims ? `${imgDims.w} / ${imgDims.h}` : undefined,
+              opacity: isPreWatermarked ? 0.7 : Math.max(0.65, watermarkConfig.opacity || 0.7),
             }}
-          />
+            className={
+              isContain
+                ? 'max-w-full max-h-full w-auto h-auto pointer-events-none'
+                : 'w-full h-full pointer-events-none'
+            }
+          >
+            <defs>
+              <filter id={haloFilterId} x="-25%" y="-35%" width="150%" height="170%">
+                <feMorphology operator="dilate" radius="2" in="SourceAlpha" result="thick" />
+                <feGaussianBlur in="thick" stdDeviation="3.5" result="blur" />
+                <feFlood floodColor="rgba(255, 255, 255, 0.88)" result="haloColor" />
+                <feComposite in="haloColor" in2="blur" operator="in" result="glow" />
+                <feMerge>
+                  <feMergeNode in="glow" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <g filter={`url(#${haloFilterId})`}>
+              {[0.08, 0.238, 0.396, 0.554, 0.712, 0.87].flatMap((yf, row) => {
+                const svgW = imgDims?.w || 1200;
+                const svgH = imgDims?.h || 800;
+                const logoW = svgW * 0.116;
+                const logoH = (logoW * 162) / 480;
+                const rowShift = row % 2 === 1 ? 0.045 : -0.02025;
+                const baseXs = [0.07, 0.2067, 0.3433, 0.48, 0.6167, 0.7533, 0.89];
+                return baseXs.map((baseXf, col) => {
+                  const cx = svgW * (baseXf + rowShift);
+                  const cy = svgH * yf;
+                  return (
+                    <image
+                      key={`${row}-${col}`}
+                      href={OFFICIAL_LOGO_URL}
+                      x={cx - logoW / 2}
+                      y={cy - logoH / 2}
+                      width={logoW}
+                      height={logoH}
+                      transform={`rotate(-14 ${cx} ${cy})`}
+                    />
+                  );
+                });
+              })}
+            </g>
+          </svg>
         </div>
       )}
     </div>
